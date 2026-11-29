@@ -35,6 +35,7 @@ from .const import (
 from .helpers import (
     compose_frame_key,
     frame_label,
+    is_custom_frame,
     match_state,
     normalize_state,
     parse_custom_frame,
@@ -296,15 +297,18 @@ def _custom_loop_placeholders(
 ) -> dict[str, str]:
     """Description placeholders for the repeating custom-frame step.
 
-    ``added`` is the ordered list of frame keys the user has added/folded this
-    session (built via explicit outcomes, so a fold into an already-enabled
-    built-in still appears). ``last_action``/``last_key`` drive a one-line notice
-    acknowledging the most recent submit — in particular an explicit "matches a
-    built-in frame" message on a fold, so the user sees their entry registered
-    even when the fold was a no-op re-enable.
+    ``added`` is the ordered list of frame keys the user acted on this loop
+    session (customs added + built-ins folded into). The running tally counts
+    ONLY genuine custom frames — a folded built-in (``24h``) is NOT a "custom
+    frame added", so it is excluded from the count/summary and acknowledged by
+    the notice instead (otherwise the tally would contradict the notice by
+    calling a built-in a custom frame). ``last_action``/``last_key`` drive the
+    one-line notice for the most recent submit: a fold says "matches a built-in
+    frame", a real add says "Added …".
     """
-    count = len(added)
-    summary = ", ".join(frame_label(k) for k in added) if added else "—"
+    customs = [k for k in added if is_custom_frame(k)]
+    count = len(customs)
+    summary = ", ".join(frame_label(k) for k in customs) if customs else "—"
     if last_action == "folded" and last_key is not None:
         notice = f"'{frame_label(last_key)}' matches a built-in frame — enabled it."
     elif last_action == "added" and last_key is not None:

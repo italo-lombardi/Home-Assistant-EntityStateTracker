@@ -1349,6 +1349,11 @@ async def test_custom_loop_fold_shows_explicit_notice(
     # The notice must acknowledge the fold by name (NOT a misleading "0 added").
     assert "Last 24 hours" in ph["notice"], ph
     assert "built-in" in ph["notice"], ph
+    # The tally counts only genuine CUSTOM frames — a folded built-in is NOT one,
+    # so it must NOT appear in the count/summary (that would contradict the
+    # notice by calling a built-in a custom frame).
+    assert ph["count"] == "0", ph
+    assert ph["summary"] == "—", ph
     # Finish.
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
