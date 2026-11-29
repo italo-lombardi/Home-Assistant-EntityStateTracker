@@ -318,6 +318,27 @@ def _custom_loop_placeholders(
     return {"count": str(count), "summary": summary, "notice": notice}
 
 
+def _custom_frame_form(
+    added: list[str],
+    last_action: str | None,
+    last_key: str | None,
+    errors: dict[str, str],
+) -> dict[str, Any]:
+    """``async_show_form`` kwargs for the repeating custom-frame step.
+
+    Shared by BOTH the create and options flows so the two render identically
+    (same step_id, schema, tally + notice) — a single source for the loop form.
+    """
+    return {
+        "step_id": "custom_frame",
+        "data_schema": _custom_frame_schema(),
+        "errors": errors,
+        "description_placeholders": _custom_loop_placeholders(
+            added, last_action, last_key
+        ),
+    }
+
+
 async def _async_seen_states(hass: HomeAssistant, entity_id: str) -> list[str]:
     """Best-effort list of states seen for an entity (current + recorder), lowercased.
 
@@ -668,7 +689,7 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             outcome, detail = _apply_custom_add(flags, user_input)
             if outcome == "error":
-                errors["custom_magnitude"] = detail or "invalid_custom_frame"
+                errors["custom_magnitude"] = "invalid_custom_frame"
             elif outcome == "empty":
                 if not any(flags.values()):
                     errors["base"] = "no_frames_selected"
@@ -678,31 +699,12 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
                 last_action, last_key = outcome, detail
                 if detail is not None and detail not in added:
                     added.append(detail)
-                if user_input.get("add_another"):
-                    return await self.async_step_custom_frame_form(
-                        added, last_action, last_key, errors
-                    )
-                return self._finalize_create()
+                if not user_input.get("add_another"):
+                    return self._finalize_create()
+                # add_another → fall through to re-show the form
 
-        return await self.async_step_custom_frame_form(
-            added, last_action, last_key, errors
-        )
-
-    async def async_step_custom_frame_form(
-        self,
-        added: list[str],
-        last_action: str | None,
-        last_key: str | None,
-        errors: dict[str, str],
-    ) -> ConfigFlowResult:
-        """Render the repeating custom-frame form with its tally + notice."""
         return self.async_show_form(
-            step_id="custom_frame",
-            data_schema=_custom_frame_schema(),
-            errors=errors,
-            description_placeholders=_custom_loop_placeholders(
-                added, last_action, last_key
-            ),
+            **_custom_frame_form(added, last_action, last_key, errors)
         )
 
     def _finalize_create(self) -> ConfigFlowResult:
@@ -900,7 +902,7 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
         if user_input is not None:
             outcome, detail = _apply_custom_add(flags, user_input)
             if outcome == "error":
-                errors["custom_magnitude"] = detail or "invalid_custom_frame"
+                errors["custom_magnitude"] = "invalid_custom_frame"
             elif outcome == "empty":
                 if not any(flags.values()):
                     errors["base"] = "no_frames_selected"
@@ -910,16 +912,10 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                 last_action, last_key = outcome, detail
                 if detail is not None and detail not in self._loop_added:
                     self._loop_added.append(detail)
-                if user_input.get("add_another"):
-                    pass  # fall through to re-show the form
-                else:
+                if not user_input.get("add_another"):
                     return self.async_create_entry(title="", data=self._pending_options)
+                # add_another → fall through to re-show the form
 
         return self.async_show_form(
-            step_id="custom_frame",
-            data_schema=_custom_frame_schema(),
-            errors=errors,
-            description_placeholders=_custom_loop_placeholders(
-                self._loop_added, last_action, last_key
-            ),
+            **_custom_frame_form(self._loop_added, last_action, last_key, errors)
         )

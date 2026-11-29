@@ -134,7 +134,7 @@ When **Add custom rolling time frames** is on, a repeating screen lets you add y
 | Unit | Minutes, Hours, Days, or Weeks (translated). |
 | Add another | Keep the loop open to add one more; leave off (or submit an empty amount) to finish. |
 
-A custom frame always ends *now* and looks back by its duration (rolling, like `24h`/`7d`). Each gets its own sensors and sorts after the built-ins by length. Entering an amount+unit that exactly matches a built-in (e.g. `24` hours) just enables that built-in instead of creating a duplicate; a different unit for the same duration (e.g. `1440` minutes) is kept as the custom frame you asked for.
+A custom frame always ends *now* and looks back by its duration (rolling, like `24h`/`7d`). Each gets its own sensors and sorts after the built-ins by length. Entering an amount+unit that exactly matches a built-in (e.g. `24` hours) just enables that built-in instead of creating a duplicate; a different unit for the same duration (e.g. `1440` minutes) is kept as the custom frame you asked for. After each submit the screen shows a short notice acknowledging what happened — *"Added 'Last 12 hours'."* for a new custom frame, or *"'Last 24 hours' matches a built-in frame — enabled it."* when the amount folded into a built-in — plus a running tally of the custom frames added so far this session.
 
 <!-- ![Add custom frames toggle](assets/04a_add_custom_toggle.png) — TODO: capture the Shared-tail screen with the "Add custom rolling time frames" toggle on -->
 <!-- ![Custom frame add screen](assets/04b_custom_frame.png) — TODO: capture the repeating amount + unit + "Add another" screen -->

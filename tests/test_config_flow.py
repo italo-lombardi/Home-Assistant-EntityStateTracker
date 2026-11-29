@@ -1407,3 +1407,33 @@ async def test_options_custom_loop_empty_finalizes_after_add(
     )
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_FRAMES]["12h"] is True
+
+
+async def test_custom_loop_first_entry_no_notice(hass: HomeAssistant) -> None:
+    """The first loop screen (before any submit) shows an EMPTY notice — no
+    stale/blank-interp message."""
+    result = await _to_custom_loop(hass, "today")
+    ph = result["description_placeholders"]
+    assert ph["notice"] == "", ph
+    assert ph["count"] == "0" and ph["summary"] == "—", ph
+
+
+async def test_options_custom_loop_notice_text(hass: HomeAssistant) -> None:
+    """Options flow surfaces the same per-submit notice as create (not just the
+    tally) — defense-in-depth parity assertion."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert "Added" in ph["notice"] and "Last 12 hours" in ph["notice"], ph
+    # And a fold in options shows the built-in notice, not counted as custom.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(24, "h", add_another=True)
+    )
+    ph = result["description_placeholders"]
+    assert "matches a built-in frame" in ph["notice"], ph
+    assert ph["count"] == "1", ph  # only the 12h custom counted, not the 24h fold
