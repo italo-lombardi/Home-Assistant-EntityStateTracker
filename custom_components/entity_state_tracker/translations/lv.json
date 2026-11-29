@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Pievienot pielāgotu slīdošo periodu",
-        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}",
+        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Daudzums",
           "custom_unit": "Vienība",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Pievienot pielāgotu slīdošo periodu",
-        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}",
+        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Daudzums",
           "custom_unit": "Vienība",

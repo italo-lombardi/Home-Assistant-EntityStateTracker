@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Añadir un marco móvil personalizado",
-        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}",
+        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Cantidad",
           "custom_unit": "Unidad",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Añadir un marco móvil personalizado",
-        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}",
+        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Cantidad",
           "custom_unit": "Unidad",

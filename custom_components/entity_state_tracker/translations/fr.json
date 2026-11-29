@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Ajouter une période glissante personnalisée",
-        "description": "Saisissez une quantité et choisissez une unité pour ajouter une fenêtre glissante se terminant maintenant (ex. 12 Heures). Minimum 1 minute, maximum 365 jours.\n\nCochez « Ajouter une autre » pour en ajouter plusieurs. Laissez la quantité à 0 et validez pour terminer.\n\nPériodes personnalisées ajoutées jusqu'ici ({count}) : {summary}",
+        "description": "Saisissez une quantité et choisissez une unité pour ajouter une fenêtre glissante se terminant maintenant (ex. 12 Heures). Minimum 1 minute, maximum 365 jours.\n\nCochez « Ajouter une autre » pour en ajouter plusieurs. Laissez la quantité à 0 et validez pour terminer.\n\nPériodes personnalisées ajoutées jusqu'ici ({count}) : {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantité",
           "custom_unit": "Unité",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Ajouter une période glissante personnalisée",
-        "description": "Saisissez une quantité et choisissez une unité pour ajouter une fenêtre glissante se terminant maintenant (ex. 12 Heures). Minimum 1 minute, maximum 365 jours.\n\nCochez « Ajouter une autre » pour en ajouter plusieurs. Laissez la quantité à 0 et validez pour terminer.\n\nPériodes personnalisées ajoutées jusqu'ici ({count}) : {summary}",
+        "description": "Saisissez une quantité et choisissez une unité pour ajouter une fenêtre glissante se terminant maintenant (ex. 12 Heures). Minimum 1 minute, maximum 365 jours.\n\nCochez « Ajouter une autre » pour en ajouter plusieurs. Laissez la quantité à 0 et validez pour terminer.\n\nPériodes personnalisées ajoutées jusqu'ici ({count}) : {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantité",
           "custom_unit": "Unité",

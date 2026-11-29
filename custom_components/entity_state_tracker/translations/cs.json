@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Přidat vlastní klouzavé období",
-        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}",
+        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Množství",
           "custom_unit": "Jednotka",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Přidat vlastní klouzavé období",
-        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}",
+        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Množství",
           "custom_unit": "Jednotka",

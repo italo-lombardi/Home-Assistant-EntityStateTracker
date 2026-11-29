@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Add a custom rolling frame",
-        "description": "Enter an amount and pick a unit to add one rolling window ending now (e.g. 12 Hours). Minimum 1 minute, maximum 365 days.\n\nTick 'Add another' to add more than one. Leave the amount at 0 and submit to finish.\n\nCustom frames added so far ({count}): {summary}",
+        "description": "Enter an amount and pick a unit to add one rolling window ending now (e.g. 12 Hours). Minimum 1 minute, maximum 365 days.\n\nTick 'Add another' to add more than one. Leave the amount at 0 and submit to finish.\n\nCustom frames added so far ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Amount",
           "custom_unit": "Unit",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Add a custom rolling frame",
-        "description": "Enter an amount and pick a unit to add one rolling window ending now (e.g. 12 Hours). Minimum 1 minute, maximum 365 days.\n\nTick 'Add another' to add more than one. Leave the amount at 0 and submit to finish.\n\nCustom frames added so far ({count}): {summary}",
+        "description": "Enter an amount and pick a unit to add one rolling window ending now (e.g. 12 Hours). Minimum 1 minute, maximum 365 days.\n\nTick 'Add another' to add more than one. Leave the amount at 0 and submit to finish.\n\nCustom frames added so far ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Amount",
           "custom_unit": "Unit",

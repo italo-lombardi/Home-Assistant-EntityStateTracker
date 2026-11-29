@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Legg til en egendefinert rullerende periode",
-        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}",
+        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mengde",
           "custom_unit": "Enhet",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Legg til en egendefinert rullerende periode",
-        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}",
+        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mengde",
           "custom_unit": "Enhet",

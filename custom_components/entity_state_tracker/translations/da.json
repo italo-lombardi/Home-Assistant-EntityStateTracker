@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Tilføj en brugerdefineret glidende periode",
-        "description": "Indtast en mængde og vælg en enhed for at tilføje ét glidende vindue, der slutter nu (f.eks. 12 Timer). Minimum 1 minut, maksimum 365 dage.\n\nMarkér 'Tilføj endnu en' for at tilføje mere end én. Lad mængden stå på 0, og indsend for at afslutte.\n\nBrugerdefinerede perioder tilføjet indtil nu ({count}): {summary}",
+        "description": "Indtast en mængde og vælg en enhed for at tilføje ét glidende vindue, der slutter nu (f.eks. 12 Timer). Minimum 1 minut, maksimum 365 dage.\n\nMarkér 'Tilføj endnu en' for at tilføje mere end én. Lad mængden stå på 0, og indsend for at afslutte.\n\nBrugerdefinerede perioder tilføjet indtil nu ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mængde",
           "custom_unit": "Enhed",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Tilføj en brugerdefineret glidende periode",
-        "description": "Indtast en mængde og vælg en enhed for at tilføje ét glidende vindue, der slutter nu (f.eks. 12 Timer). Minimum 1 minut, maksimum 365 dage.\n\nMarkér 'Tilføj endnu en' for at tilføje mere end én. Lad mængden stå på 0, og indsend for at afslutte.\n\nBrugerdefinerede perioder tilføjet indtil nu ({count}): {summary}",
+        "description": "Indtast en mængde og vælg en enhed for at tilføje ét glidende vindue, der slutter nu (f.eks. 12 Timer). Minimum 1 minut, maksimum 365 dage.\n\nMarkér 'Tilføj endnu en' for at tilføje mere end én. Lad mængden stå på 0, og indsend for at afslutte.\n\nBrugerdefinerede perioder tilføjet indtil nu ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mængde",
           "custom_unit": "Enhed",

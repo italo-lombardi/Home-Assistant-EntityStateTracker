@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Pridať vlastné klzavé obdobie",
-        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}",
+        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Množstvo",
           "custom_unit": "Jednotka",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Pridať vlastné klzavé obdobie",
-        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}",
+        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Množstvo",
           "custom_unit": "Jednotka",

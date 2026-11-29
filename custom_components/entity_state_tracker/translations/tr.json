@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Özel kayan zaman aralığı ekle",
-        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}",
+        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Miktar",
           "custom_unit": "Birim",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Özel kayan zaman aralığı ekle",
-        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}",
+        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Miktar",
           "custom_unit": "Birim",

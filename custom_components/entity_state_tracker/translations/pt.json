@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Adicionar um período móvel personalizado",
-        "description": "Introduza uma quantidade e escolha uma unidade para adicionar uma janela móvel que termina agora (ex.: 12 Horas). Mínimo 1 minuto, máximo 365 dias.\n\nMarque 'Adicionar outro' para adicionar mais do que um. Deixe a quantidade em 0 e submeta para terminar.\n\nPeríodos personalizados adicionados até agora ({count}): {summary}",
+        "description": "Introduza uma quantidade e escolha uma unidade para adicionar uma janela móvel que termina agora (ex.: 12 Horas). Mínimo 1 minuto, máximo 365 dias.\n\nMarque 'Adicionar outro' para adicionar mais do que um. Deixe a quantidade em 0 e submeta para terminar.\n\nPeríodos personalizados adicionados até agora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantidade",
           "custom_unit": "Unidade",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Adicionar um período móvel personalizado",
-        "description": "Introduza uma quantidade e escolha uma unidade para adicionar uma janela móvel que termina agora (ex.: 12 Horas). Mínimo 1 minuto, máximo 365 dias.\n\nMarque 'Adicionar outro' para adicionar mais do que um. Deixe a quantidade em 0 e submeta para terminar.\n\nPeríodos personalizados adicionados até agora ({count}): {summary}",
+        "description": "Introduza uma quantidade e escolha uma unidade para adicionar uma janela móvel que termina agora (ex.: 12 Horas). Mínimo 1 minuto, máximo 365 dias.\n\nMarque 'Adicionar outro' para adicionar mais do que um. Deixe a quantidade em 0 e submeta para terminar.\n\nPeríodos personalizados adicionados até agora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantidade",
           "custom_unit": "Unidade",

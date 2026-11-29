@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Lägg till en anpassad rullande period",
-        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}",
+        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mängd",
           "custom_unit": "Enhet",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Lägg till en anpassad rullande period",
-        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}",
+        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mängd",
           "custom_unit": "Enhet",

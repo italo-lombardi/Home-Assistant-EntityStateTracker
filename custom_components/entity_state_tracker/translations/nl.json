@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Een aangepast voortschrijdend kader toevoegen",
-        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}",
+        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Hoeveelheid",
           "custom_unit": "Eenheid",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Een aangepast voortschrijdend kader toevoegen",
-        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}",
+        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Hoeveelheid",
           "custom_unit": "Eenheid",

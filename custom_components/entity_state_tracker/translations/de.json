@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Benutzerdefinierten gleitenden Zeitraum hinzufügen",
-        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}",
+        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Menge",
           "custom_unit": "Einheit",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Benutzerdefinierten gleitenden Zeitraum hinzufügen",
-        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}",
+        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Menge",
           "custom_unit": "Einheit",

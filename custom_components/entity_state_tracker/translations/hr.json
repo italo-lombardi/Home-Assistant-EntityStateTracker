@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Dodaj prilagođeni klizni okvir",
-        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}",
+        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Količina",
           "custom_unit": "Jedinica",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Dodaj prilagođeni klizni okvir",
-        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}",
+        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Količina",
           "custom_unit": "Jedinica",

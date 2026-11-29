@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Afegeix un marc mòbil personalitzat",
-        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}",
+        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantitat",
           "custom_unit": "Unitat",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Afegeix un marc mòbil personalitzat",
-        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}",
+        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantitat",
           "custom_unit": "Unitat",

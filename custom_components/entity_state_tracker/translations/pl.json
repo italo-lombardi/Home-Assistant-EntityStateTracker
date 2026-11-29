@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Dodaj niestandardowy przedział ruchomy",
-        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}",
+        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Wartość",
           "custom_unit": "Jednostka",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Dodaj niestandardowy przedział ruchomy",
-        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}",
+        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Wartość",
           "custom_unit": "Jednostka",

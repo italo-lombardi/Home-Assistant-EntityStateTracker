@@ -1322,28 +1322,83 @@ async def test_typed_predefined_duration_folds(hass: HomeAssistant) -> None:
     assert set(frames) == set(FRAMES)  # folded into built-in, no stray custom key
 
 
-async def test_custom_loop_summary_counts_folded_and_custom(
+async def test_custom_loop_fold_shows_explicit_notice(
     hass: HomeAssistant,
 ) -> None:
-    """The loop's running summary counts EVERYTHING enabled this session —
-    including a typed duration that folds into a built-in. Guards the UX bug
-    where typing '24h' (folds) left the tally at '(0): —' as if nothing
-    happened. 24h (folded) + 12h (custom) → count 2, both in the summary."""
-    result = await _to_custom_loop(hass)  # no predefined on
-    # Type 24h → folds into the built-in; add_another to stay in the loop.
+    """Typing a duration that folds into a built-in shows an explicit notice —
+    even when that built-in was ALREADY enabled (24h is on by default). Guards
+    the UX bug where the fold read as 'Custom frames added so far (0): —' as if
+    nothing happened. The notice names the matched built-in frame."""
+    # Default create flow leaves the default frames on — 24h is ON by default.
+    flow_id = await _start_to_mode(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {"next_step_id": MODE_ALL}
+    )
+    # Keep defaults (incl 24h on), enter the custom loop.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        _frames_input("today", "yesterday", "24h", "7d", add_custom_frames=True),
+    )
+    assert result["step_id"] == "custom_frame"
+    # Type 24h → folds into the already-on built-in; add_another to re-show.
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], _cf(24, "h", add_another=True)
     )
-    # Still in the loop; the re-shown form's placeholders must now reflect the
-    # fold (count 1, "Last 24 hours"), NOT 0.
     assert result["step_id"] == "custom_frame"
     ph = result["description_placeholders"]
-    assert ph["count"] == "1", ph
-    assert "Last 24 hours" in ph["summary"], ph
-    # Add a real custom 12h, finish.
+    # The notice must acknowledge the fold by name (NOT a misleading "0 added").
+    assert "Last 24 hours" in ph["notice"], ph
+    assert "built-in" in ph["notice"], ph
+    # Finish.
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["24h"] is True
+
+
+async def test_custom_loop_add_shows_notice_and_tally(
+    hass: HomeAssistant,
+) -> None:
+    """A real custom add shows an 'Added …' notice + appears in the running
+    tally (count + summary)."""
+    result = await _to_custom_loop(hass)  # no predefined on
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert "Added" in ph["notice"] and "Last 12 hours" in ph["notice"], ph
+    assert ph["count"] == "1" and "Last 12 hours" in ph["summary"], ph
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], _cf(12, "h", add_another=False)
     )
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
-    frames = result["data"][CONF_FRAMES]
-    assert frames["24h"] is True and frames["12h"] is True
+    assert result["data"][CONF_FRAMES]["12h"] is True
+
+
+async def test_options_custom_loop_empty_finalizes_after_add(
+    hass: HomeAssistant,
+) -> None:
+    """Options loop: after adding via add_another, an EMPTY submit ends the loop
+    and finalizes (not re-show). Also re-adding the same key is idempotent in the
+    running list."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    # Add 12h, keep looping.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    # Re-type 12h (already added) — idempotent, still looping.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert ph["count"] == "1", ph  # 12h counted once, not twice
+    # Empty submit → finalize.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(0)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["12h"] is True

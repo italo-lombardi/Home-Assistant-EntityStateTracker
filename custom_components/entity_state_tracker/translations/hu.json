@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Egyéni gördülő időszak hozzáadása",
-        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}",
+        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mennyiség",
           "custom_unit": "Egység",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Egyéni gördülő időszak hozzáadása",
-        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}",
+        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Mennyiség",
           "custom_unit": "Egység",

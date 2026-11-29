@@ -64,9 +64,10 @@ _KEY_NAME = f"_{CONF_NAME}"
 # In-progress frame flags/tail stashed across the custom-frame loop (#61).
 _KEY_FLAGS = "_frame_flags"
 _KEY_TAIL = "_frame_tail"
-# Custom keys already enabled when the loop started, so the step's running count
-# reflects only frames ADDED this session (not pre-existing carried-forward ones).
-_KEY_CUSTOM_BASELINE = "_frame_custom_baseline"
+# Ordered list of frame keys the user added/folded IN the loop this session —
+# drives the step's running tally + notice (a fold appears even if it re-enabled
+# an already-on built-in).
+_KEY_LOOP_ADDED = "_frame_loop_added"
 
 
 def _to_label(state: str, zone_names: dict[str, str] | None = None) -> str:
@@ -257,17 +258,22 @@ def _split_frames(
 
 def _apply_custom_add(
     flags: dict[str, bool], user_input: dict[str, Any]
-) -> tuple[bool, str | None]:
+) -> tuple[str, str | None]:
     """Apply ONE iteration of the repeating custom-frame step to ``flags``.
 
-    Returns ``(added, error)``. magnitude 0/absent → ``(False, None)`` (empty
-    submit = end the loop). A predefined-key collision (e.g. 24h) folds into that
-    predefined flag. A malformed/out-of-range duration → ``(False,
-    "invalid_custom_frame")`` (re-show). A valid custom key sets ``flags[key]``.
+    Returns ``(outcome, detail)``:
+    - ``("empty", None)`` — magnitude 0/absent → end the loop.
+    - ``("error", "invalid_custom_frame")`` — malformed/out-of-range → re-show.
+    - ``("folded", key)`` — the typed key exactly matches a predefined frame
+      (e.g. ``24h``); that built-in is enabled (``detail`` = the built-in key).
+      The step shows an explicit "matches a built-in frame" notice so the fold
+      is acknowledged even when that built-in was already on (a no-op enable
+      would otherwise read as "nothing happened").
+    - ``("added", key)`` — a new custom frame was enabled (``detail`` = its key).
     """
     magnitude = int(user_input.get("custom_magnitude") or 0)
     if magnitude < 1:
-        return False, None  # empty → loop terminator
+        return "empty", None  # loop terminator
     key = compose_frame_key(magnitude, user_input.get("custom_unit", "h"))
     # Fold ONLY on an exact STRING match of a predefined key — NOT on equal
     # seconds. A custom typed as "24h" IS the built-in 24h frame → fold into it
@@ -277,31 +283,35 @@ def _apply_custom_add(
     # chosen unit into a different one. (Deliberate product decision — see
     # BEHAVIOR_REFERENCE.md §3; do not "optimize" this to seconds-based folding.)
     if key in FRAMES:
-        flags[key] = True  # collision → fold into the predefined frame
-        return True, None
+        flags[key] = True
+        return "folded", key
     if parse_custom_frame(key) is None:
-        return False, "invalid_custom_frame"
+        return "error", "invalid_custom_frame"
     flags[key] = True
-    return True, None
+    return "added", key
 
 
-def _session_added_summary(
-    flags: dict[str, bool], baseline: set[str]
-) -> tuple[int, str]:
-    """(count, summary) of frames ENABLED this loop session.
+def _custom_loop_placeholders(
+    added: list[str], last_action: str | None, last_key: str | None
+) -> dict[str, str]:
+    """Description placeholders for the repeating custom-frame step.
 
-    ``baseline`` is the set of frame keys already enabled when the loop started
-    (predefined + custom), so the tally reflects only what the user added now —
-    NOT pre-existing frames carried forward. A typed duration that folds into a
-    predefined frame (``24h``) counts too: it was just enabled this session, so
-    it shows in the summary (otherwise a successful fold would read as
-    "added (0): —", which looks like nothing happened). Custom frames use their
-    generated label; a folded built-in uses its predefined label.
+    ``added`` is the ordered list of frame keys the user has added/folded this
+    session (built via explicit outcomes, so a fold into an already-enabled
+    built-in still appears). ``last_action``/``last_key`` drive a one-line notice
+    acknowledging the most recent submit — in particular an explicit "matches a
+    built-in frame" message on a fold, so the user sees their entry registered
+    even when the fold was a no-op re-enable.
     """
-    added = [k for k, v in flags.items() if v and k not in baseline]
-    added.sort(key=lambda k: parse_custom_frame(k) or 0)
-    summary = ", ".join(frame_label(k) for k in added)
-    return len(added), summary
+    count = len(added)
+    summary = ", ".join(frame_label(k) for k in added) if added else "—"
+    if last_action == "folded" and last_key is not None:
+        notice = f"'{frame_label(last_key)}' matches a built-in frame — enabled it."
+    elif last_action == "added" and last_key is not None:
+        notice = f"Added '{frame_label(last_key)}'."
+    else:
+        notice = ""
+    return {"count": str(count), "summary": summary, "notice": notice}
 
 
 async def _async_seen_states(hass: HomeAssistant, entity_id: str) -> list[str]:
@@ -627,10 +637,7 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 self._data[_KEY_FLAGS] = flags
                 self._data[_KEY_TAIL] = tail
-                # Baseline = ALL frames already enabled before the loop, so the
-                # step's running tally shows anything added this session —
-                # including a typed duration that folds into a built-in.
-                self._data[_KEY_CUSTOM_BASELINE] = {k for k, v in flags.items() if v}
+                self._data[_KEY_LOOP_ADDED] = []  # frames added/folded in the loop
                 if user_input.get("add_custom_frames"):
                     return await self.async_step_custom_frame()
                 return self._finalize_create()
@@ -650,25 +657,48 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
         ends the loop. Mirrors EntityGuard's add-condition loop."""
         errors: dict[str, str] = {}
         flags: dict[str, bool] = self._data[_KEY_FLAGS]
+        added: list[str] = self._data[_KEY_LOOP_ADDED]
+        last_action: str | None = None
+        last_key: str | None = None
 
         if user_input is not None:
-            added, error = _apply_custom_add(flags, user_input)
-            if error:
-                errors["custom_magnitude"] = error
-            elif added and user_input.get("add_another"):
-                return await self.async_step_custom_frame()  # loop, blank form
-            elif not any(flags.values()):
-                # Loop ended (or aborted empty) with zero frames enabled.
-                errors["base"] = "no_frames_selected"
-            else:
+            outcome, detail = _apply_custom_add(flags, user_input)
+            if outcome == "error":
+                errors["custom_magnitude"] = detail or "invalid_custom_frame"
+            elif outcome == "empty":
+                if not any(flags.values()):
+                    errors["base"] = "no_frames_selected"
+                else:
+                    return self._finalize_create()
+            else:  # "added" or "folded"
+                last_action, last_key = outcome, detail
+                if detail is not None and detail not in added:
+                    added.append(detail)
+                if user_input.get("add_another"):
+                    return await self.async_step_custom_frame_form(
+                        added, last_action, last_key, errors
+                    )
                 return self._finalize_create()
 
-        count, summary = _session_added_summary(flags, self._data[_KEY_CUSTOM_BASELINE])
+        return await self.async_step_custom_frame_form(
+            added, last_action, last_key, errors
+        )
+
+    async def async_step_custom_frame_form(
+        self,
+        added: list[str],
+        last_action: str | None,
+        last_key: str | None,
+        errors: dict[str, str],
+    ) -> ConfigFlowResult:
+        """Render the repeating custom-frame form with its tally + notice."""
         return self.async_show_form(
             step_id="custom_frame",
             data_schema=_custom_frame_schema(),
             errors=errors,
-            description_placeholders={"count": str(count), "summary": summary or "—"},
+            description_placeholders=_custom_loop_placeholders(
+                added, last_action, last_key
+            ),
         )
 
     def _finalize_create(self) -> ConfigFlowResult:
@@ -729,10 +759,10 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
     """
 
     def __init__(self) -> None:
-        """Hold the validated options + loop baseline across the custom-frame
+        """Hold the validated options + loop state across the custom-frame
         loop (#61)."""
         self._pending_options: dict[str, Any] = {}
-        self._custom_baseline: set[str] = set()
+        self._loop_added: list[str] = []
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -791,13 +821,9 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
             if not errors:
                 if user_input.get("add_custom_frames"):
                     # Stash the validated options + enter the custom-frame loop;
-                    # the loop's finalize writes the entry. Baseline = customs
-                    # already enabled (carried forward), so the loop's running
-                    # count reflects only frames added this session.
+                    # the loop's finalize writes the entry.
                     self._pending_options = options
-                    self._custom_baseline = {
-                        k for k, v in options[CONF_FRAMES].items() if v
-                    }
+                    self._loop_added = []
                     return await self.async_step_custom_frame()
                 return self.async_create_entry(title="", data=options)
 
@@ -864,22 +890,32 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
         magnitude ends the loop, ``add_another`` continues it."""
         errors: dict[str, str] = {}
         flags: dict[str, bool] = self._pending_options[CONF_FRAMES]
+        last_action: str | None = None
+        last_key: str | None = None
 
         if user_input is not None:
-            added, error = _apply_custom_add(flags, user_input)
-            if error:
-                errors["custom_magnitude"] = error
-            elif added and user_input.get("add_another"):
-                return await self.async_step_custom_frame()
-            elif not any(flags.values()):
-                errors["base"] = "no_frames_selected"
-            else:
-                return self.async_create_entry(title="", data=self._pending_options)
+            outcome, detail = _apply_custom_add(flags, user_input)
+            if outcome == "error":
+                errors["custom_magnitude"] = detail or "invalid_custom_frame"
+            elif outcome == "empty":
+                if not any(flags.values()):
+                    errors["base"] = "no_frames_selected"
+                else:
+                    return self.async_create_entry(title="", data=self._pending_options)
+            else:  # "added" or "folded"
+                last_action, last_key = outcome, detail
+                if detail is not None and detail not in self._loop_added:
+                    self._loop_added.append(detail)
+                if user_input.get("add_another"):
+                    pass  # fall through to re-show the form
+                else:
+                    return self.async_create_entry(title="", data=self._pending_options)
 
-        count, summary = _session_added_summary(flags, self._custom_baseline)
         return self.async_show_form(
             step_id="custom_frame",
             data_schema=_custom_frame_schema(),
             errors=errors,
-            description_placeholders={"count": str(count), "summary": summary or "—"},
+            description_placeholders=_custom_loop_placeholders(
+                self._loop_added, last_action, last_key
+            ),
         )

@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Aggiungi un intervallo mobile personalizzato",
-        "description": "Inserisci una quantità e scegli un'unità per aggiungere una finestra mobile che termina ora (es. 12 Ore). Minimo 1 minuto, massimo 365 giorni.\n\nSeleziona 'Aggiungi un altro' per aggiungerne più di uno. Lascia la quantità a 0 e invia per terminare.\n\nIntervalli personalizzati aggiunti finora ({count}): {summary}",
+        "description": "Inserisci una quantità e scegli un'unità per aggiungere una finestra mobile che termina ora (es. 12 Ore). Minimo 1 minuto, massimo 365 giorni.\n\nSeleziona 'Aggiungi un altro' per aggiungerne più di uno. Lascia la quantità a 0 e invia per terminare.\n\nIntervalli personalizzati aggiunti finora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantità",
           "custom_unit": "Unità",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Aggiungi un intervallo mobile personalizzato",
-        "description": "Inserisci una quantità e scegli un'unità per aggiungere una finestra mobile che termina ora (es. 12 Ore). Minimo 1 minuto, massimo 365 giorni.\n\nSeleziona 'Aggiungi un altro' per aggiungerne più di uno. Lascia la quantità a 0 e invia per terminare.\n\nIntervalli personalizzati aggiunti finora ({count}): {summary}",
+        "description": "Inserisci una quantità e scegli un'unità per aggiungere una finestra mobile che termina ora (es. 12 Ore). Minimo 1 minuto, massimo 365 giorni.\n\nSeleziona 'Aggiungi un altro' per aggiungerne più di uno. Lascia la quantità a 0 e invia per terminare.\n\nIntervalli personalizzati aggiunti finora ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Quantità",
           "custom_unit": "Unità",

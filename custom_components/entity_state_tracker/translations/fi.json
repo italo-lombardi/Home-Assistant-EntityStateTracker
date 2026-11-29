@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Lisää mukautettu liukuva jakso",
-        "description": "Anna määrä ja valitse yksikkö lisätäksesi yhden nyt päättyvän liukuvan ikkunan (esim. 12 Tuntia). Vähintään 1 minuutti, enintään 365 päivää.\n\nValitse 'Lisää toinen' lisätäksesi useamman kuin yhden. Jätä määräksi 0 ja lähetä lopettaaksesi.\n\nToistaiseksi lisätyt mukautetut jaksot ({count}): {summary}",
+        "description": "Anna määrä ja valitse yksikkö lisätäksesi yhden nyt päättyvän liukuvan ikkunan (esim. 12 Tuntia). Vähintään 1 minuutti, enintään 365 päivää.\n\nValitse 'Lisää toinen' lisätäksesi useamman kuin yhden. Jätä määräksi 0 ja lähetä lopettaaksesi.\n\nToistaiseksi lisätyt mukautetut jaksot ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Määrä",
           "custom_unit": "Yksikkö",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Lisää mukautettu liukuva jakso",
-        "description": "Anna määrä ja valitse yksikkö lisätäksesi yhden nyt päättyvän liukuvan ikkunan (esim. 12 Tuntia). Vähintään 1 minuutti, enintään 365 päivää.\n\nValitse 'Lisää toinen' lisätäksesi useamman kuin yhden. Jätä määräksi 0 ja lähetä lopettaaksesi.\n\nToistaiseksi lisätyt mukautetut jaksot ({count}): {summary}",
+        "description": "Anna määrä ja valitse yksikkö lisätäksesi yhden nyt päättyvän liukuvan ikkunan (esim. 12 Tuntia). Vähintään 1 minuutti, enintään 365 päivää.\n\nValitse 'Lisää toinen' lisätäksesi useamman kuin yhden. Jätä määräksi 0 ja lähetä lopettaaksesi.\n\nToistaiseksi lisätyt mukautetut jaksot ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Määrä",
           "custom_unit": "Yksikkö",

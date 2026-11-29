@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Adaugă un interval glisant personalizat",
-        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}",
+        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Cantitate",
           "custom_unit": "Unitate",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Adaugă un interval glisant personalizat",
-        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}",
+        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Cantitate",
           "custom_unit": "Unitate",

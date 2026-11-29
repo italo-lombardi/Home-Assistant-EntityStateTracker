@@ -81,7 +81,7 @@
       },
       "custom_frame": {
         "title": "Pridėti pasirinktinį slankųjį intervalą",
-        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}",
+        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Kiekis",
           "custom_unit": "Vienetas",
@@ -140,7 +140,7 @@
       },
       "custom_frame": {
         "title": "Pridėti pasirinktinį slankųjį intervalą",
-        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}",
+        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}\n\n{notice}",
         "data": {
           "custom_magnitude": "Kiekis",
           "custom_unit": "Vienetas",
