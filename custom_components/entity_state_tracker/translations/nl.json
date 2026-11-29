@@ -60,7 +60,9 @@
           "last_month": "Vorige maand",
           "year": "Dit jaar",
           "365d": "Laatste 365 dagen",
-          "min_state_duration": "Minimale toestandsduur (seconden)"
+          "min_state_duration": "Minimale toestandsduur (seconden)",
+          "remove_custom_frames": "Aangepaste kaders verwijderen",
+          "add_custom_frames": "Aangepaste voortschrijdende kaders toevoegen"
         },
         "data_description": {
           "today": "Sinds lokale middernacht.",
@@ -76,12 +78,22 @@
           "365d": "Voortschrijdend venster van 365 dagen dat nu eindigt.",
           "min_state_duration": "Als de gevolgde entiteit sneller dan dit aantal seconden in een toestand komt en er weer uit gaat, wordt dat korte moment genegeerd — de tijd ervan wordt in plaats daarvan bij de vorige toestand opgeteld en telt niet als een aparte wijziging. Gebruik het om flikkerende of stuiterende sensoren te filteren. Stel in op 0 om elke wijziging te tellen, hoe kort ook."
         }
+      },
+      "custom_frame": {
+        "title": "Een aangepast voortschrijdend kader toevoegen",
+        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Hoeveelheid",
+          "custom_unit": "Eenheid",
+          "add_another": "Nog een aangepast kader toevoegen"
+        }
       }
     },
     "error": {
       "no_states_selected": "Selecteer ten minste één toestand om te volgen.",
       "no_target_selected": "Selecteer ten minste één doeltoestand, of schakel de nalevingsscore uit.",
-      "no_frames_selected": "Selecteer ten minste één tijdvak om te volgen."
+      "no_frames_selected": "Selecteer ten minste één tijdvak om te volgen.",
+      "invalid_custom_frame": "Duur buiten bereik (1 minuut tot 365 dagen)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Doeltoestand(en)",
           "target_threshold": "Nalevingsdrempel (%, optioneel)",
           "min_state_duration": "Minimale toestandsduur (seconden)",
-          "states": "Te volgen toestanden"
+          "states": "Te volgen toestanden",
+          "remove_custom_frames": "Aangepaste kaders verwijderen",
+          "add_custom_frames": "Aangepaste voortschrijdende kaders toevoegen"
         },
         "data_description": {
           "today": "Sinds lokale middernacht.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Als de gevolgde entiteit sneller dan dit aantal seconden in een toestand komt en er weer uit gaat, wordt dat korte moment genegeerd — de tijd ervan wordt in plaats daarvan bij de vorige toestand opgeteld en telt niet als een aparte wijziging. Gebruik het om flikkerende of stuiterende sensoren te filteren. Stel in op 0 om elke wijziging te tellen, hoe kort ook.",
           "states": "De entiteitstoestanden waarvan duur en percentage worden gemeten (bijv. on, heat, home). Vooraf ingevuld met recent geziene toestanden."
         }
+      },
+      "custom_frame": {
+        "title": "Een aangepast voortschrijdend kader toevoegen",
+        "description": "Voer een hoeveelheid in en kies een eenheid om één voortschrijdend venster toe te voegen dat nu eindigt (bijv. 12 Uur). Minimaal 1 minuut, maximaal 365 dagen.\n\nVink 'Nog een toevoegen' aan om er meer toe te voegen. Laat de hoeveelheid op 0 en verzend om te voltooien.\n\nTot nu toe toegevoegde aangepaste kaders ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Hoeveelheid",
+          "custom_unit": "Eenheid",
+          "add_another": "Nog een aangepast kader toevoegen"
+        }
       }
     },
     "error": {
       "no_target_selected": "Selecteer ten minste één doeltoestand, of schakel de nalevingsscore uit.",
       "no_frames_selected": "Selecteer ten minste één tijdvak om te volgen.",
-      "no_states_selected": "Selecteer ten minste één toestand om te volgen."
+      "no_states_selected": "Selecteer ten minste één toestand om te volgen.",
+      "invalid_custom_frame": "Duur buiten bereik (1 minuut tot 365 dagen)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Vorige maand",
         "year": "Dit jaar",
         "365d": "Laatste 365 dagen"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuten",
+        "h": "Uren",
+        "d": "Dagen",
+        "w": "Weken"
       }
     }
   },

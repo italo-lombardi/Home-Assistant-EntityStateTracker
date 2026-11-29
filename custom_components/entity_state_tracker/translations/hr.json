@@ -60,7 +60,9 @@
           "last_month": "Prošli mjesec",
           "year": "Ove godine",
           "365d": "Zadnjih 365 dana",
-          "min_state_duration": "Najmanje trajanje stanja (sekunde)"
+          "min_state_duration": "Najmanje trajanje stanja (sekunde)",
+          "remove_custom_frames": "Ukloni prilagođene okvire",
+          "add_custom_frames": "Dodaj prilagođene klizne okvire"
         },
         "data_description": {
           "today": "Od lokalne ponoći.",
@@ -76,12 +78,22 @@
           "365d": "Klizni prozor od 365 dana koji završava sada.",
           "min_state_duration": "Ako praćeni entitet prijeđe u stanje i izađe iz njega brže od ovoga broja sekundi, taj se kratki trenutak zanemaruje — njegovo se vrijeme umjesto toga dodaje prethodnom stanju i ne računa se kao zasebna promjena. Upotrijebite to za filtriranje treperavih ili poskakujućih senzora. Postavite na 0 da se broji svaka promjena, koliko god kratka bila."
         }
+      },
+      "custom_frame": {
+        "title": "Dodaj prilagođeni klizni okvir",
+        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Količina",
+          "custom_unit": "Jedinica",
+          "add_another": "Dodaj još jedan prilagođeni okvir"
+        }
       }
     },
     "error": {
       "no_states_selected": "Odaberi barem jedno stanje za praćenje.",
       "no_target_selected": "Odaberi barem jedno ciljno stanje ili isključi bodovanje usklađenosti.",
-      "no_frames_selected": "Odaberi barem jedno vremensko razdoblje za praćenje."
+      "no_frames_selected": "Odaberi barem jedno vremensko razdoblje za praćenje.",
+      "invalid_custom_frame": "Trajanje je izvan raspona (od 1 minute do 365 dana)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Ciljno stanje (stanja)",
           "target_threshold": "Prag usklađenosti (%, neobavezno)",
           "min_state_duration": "Najmanje trajanje stanja (sekunde)",
-          "states": "Stanja za praćenje"
+          "states": "Stanja za praćenje",
+          "remove_custom_frames": "Ukloni prilagođene okvire",
+          "add_custom_frames": "Dodaj prilagođene klizne okvire"
         },
         "data_description": {
           "today": "Od lokalne ponoći.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Ako praćeni entitet prijeđe u stanje i izađe iz njega brže od ovoga broja sekundi, taj se kratki trenutak zanemaruje — njegovo se vrijeme umjesto toga dodaje prethodnom stanju i ne računa se kao zasebna promjena. Upotrijebite to za filtriranje treperavih ili poskakujućih senzora. Postavite na 0 da se broji svaka promjena, koliko god kratka bila.",
           "states": "Stanja entiteta čije se trajanje i postotak mjere (npr. on, heat, home). Unaprijed popunjeno nedavno viđenim stanjima."
         }
+      },
+      "custom_frame": {
+        "title": "Dodaj prilagođeni klizni okvir",
+        "description": "Unesite količinu i odaberite jedinicu za dodavanje jednog kliznog prozora koji završava sada (npr. 12 Sati). Najmanje 1 minuta, najviše 365 dana.\n\nOznačite 'Dodaj još' za dodavanje više od jednog. Ostavite količinu na 0 i pošaljite za završetak.\n\nDosad dodani prilagođeni okviri ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Količina",
+          "custom_unit": "Jedinica",
+          "add_another": "Dodaj još jedan prilagođeni okvir"
+        }
       }
     },
     "error": {
       "no_target_selected": "Odaberi barem jedno ciljno stanje ili isključi bodovanje usklađenosti.",
       "no_frames_selected": "Odaberi barem jedno vremensko razdoblje za praćenje.",
-      "no_states_selected": "Odaberi barem jedno stanje za praćenje."
+      "no_states_selected": "Odaberi barem jedno stanje za praćenje.",
+      "invalid_custom_frame": "Trajanje je izvan raspona (od 1 minute do 365 dana)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Prošli mjesec",
         "year": "Ove godine",
         "365d": "Zadnjih 365 dana"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minute",
+        "h": "Sati",
+        "d": "Dani",
+        "w": "Tjedni"
       }
     }
   },

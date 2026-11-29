@@ -32,7 +32,15 @@ from .const import (
     MODE_ALL,
     MODE_SPECIFIC,
 )
-from .helpers import match_state, normalize_state, zone_label_map
+from .helpers import (
+    compose_frame_key,
+    frame_label,
+    is_custom_frame,
+    match_state,
+    normalize_state,
+    parse_custom_frame,
+    zone_label_map,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,6 +62,12 @@ _KEY_ENTITY = f"_{CONF_ENTITY}"
 _KEY_MODE = f"_{CONF_MODE}"
 _KEY_STATES = f"_{CONF_STATES}"
 _KEY_NAME = f"_{CONF_NAME}"
+# In-progress frame flags/tail stashed across the custom-frame loop (#61).
+_KEY_FLAGS = "_frame_flags"
+_KEY_TAIL = "_frame_tail"
+# Custom keys already enabled when the loop started, so the step's running count
+# reflects only frames ADDED this session (not pre-existing carried-forward ones).
+_KEY_CUSTOM_BASELINE = "_frame_custom_baseline"
 
 
 def _to_label(state: str, zone_names: dict[str, str] | None = None) -> str:
@@ -142,17 +156,43 @@ def _min_duration_selector() -> Any:
 
 
 def _frames_schema(
-    defaults: dict[str, bool], current: dict[str, Any]
+    defaults: dict[str, bool],
+    current: dict[str, Any],
+    existing_custom: list[str] | None = None,
 ) -> dict[Any, Any]:
-    """Shared tail: one BooleanSelector per frame + min_duration.
+    """Shared tail: a BooleanSelector per predefined frame, the custom-frame
+    add (number + unit) and remove widgets, and min_duration.
 
-    ``defaults`` maps each frame name to its on/off default; ``current`` supplies
-    stored values (options-flow edit) and falls back to those defaults.
+    ``defaults`` maps each predefined frame to its on/off default; ``current``
+    supplies stored values (options-flow edit) and falls back to those defaults.
+    ``existing_custom`` is the entry's current custom-frame keys (e.g.
+    ``["12h", "3d"]``) — used to populate the remove multi-select; empty/None on
+    the create flow (nothing to remove yet).
     """
     schema: dict[Any, Any] = {}
     for frame in FRAMES:
         schema[vol.Optional(frame, default=current.get(frame, defaults[frame]))] = (
             selector.BooleanSelector()
+        )
+    # Custom rolling frames (#61): a toggle (default OFF) below the predefined
+    # frames. When ON, submitting routes to the repeating `custom_frame` step
+    # where the user adds each custom window one at a time (number + translated
+    # unit), mirroring EntityGuard's add-condition loop. The remove multi-select
+    # for EXISTING custom frames stays on this page.
+    schema[vol.Optional("add_custom_frames", default=False)] = (
+        selector.BooleanSelector()
+    )
+    if existing_custom:
+        schema[vol.Optional("remove_custom_frames", default=[])] = (
+            selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=k, label=frame_label(k))
+                        for k in existing_custom
+                    ],
+                    multiple=True,
+                )
+            )
         )
     schema[
         vol.Optional(
@@ -163,19 +203,104 @@ def _frames_schema(
     return schema
 
 
-def _split_frames(user_input: dict[str, Any]) -> tuple[dict[str, bool], dict[str, Any]]:
-    """Split a frames-step submission into (frame-flag dict, tail settings).
+def _custom_frame_schema() -> vol.Schema:
+    """Schema for ONE iteration of the repeating custom-frame add step (#61).
 
-    ``CONF_FRAMES`` is stored as ``{frame: bool}`` — the shape the coordinator
-    consumes. ``enabled`` is falsy when no frame is on (guards the tail error).
+    Number magnitude (0 = done) + translated unit + an ``add_another`` toggle.
+    Empty/0 submit ends the loop; a valid magnitude accumulates and loops while
+    add_another. The running count/summary live in description_placeholders.
+    """
+    return vol.Schema(
+        {
+            vol.Optional("custom_magnitude", default=0): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=525600, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+            vol.Optional("custom_unit", default="h"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=["m", "h", "d", "w"],
+                    translation_key="custom_unit",
+                )
+            ),
+            vol.Optional("add_another", default=False): selector.BooleanSelector(),
+        }
+    )
+
+
+def _split_frames(
+    user_input: dict[str, Any], existing_custom: list[str] | None = None
+) -> tuple[dict[str, bool], dict[str, Any]]:
+    """Split a frames-step submission into (frame-flag dict, tail).
+
+    ``CONF_FRAMES`` is stored as ``{frame: bool}`` — predefined toggles plus any
+    accumulated custom keys. ``existing_custom`` carries the entry's current
+    custom keys forward (a save must not wipe them), minus any ticked in
+    ``remove_custom_frames``. Adding NEW custom frames happens in the separate
+    repeating ``custom_frame`` step (see :func:`_apply_custom_add`), not here.
     """
     flags = {frame: bool(user_input.get(frame)) for frame in FRAMES}
+
+    # Carry existing custom keys forward, honoring the remove list. Removed keys
+    # are dropped entirely (not kept as dead `{key: False}` cruft).
+    to_remove = set(user_input.get("remove_custom_frames") or [])
+    for key in existing_custom or []:
+        if key not in to_remove:
+            flags[key] = True
+
     tail = {
         CONF_MIN_STATE_DURATION: int(
             user_input.get(CONF_MIN_STATE_DURATION, DEFAULT_MIN_STATE_DURATION)
         ),
     }
     return flags, tail
+
+
+def _apply_custom_add(
+    flags: dict[str, bool], user_input: dict[str, Any]
+) -> tuple[bool, str | None]:
+    """Apply ONE iteration of the repeating custom-frame step to ``flags``.
+
+    Returns ``(added, error)``. magnitude 0/absent → ``(False, None)`` (empty
+    submit = end the loop). A predefined-key collision (e.g. 24h) folds into that
+    predefined flag. A malformed/out-of-range duration → ``(False,
+    "invalid_custom_frame")`` (re-show). A valid custom key sets ``flags[key]``.
+    """
+    magnitude = int(user_input.get("custom_magnitude") or 0)
+    if magnitude < 1:
+        return False, None  # empty → loop terminator
+    key = compose_frame_key(magnitude, user_input.get("custom_unit", "h"))
+    # Fold ONLY on an exact STRING match of a predefined key — NOT on equal
+    # seconds. A custom typed as "24h" IS the built-in 24h frame → fold into it
+    # (no duplicate of a shipped sensor). But "1440m" (also 86400s) is KEPT as a
+    # custom "Last 1440 minutes": choosing minutes is a deliberate preference, and
+    # the key is the entity_id identity, so we never silently rewrite the user's
+    # chosen unit into a different one. (Deliberate product decision — see
+    # BEHAVIOR_REFERENCE.md §3; do not "optimize" this to seconds-based folding.)
+    if key in FRAMES:
+        flags[key] = True  # collision → fold into the predefined frame
+        return True, None
+    if parse_custom_frame(key) is None:
+        return False, "invalid_custom_frame"
+    flags[key] = True
+    return True, None
+
+
+def _session_added_summary(
+    flags: dict[str, bool], baseline: set[str]
+) -> tuple[int, str]:
+    """(count, summary) of CUSTOM frames enabled THIS loop session.
+
+    Excludes ``baseline`` (customs already enabled when the loop started) so the
+    running tally reflects only what the user added now, not pre-existing frames
+    carried forward in the options flow. A folded predefined key (24h) is not a
+    custom add, so it is correctly excluded too.
+    """
+    added = [
+        k for k, v in flags.items() if v and is_custom_frame(k) and k not in baseline
+    ]
+    summary = ", ".join(frame_label(k) for k in added)
+    return len(added), summary
 
 
 async def _async_seen_states(hass: HomeAssistant, entity_id: str) -> list[str]:
@@ -488,56 +613,26 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_frames(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Shared tail: enable frames and set the glitch filter."""
+        """Predefined-frame toggles + glitch filter. Routes to the custom-frame
+        loop when the user ticked ``add_custom_frames``, else creates the entry."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
             flags, tail = _split_frames(user_input)
-            if not any(flags.values()):
+            if not any(flags.values()) and not user_input.get("add_custom_frames"):
+                # No predefined frame AND not heading into the custom loop — the
+                # loop could still add the only frame, so only error when it's off.
                 errors["base"] = "no_frames_selected"
             else:
-                mode = self._data[_KEY_MODE]
-                entity_id = self._data[_KEY_ENTITY]
-                states = self._data.get(_KEY_STATES, [])
-
-                # No unique_id / duplicate guard: multiple trackers on the same
-                # entity are allowed (different states, different name, or just a
-                # second independent tracker). Each config entry has its own
-                # unique entry_id, which is what storage + DeviceInfo key on, so
-                # duplicates never collide. HA disambiguates any repeated
-                # entity_ids with a numeric suffix automatically.
-
-                data: dict[str, Any] = {
-                    CONF_ENTITY: entity_id,
-                    CONF_MODE: mode,
-                    CONF_FRAMES: flags,
-                    **tail,
+                self._data[_KEY_FLAGS] = flags
+                self._data[_KEY_TAIL] = tail
+                # Baseline = customs already on before the loop (none on create).
+                self._data[_KEY_CUSTOM_BASELINE] = {
+                    k for k, v in flags.items() if v and is_custom_frame(k)
                 }
-                if mode == MODE_SPECIFIC:
-                    data[CONF_STATES] = states
-                    if CONF_TARGET in self._data:
-                        data[CONF_ENABLE_COMPLIANCE] = True
-                        data[CONF_TARGET] = self._data[CONF_TARGET]
-                        if CONF_TARGET_THRESHOLD in self._data:
-                            data[CONF_TARGET_THRESHOLD] = self._data[
-                                CONF_TARGET_THRESHOLD
-                            ]
-
-                # Custom name from step 1 sets the config/device title; falls
-                # back to the entity_id prettified + the tracker mode so two
-                # trackers on the same entity (specific vs all-states) are
-                # distinguishable by title. No "Entity State Tracker" prefix —
-                # the device already sits under that integration, so the prefix
-                # is redundant noise. unique_id + entity_id slugs are unaffected
-                # (they derive from entry_id / entity_id / mode).
-                custom_name = self._data.get(_KEY_NAME)
-                if custom_name:
-                    title = custom_name
-                else:
-                    base = entity_id.split(".", 1)[-1].replace("_", " ").title()
-                    kind = "All States" if mode == MODE_ALL else "Specific States"
-                    title = f"{base} ({kind})"
-                return self.async_create_entry(title=title, data=data)
+                if user_input.get("add_custom_frames"):
+                    return await self.async_step_custom_frame()
+                return self._finalize_create()
 
         defaults = {frame: frame in DEFAULT_FRAMES for frame in FRAMES}
         return self.async_show_form(
@@ -545,6 +640,73 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(_frames_schema(defaults, user_input or {})),
             errors=errors,
         )
+
+    async def async_step_custom_frame(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Repeating custom-frame add step (#61). One window per iteration
+        (number + translated unit); ``add_another`` loops; an empty (0) magnitude
+        ends the loop. Mirrors EntityGuard's add-condition loop."""
+        errors: dict[str, str] = {}
+        flags: dict[str, bool] = self._data[_KEY_FLAGS]
+
+        if user_input is not None:
+            added, error = _apply_custom_add(flags, user_input)
+            if error:
+                errors["custom_magnitude"] = error
+            elif added and user_input.get("add_another"):
+                return await self.async_step_custom_frame()  # loop, blank form
+            elif not any(flags.values()):
+                # Loop ended (or aborted empty) with zero frames enabled.
+                errors["base"] = "no_frames_selected"
+            else:
+                return self._finalize_create()
+
+        count, summary = _session_added_summary(flags, self._data[_KEY_CUSTOM_BASELINE])
+        return self.async_show_form(
+            step_id="custom_frame",
+            data_schema=_custom_frame_schema(),
+            errors=errors,
+            description_placeholders={"count": str(count), "summary": summary or "—"},
+        )
+
+    def _finalize_create(self) -> ConfigFlowResult:
+        """Build the entry data from the stashed flags/tail and create it."""
+        flags: dict[str, bool] = self._data[_KEY_FLAGS]
+        tail: dict[str, Any] = self._data[_KEY_TAIL]
+        mode = self._data[_KEY_MODE]
+        entity_id = self._data[_KEY_ENTITY]
+        states = self._data.get(_KEY_STATES, [])
+
+        # No unique_id / duplicate guard: multiple trackers on the same entity are
+        # allowed (different states, name, or just a second tracker). Each entry
+        # has its own entry_id; HA numbers any repeated entity_ids automatically.
+        data: dict[str, Any] = {
+            CONF_ENTITY: entity_id,
+            CONF_MODE: mode,
+            CONF_FRAMES: flags,
+            **tail,
+        }
+        if mode == MODE_SPECIFIC:
+            data[CONF_STATES] = states
+            if CONF_TARGET in self._data:
+                data[CONF_ENABLE_COMPLIANCE] = True
+                data[CONF_TARGET] = self._data[CONF_TARGET]
+                if CONF_TARGET_THRESHOLD in self._data:
+                    data[CONF_TARGET_THRESHOLD] = self._data[CONF_TARGET_THRESHOLD]
+
+        # Custom name from step 1 sets the config/device title; falls back to the
+        # entity_id prettified + the tracker mode so two trackers on the same
+        # entity (specific vs all-states) stay distinguishable. No integration
+        # prefix (the device already sits under it). id/slug unaffected.
+        custom_name = self._data.get(_KEY_NAME)
+        if custom_name:
+            title = custom_name
+        else:
+            base = entity_id.split(".", 1)[-1].replace("_", " ").title()
+            kind = "All States" if mode == MODE_ALL else "Specific States"
+            title = f"{base} ({kind})"
+        return self.async_create_entry(title=title, data=data)
 
     @staticmethod
     @callback
@@ -565,6 +727,12 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
     tracked_states is only a read-time filter).
     """
 
+    def __init__(self) -> None:
+        """Hold the validated options + loop baseline across the custom-frame
+        loop (#61)."""
+        self._pending_options: dict[str, Any] = {}
+        self._custom_baseline: set[str] = set()
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -573,12 +741,19 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
         current = {**self.config_entry.data, **self.config_entry.options}
         has_compliance = bool(current.get(CONF_ENABLE_COMPLIANCE))
         tracked = current.get(CONF_STATES, [])
+        # Entry's current custom rolling frames (#61) — carried forward on save
+        # and offered in the remove multi-select. Match on "not a predefined
+        # key" rather than is_custom_frame(): a stored key that has drifted out
+        # of bounds (e.g. a future ceiling change, or a hand-edited store) must
+        # still be visible/removable, not silently dropped on the next save.
+        stored_frames = current.get(CONF_FRAMES, {})
+        existing_custom = [k for k, v in stored_frames.items() if v and k not in FRAMES]
 
         if user_input is not None:
-            flags, tail = _split_frames(user_input)
+            flags, tail = _split_frames(user_input, existing_custom)
             options: dict[str, Any] = {CONF_FRAMES: flags, **tail}
 
-            if not any(flags.values()):
+            if not any(flags.values()) and not user_input.get("add_custom_frames"):
                 errors["base"] = "no_frames_selected"
 
             # Resolve edited states/target to real emitted states, same as the
@@ -613,12 +788,24 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                         options[CONF_TARGET_THRESHOLD] = threshold
 
             if not errors:
+                if user_input.get("add_custom_frames"):
+                    # Stash the validated options + enter the custom-frame loop;
+                    # the loop's finalize writes the entry. Baseline = customs
+                    # already enabled (carried forward), so the loop's running
+                    # count reflects only frames added this session.
+                    self._pending_options = options
+                    self._custom_baseline = {
+                        k
+                        for k, v in options[CONF_FRAMES].items()
+                        if v and is_custom_frame(k)
+                    }
+                    return await self.async_step_custom_frame()
                 return self.async_create_entry(title="", data=options)
 
         # Frame booleans default from what the tracker currently tracks; the
         # tail setting comes straight from stored data/options (falling back to
-        # the shared default inside _frames_schema when absent).
-        stored_frames = current.get(CONF_FRAMES, {})
+        # the shared default inside _frames_schema when absent). Only predefined
+        # frames are checkboxes; custom frames are managed via the remove list.
         frame_current: dict[str, Any] = {
             frame: bool(stored_frames.get(frame)) for frame in FRAMES
         }
@@ -627,7 +814,9 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
         )
         schema: dict[Any, Any] = dict(
             _frames_schema(
-                {frame: frame in DEFAULT_FRAMES for frame in FRAMES}, frame_current
+                {frame: frame in DEFAULT_FRAMES for frame in FRAMES},
+                frame_current,
+                existing_custom,
             )
         )
 
@@ -666,4 +855,32 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(schema),
             errors=errors,
+        )
+
+    async def async_step_custom_frame(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Repeating custom-frame add step (#61), options flow — same loop as the
+        create flow. Accumulates into the stashed options' CONF_FRAMES; empty
+        magnitude ends the loop, ``add_another`` continues it."""
+        errors: dict[str, str] = {}
+        flags: dict[str, bool] = self._pending_options[CONF_FRAMES]
+
+        if user_input is not None:
+            added, error = _apply_custom_add(flags, user_input)
+            if error:
+                errors["custom_magnitude"] = error
+            elif added and user_input.get("add_another"):
+                return await self.async_step_custom_frame()
+            elif not any(flags.values()):
+                errors["base"] = "no_frames_selected"
+            else:
+                return self.async_create_entry(title="", data=self._pending_options)
+
+        count, summary = _session_added_summary(flags, self._custom_baseline)
+        return self.async_show_form(
+            step_id="custom_frame",
+            data_schema=_custom_frame_schema(),
+            errors=errors,
+            description_placeholders={"count": str(count), "summary": summary or "—"},
         )

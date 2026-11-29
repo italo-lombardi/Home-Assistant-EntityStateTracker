@@ -60,7 +60,9 @@
           "last_month": "Múlt hónap",
           "year": "Ez az év",
           "365d": "Utolsó 365 nap",
-          "min_state_duration": "Minimális állapotidőtartam (másodperc)"
+          "min_state_duration": "Minimális állapotidőtartam (másodperc)",
+          "remove_custom_frames": "Egyéni időszakok eltávolítása",
+          "add_custom_frames": "Egyéni gördülő időszakok hozzáadása"
         },
         "data_description": {
           "today": "Helyi éjféltől.",
@@ -76,12 +78,22 @@
           "365d": "Most végződő, gördülő 365 napos ablak.",
           "min_state_duration": "Ha a követett entitás gyorsabban vált egy állapotba és ki belőle, mint ennyi másodperc, ez a rövid pillanat figyelmen kívül marad — ideje a korábbi állapothoz adódik hozzá, és nem számít külön változásnak. Használja villódzó vagy pattogó érzékelők szűrésére. Állítsa 0-ra, hogy minden változás számítson, bármilyen rövid is."
         }
+      },
+      "custom_frame": {
+        "title": "Egyéni gördülő időszak hozzáadása",
+        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Mennyiség",
+          "custom_unit": "Egység",
+          "add_another": "Újabb egyéni időszak hozzáadása"
+        }
       }
     },
     "error": {
       "no_states_selected": "Válasszon legalább egy követendő állapotot.",
       "no_target_selected": "Válasszon legalább egy célállapotot, vagy kapcsolja ki a megfelelőségi pontozást.",
-      "no_frames_selected": "Válasszon legalább egy követendő időszakot."
+      "no_frames_selected": "Válasszon legalább egy követendő időszakot.",
+      "invalid_custom_frame": "Az időtartam a tartományon kívül esik (1 perc – 365 nap)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Célállapot(ok)",
           "target_threshold": "Megfelelőségi küszöb (%, opcionális)",
           "min_state_duration": "Minimális állapotidőtartam (másodperc)",
-          "states": "Követendő állapotok"
+          "states": "Követendő állapotok",
+          "remove_custom_frames": "Egyéni időszakok eltávolítása",
+          "add_custom_frames": "Egyéni gördülő időszakok hozzáadása"
         },
         "data_description": {
           "today": "Helyi éjféltől.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Ha a követett entitás gyorsabban vált egy állapotba és ki belőle, mint ennyi másodperc, ez a rövid pillanat figyelmen kívül marad — ideje a korábbi állapothoz adódik hozzá, és nem számít külön változásnak. Használja villódzó vagy pattogó érzékelők szűrésére. Állítsa 0-ra, hogy minden változás számítson, bármilyen rövid is.",
           "states": "Az entitás állapotai, amelyek időtartamát és százalékát mérjük (pl. on, heat, home). Előre kitöltve a közelmúltban látott állapotokkal."
         }
+      },
+      "custom_frame": {
+        "title": "Egyéni gördülő időszak hozzáadása",
+        "description": "Adjon meg egy mennyiséget és válasszon egységet egy most végződő gördülő ablak hozzáadásához (pl. 12 Óra). Minimum 1 perc, maximum 365 nap.\n\nJelölje be a 'Továbbit hozzáad' lehetőséget egynél több hozzáadásához. Hagyja a mennyiséget 0-n, és küldje be a befejezéshez.\n\nEddig hozzáadott egyéni időszakok ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Mennyiség",
+          "custom_unit": "Egység",
+          "add_another": "Újabb egyéni időszak hozzáadása"
+        }
       }
     },
     "error": {
       "no_target_selected": "Válasszon legalább egy célállapotot, vagy kapcsolja ki a megfelelőségi pontozást.",
       "no_frames_selected": "Válasszon legalább egy követendő időszakot.",
-      "no_states_selected": "Válasszon legalább egy követendő állapotot."
+      "no_states_selected": "Válasszon legalább egy követendő állapotot.",
+      "invalid_custom_frame": "Az időtartam a tartományon kívül esik (1 perc – 365 nap)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Múlt hónap",
         "year": "Ez az év",
         "365d": "Utolsó 365 nap"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Perc",
+        "h": "Óra",
+        "d": "Nap",
+        "w": "Hét"
       }
     }
   },

@@ -61,6 +61,13 @@ SCAN_INTERVAL = timedelta(minutes=1)
 # Prune ceiling: buckets older than this many days are dropped (§6.2).
 LEDGER_MAX_DAYS = 400
 
+# Custom rolling-frame duration ceiling (days). A user-defined frame (e.g. 12h,
+# 3d) may span at most this long — the deepest predefined frame (365d/year),
+# kept safely below LEDGER_MAX_DAYS so a custom window's start never lands at the
+# prune floor. The floor is SCAN_INTERVAL (1m); both are enforced in
+# helpers.parse_custom_frame.
+CUSTOM_FRAME_MAX_DAYS = 365
+
 # Dominant-state hysteresis margin in percent of window (§6.6, guards R10).
 DOMINANT_HYSTERESIS_PCT = 1.0
 

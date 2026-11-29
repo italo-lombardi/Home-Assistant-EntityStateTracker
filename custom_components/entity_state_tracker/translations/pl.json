@@ -60,7 +60,9 @@
           "last_month": "Zeszły miesiąc",
           "year": "Ten rok",
           "365d": "Ostatnie 365 dni",
-          "min_state_duration": "Minimalny czas trwania stanu (sekundy)"
+          "min_state_duration": "Minimalny czas trwania stanu (sekundy)",
+          "remove_custom_frames": "Usuń niestandardowe przedziały",
+          "add_custom_frames": "Dodaj niestandardowe przedziały ruchome"
         },
         "data_description": {
           "today": "Od lokalnej północy.",
@@ -76,12 +78,22 @@
           "365d": "Ruchome okno 365-dniowe kończące się teraz.",
           "min_state_duration": "Jeśli śledzona encja przechodzi w stan i wychodzi z niego szybciej niż ta liczba sekund, ta krótka chwila jest ignorowana — jej czas jest zamiast tego dodawany do poprzedniego stanu i nie liczy się jako osobna zmiana. Użyj tego do filtrowania migoczących lub odbijających czujników. Ustaw 0, aby liczyć każdą zmianę, jakkolwiek krótką."
         }
+      },
+      "custom_frame": {
+        "title": "Dodaj niestandardowy przedział ruchomy",
+        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Wartość",
+          "custom_unit": "Jednostka",
+          "add_another": "Dodaj kolejny przedział niestandardowy"
+        }
       }
     },
     "error": {
       "no_states_selected": "Wybierz co najmniej jeden stan do śledzenia.",
       "no_target_selected": "Wybierz co najmniej jeden stan docelowy lub wyłącz ocenę zgodności.",
-      "no_frames_selected": "Wybierz co najmniej jeden przedział czasowy do śledzenia."
+      "no_frames_selected": "Wybierz co najmniej jeden przedział czasowy do śledzenia.",
+      "invalid_custom_frame": "Czas trwania poza zakresem (od 1 minuty do 365 dni)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Stan(y) docelowy(e)",
           "target_threshold": "Próg zgodności (%, opcjonalnie)",
           "min_state_duration": "Minimalny czas trwania stanu (sekundy)",
-          "states": "Stany do śledzenia"
+          "states": "Stany do śledzenia",
+          "remove_custom_frames": "Usuń niestandardowe przedziały",
+          "add_custom_frames": "Dodaj niestandardowe przedziały ruchome"
         },
         "data_description": {
           "today": "Od lokalnej północy.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Jeśli śledzona encja przechodzi w stan i wychodzi z niego szybciej niż ta liczba sekund, ta krótka chwila jest ignorowana — jej czas jest zamiast tego dodawany do poprzedniego stanu i nie liczy się jako osobna zmiana. Użyj tego do filtrowania migoczących lub odbijających czujników. Ustaw 0, aby liczyć każdą zmianę, jakkolwiek krótką.",
           "states": "Stany encji, których czas trwania i procent są mierzone (np. on, heat, home). Wstępnie wypełnione stanami widzianymi niedawno."
         }
+      },
+      "custom_frame": {
+        "title": "Dodaj niestandardowy przedział ruchomy",
+        "description": "Podaj wartość i wybierz jednostkę, aby dodać jedno ruchome okno kończące się teraz (np. 12 Godzin). Minimum 1 minuta, maksimum 365 dni.\n\nZaznacz 'Dodaj kolejny', aby dodać więcej niż jeden. Pozostaw wartość 0 i zatwierdź, aby zakończyć.\n\nDodane dotąd przedziały niestandardowe ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Wartość",
+          "custom_unit": "Jednostka",
+          "add_another": "Dodaj kolejny przedział niestandardowy"
+        }
       }
     },
     "error": {
       "no_target_selected": "Wybierz co najmniej jeden stan docelowy lub wyłącz ocenę zgodności.",
       "no_frames_selected": "Wybierz co najmniej jeden przedział czasowy do śledzenia.",
-      "no_states_selected": "Wybierz co najmniej jeden stan do śledzenia."
+      "no_states_selected": "Wybierz co najmniej jeden stan do śledzenia.",
+      "invalid_custom_frame": "Czas trwania poza zakresem (od 1 minuty do 365 dni)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Zeszły miesiąc",
         "year": "Ten rok",
         "365d": "Ostatnie 365 dni"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuty",
+        "h": "Godziny",
+        "d": "Dni",
+        "w": "Tygodnie"
       }
     }
   },

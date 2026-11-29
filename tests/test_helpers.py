@@ -12,10 +12,14 @@ from custom_components.entity_state_tracker.const import (
 )
 from custom_components.entity_state_tracker.helpers import (
     binary_entity_id,
+    compose_frame_key,
     frame_entity_id,
     frame_label,
+    is_custom_frame,
+    is_rolling_frame,
     match_state,
     normalize_state,
+    parse_custom_frame,
     tracker_device_name,
     unique_id,
     zone_label_map,
@@ -105,6 +109,71 @@ def test_frame_label_unknown_raw() -> None:
     assert frame_label("mystery") == "mystery"
 
 
+def test_parse_custom_frame_valid() -> None:
+    """Integer magnitude + m/h/d/w → seconds."""
+    assert parse_custom_frame("12h") == 43200
+    assert parse_custom_frame("3d") == 259200
+    assert parse_custom_frame("90m") == 5400
+    assert parse_custom_frame("2w") == 1209600
+
+
+def test_parse_custom_frame_floor() -> None:
+    """1-minute floor (= SCAN_INTERVAL): 1m accepted, below rejected."""
+    assert parse_custom_frame("1m") == 60
+    assert parse_custom_frame("0m") is None
+
+
+def test_parse_custom_frame_ceiling() -> None:
+    """365-day ceiling: 365d accepted, beyond rejected (incl. via weeks)."""
+    assert parse_custom_frame("365d") == 365 * 86400
+    assert parse_custom_frame("366d") is None
+    assert parse_custom_frame("53w") is None  # 53*7 = 371 days
+
+
+def test_parse_custom_frame_malformed() -> None:
+    """Only a leading-zero-free integer magnitude + single lowercase m/h/d/w parses.
+
+    Includes the fullmatch guards: a trailing/leading newline must NOT slip
+    through (``re`` ``$`` matches before a final newline; fullmatch pins it).
+    """
+    bad = ("12", "1.5h", "12H", "2mo", "", "h", "-1h", "12s", "12y", "012h", "0h")
+    for b in bad:
+        assert parse_custom_frame(b) is None, b
+    assert parse_custom_frame("12h\n") is None  # trailing newline rejected
+    assert parse_custom_frame("\n12h") is None  # leading newline rejected
+
+
+def test_compose_frame_key() -> None:
+    """Magnitude + unit → canonical key string."""
+    assert compose_frame_key(12, "h") == "12h"
+    assert compose_frame_key(3, "d") == "3d"
+
+
+def test_is_custom_frame_predefined_collision() -> None:
+    """A predefined key is never custom; a valid new duration is."""
+    assert is_custom_frame("24h") is False  # predefined wins
+    assert is_custom_frame("7d") is False
+    assert is_custom_frame("12h") is True
+    assert is_custom_frame("mystery") is False
+
+
+def test_is_rolling_frame() -> None:
+    """Rolling = predefined rolling OR a valid custom key; calendar is not."""
+    assert is_rolling_frame("24h") is True
+    assert is_rolling_frame("12h") is True
+    assert is_rolling_frame("today") is False
+    assert is_rolling_frame("week") is False
+    assert is_rolling_frame("mystery") is False
+
+
+def test_frame_label_custom() -> None:
+    """Custom keys get a generated 'Last N unit' label, pluralized."""
+    assert frame_label("12h") == "Last 12 hours"
+    assert frame_label("1d") == "Last 1 day"  # singular
+    assert frame_label("2w") == "Last 2 weeks"
+    assert frame_label("1m") == "Last 1 minute"
+
+
 def test_unique_id() -> None:
     """unique_id is <entry_id>_<frame>_<metric>."""
     assert unique_id("abc", "today", "duration") == "abc_today_duration"
@@ -161,6 +230,11 @@ def test_frame_entity_id_exact_shape() -> None:
     assert (
         frame_entity_id("Front Door", "month", TRANSLATION_KEY_BREAKDOWN)
         == "sensor.entity_state_tracker_front_door_state_breakdown_this_month"
+    )
+    # Custom rolling frame (#61): slug derives from the generated label.
+    assert (
+        frame_entity_id("Front Door", "12h", TRANSLATION_KEY_DURATION)
+        == "sensor.entity_state_tracker_front_door_duration_last_12_hours"
     )
 
 

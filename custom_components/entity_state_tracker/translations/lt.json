@@ -60,7 +60,9 @@
           "last_month": "Praėjęs mėnuo",
           "year": "Šiais metais",
           "365d": "Paskutinės 365 dienų",
-          "min_state_duration": "Mažiausia būsenos trukmė (sekundės)"
+          "min_state_duration": "Mažiausia būsenos trukmė (sekundės)",
+          "remove_custom_frames": "Pašalinti pasirinktinius intervalus",
+          "add_custom_frames": "Pridėti pasirinktinius slankiuosius intervalus"
         },
         "data_description": {
           "today": "Nuo vietinio vidurnakčio.",
@@ -76,12 +78,22 @@
           "365d": "Slankusis 365 dienų langas, pasibaigiantis dabar.",
           "min_state_duration": "Jei stebimas objektas pereina į būseną ir iš jos išeina greičiau nei per tiek sekundžių, ta trumpa akimirka ignoruojama — jos laikas pridedamas prie ankstesnės būsenos ir neskaičiuojamas kaip atskiras pokytis. Naudokite tai mirgantiems arba šokinėjantiems jutikliams filtruoti. Nustatykite 0, kad būtų skaičiuojamas kiekvienas pokytis, kad ir koks trumpas."
         }
+      },
+      "custom_frame": {
+        "title": "Pridėti pasirinktinį slankųjį intervalą",
+        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Kiekis",
+          "custom_unit": "Vienetas",
+          "add_another": "Pridėti dar vieną pasirinktinį intervalą"
+        }
       }
     },
     "error": {
       "no_states_selected": "Pasirinkite bent vieną stebimą būseną.",
       "no_target_selected": "Pasirinkite bent vieną tikslinę būseną arba išjunkite atitikties vertinimą.",
-      "no_frames_selected": "Pasirinkite bent vieną stebimą laiko tarpsnį."
+      "no_frames_selected": "Pasirinkite bent vieną stebimą laiko tarpsnį.",
+      "invalid_custom_frame": "Trukmė nepatenka į intervalą (nuo 1 minutės iki 365 dienų)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Tikslinė (-ės) būsena (-os)",
           "target_threshold": "Atitikties slenkstis (%, neprivaloma)",
           "min_state_duration": "Mažiausia būsenos trukmė (sekundės)",
-          "states": "Sekamos būsenos"
+          "states": "Sekamos būsenos",
+          "remove_custom_frames": "Pašalinti pasirinktinius intervalus",
+          "add_custom_frames": "Pridėti pasirinktinius slankiuosius intervalus"
         },
         "data_description": {
           "today": "Nuo vietinio vidurnakčio.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Jei stebimas objektas pereina į būseną ir iš jos išeina greičiau nei per tiek sekundžių, ta trumpa akimirka ignoruojama — jos laikas pridedamas prie ankstesnės būsenos ir neskaičiuojamas kaip atskiras pokytis. Naudokite tai mirgantiems arba šokinėjantiems jutikliams filtruoti. Nustatykite 0, kad būtų skaičiuojamas kiekvienas pokytis, kad ir koks trumpas.",
           "states": "Objekto būsenos, kurių trukmė ir procentas matuojami (pvz., on, heat, home). Iš anksto užpildyta neseniai matytomis būsenomis."
         }
+      },
+      "custom_frame": {
+        "title": "Pridėti pasirinktinį slankųjį intervalą",
+        "description": "Įveskite kiekį ir pasirinkite vienetą, kad pridėtumėte vieną dabar pasibaigiantį slankųjį langą (pvz., 12 Valandų). Mažiausiai 1 minutė, daugiausiai 365 dienos.\n\nPažymėkite 'Pridėti dar vieną', kad pridėtumėte daugiau nei vieną. Palikite kiekį 0 ir pateikite, kad užbaigtumėte.\n\nIki šiol pridėti pasirinktiniai intervalai ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Kiekis",
+          "custom_unit": "Vienetas",
+          "add_another": "Pridėti dar vieną pasirinktinį intervalą"
+        }
       }
     },
     "error": {
       "no_target_selected": "Pasirinkite bent vieną tikslinę būseną arba išjunkite atitikties vertinimą.",
       "no_frames_selected": "Pasirinkite bent vieną stebimą laiko tarpsnį.",
-      "no_states_selected": "Pasirinkite bent vieną stebimą būseną."
+      "no_states_selected": "Pasirinkite bent vieną stebimą būseną.",
+      "invalid_custom_frame": "Trukmė nepatenka į intervalą (nuo 1 minutės iki 365 dienų)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Praėjęs mėnuo",
         "year": "Šiais metais",
         "365d": "Paskutinės 365 dienų"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minutės",
+        "h": "Valandos",
+        "d": "Dienos",
+        "w": "Savaitės"
       }
     }
   },

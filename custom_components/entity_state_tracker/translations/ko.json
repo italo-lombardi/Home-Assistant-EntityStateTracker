@@ -60,7 +60,9 @@
           "last_month": "지난달",
           "year": "올해",
           "365d": "지난 365일",
-          "min_state_duration": "최소 상태 지속 시간(초)"
+          "min_state_duration": "최소 상태 지속 시간(초)",
+          "remove_custom_frames": "사용자 지정 기간 제거",
+          "add_custom_frames": "사용자 지정 롤링 기간 추가"
         },
         "data_description": {
           "today": "현지 자정부터.",
@@ -76,12 +78,22 @@
           "365d": "지금 끝나는 365일 롤링 윈도우.",
           "min_state_duration": "추적 중인 엔터티가 어떤 상태로 들어갔다가 이 초 수보다 빠르게 다시 나오면 그 짧은 순간은 무시되며 — 그 시간은 대신 이전 상태에 더해지고 별도의 변경으로 계산되지 않습니다. 깜박이거나 튀는 센서를 필터링하는 데 사용하세요. 아무리 짧더라도 모든 변경을 계산하려면 0으로 설정하세요."
         }
+      },
+      "custom_frame": {
+        "title": "사용자 지정 롤링 기간 추가",
+        "description": "수량을 입력하고 단위를 선택하여 지금을 끝으로 하는 롤링 창을 하나 추가합니다(예: 12 시간). 최소 1분, 최대 365일.\n\n여러 개 추가하려면 '다른 항목 추가'를 선택하세요. 끝내려면 수량을 0으로 두고 제출하세요.\n\n지금까지 추가한 사용자 지정 기간 ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "수량",
+          "custom_unit": "단위",
+          "add_another": "다른 사용자 지정 기간 추가"
+        }
       }
     },
     "error": {
       "no_states_selected": "추적할 상태를 하나 이상 선택하세요.",
       "no_target_selected": "목표 상태를 하나 이상 선택하거나 준수 점수를 끄세요.",
-      "no_frames_selected": "추적할 기간을 하나 이상 선택하세요."
+      "no_frames_selected": "추적할 기간을 하나 이상 선택하세요.",
+      "invalid_custom_frame": "기간이 범위를 벗어났습니다(1분~365일)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "목표 상태",
           "target_threshold": "준수 임계값(%, 선택 사항)",
           "min_state_duration": "최소 상태 지속 시간(초)",
-          "states": "추적할 상태"
+          "states": "추적할 상태",
+          "remove_custom_frames": "사용자 지정 기간 제거",
+          "add_custom_frames": "사용자 지정 롤링 기간 추가"
         },
         "data_description": {
           "today": "현지 자정부터.",
@@ -123,12 +137,22 @@
           "min_state_duration": "추적 중인 엔터티가 어떤 상태로 들어갔다가 이 초 수보다 빠르게 다시 나오면 그 짧은 순간은 무시되며 — 그 시간은 대신 이전 상태에 더해지고 별도의 변경으로 계산되지 않습니다. 깜박이거나 튀는 센서를 필터링하는 데 사용하세요. 아무리 짧더라도 모든 변경을 계산하려면 0으로 설정하세요.",
           "states": "지속 시간과 백분율이 측정되는 엔티티 상태입니다(예: on, heat, home). 최근에 본 상태로 미리 채워집니다."
         }
+      },
+      "custom_frame": {
+        "title": "사용자 지정 롤링 기간 추가",
+        "description": "수량을 입력하고 단위를 선택하여 지금을 끝으로 하는 롤링 창을 하나 추가합니다(예: 12 시간). 최소 1분, 최대 365일.\n\n여러 개 추가하려면 '다른 항목 추가'를 선택하세요. 끝내려면 수량을 0으로 두고 제출하세요.\n\n지금까지 추가한 사용자 지정 기간 ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "수량",
+          "custom_unit": "단위",
+          "add_another": "다른 사용자 지정 기간 추가"
+        }
       }
     },
     "error": {
       "no_target_selected": "목표 상태를 하나 이상 선택하거나 준수 점수를 끄세요.",
       "no_frames_selected": "추적할 기간을 하나 이상 선택하세요.",
-      "no_states_selected": "추적할 상태를 하나 이상 선택하세요."
+      "no_states_selected": "추적할 상태를 하나 이상 선택하세요.",
+      "invalid_custom_frame": "기간이 범위를 벗어났습니다(1분~365일)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "지난달",
         "year": "올해",
         "365d": "지난 365일"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "분",
+        "h": "시간",
+        "d": "일",
+        "w": "주"
       }
     }
   },

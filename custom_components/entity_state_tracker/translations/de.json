@@ -60,7 +60,9 @@
           "last_month": "Letzter Monat",
           "year": "Dieses Jahr",
           "365d": "Letzte 365 Tage",
-          "min_state_duration": "Mindestzustandsdauer (Sekunden)"
+          "min_state_duration": "Mindestzustandsdauer (Sekunden)",
+          "remove_custom_frames": "Benutzerdefinierte Zeiträume entfernen",
+          "add_custom_frames": "Benutzerdefinierte gleitende Zeiträume hinzufügen"
         },
         "data_description": {
           "today": "Seit lokaler Mitternacht.",
@@ -76,12 +78,22 @@
           "365d": "Rollierendes 365-Tage-Fenster bis jetzt.",
           "min_state_duration": "Wenn die verfolgte Entität schneller als diese Anzahl von Sekunden in einen Zustand und wieder heraus wechselt, wird dieser kurze Moment ignoriert — seine Zeit wird stattdessen zum vorherigen Zustand addiert und zählt nicht als separate Änderung. Verwende dies, um flackernde oder prellende Sensoren zu filtern. Auf 0 setzen, um jede Änderung zu zählen, egal wie kurz."
         }
+      },
+      "custom_frame": {
+        "title": "Benutzerdefinierten gleitenden Zeitraum hinzufügen",
+        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Menge",
+          "custom_unit": "Einheit",
+          "add_another": "Weiteren benutzerdefinierten Zeitraum hinzufügen"
+        }
       }
     },
     "error": {
       "no_states_selected": "Wähle mindestens einen zu verfolgenden Zustand.",
       "no_target_selected": "Wähle mindestens einen Zielzustand oder deaktiviere die Konformitätsbewertung.",
-      "no_frames_selected": "Wähle mindestens einen zu verfolgenden Zeitraum."
+      "no_frames_selected": "Wähle mindestens einen zu verfolgenden Zeitraum.",
+      "invalid_custom_frame": "Dauer außerhalb des Bereichs (1 Minute bis 365 Tage)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Zielzustand/-zustände",
           "target_threshold": "Konformitätsschwelle (%, optional)",
           "min_state_duration": "Mindestzustandsdauer (Sekunden)",
-          "states": "Zu verfolgende Zustände"
+          "states": "Zu verfolgende Zustände",
+          "remove_custom_frames": "Benutzerdefinierte Zeiträume entfernen",
+          "add_custom_frames": "Benutzerdefinierte gleitende Zeiträume hinzufügen"
         },
         "data_description": {
           "today": "Seit lokaler Mitternacht.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Wenn die verfolgte Entität schneller als diese Anzahl von Sekunden in einen Zustand und wieder heraus wechselt, wird dieser kurze Moment ignoriert — seine Zeit wird stattdessen zum vorherigen Zustand addiert und zählt nicht als separate Änderung. Verwende dies, um flackernde oder prellende Sensoren zu filtern. Auf 0 setzen, um jede Änderung zu zählen, egal wie kurz.",
           "states": "Die Entitätszustände, deren Dauer und Prozentsatz gemessen werden (z. B. on, heat, home). Vorausgefüllt mit kürzlich beobachteten Zuständen."
         }
+      },
+      "custom_frame": {
+        "title": "Benutzerdefinierten gleitenden Zeitraum hinzufügen",
+        "description": "Menge eingeben und eine Einheit wählen, um ein jetzt endendes gleitendes Fenster hinzuzufügen (z. B. 12 Stunden). Minimum 1 Minute, Maximum 365 Tage.\n\n„Weiteren hinzufügen“ ankreuzen, um mehrere hinzuzufügen. Menge auf 0 lassen und absenden zum Beenden.\n\nBisher hinzugefügte benutzerdefinierte Zeiträume ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Menge",
+          "custom_unit": "Einheit",
+          "add_another": "Weiteren benutzerdefinierten Zeitraum hinzufügen"
+        }
       }
     },
     "error": {
       "no_target_selected": "Wähle mindestens einen Zielzustand oder deaktiviere die Konformitätsbewertung.",
       "no_frames_selected": "Wähle mindestens einen zu verfolgenden Zeitraum.",
-      "no_states_selected": "Wähle mindestens einen zu verfolgenden Zustand."
+      "no_states_selected": "Wähle mindestens einen zu verfolgenden Zustand.",
+      "invalid_custom_frame": "Dauer außerhalb des Bereichs (1 Minute bis 365 Tage)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Letzter Monat",
         "year": "Dieses Jahr",
         "365d": "Letzte 365 Tage"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuten",
+        "h": "Stunden",
+        "d": "Tage",
+        "w": "Wochen"
       }
     }
   },

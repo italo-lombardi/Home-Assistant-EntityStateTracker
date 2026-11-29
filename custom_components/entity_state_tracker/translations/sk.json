@@ -60,7 +60,9 @@
           "last_month": "Minulý mesiac",
           "year": "Tento rok",
           "365d": "Posledných 365 dní",
-          "min_state_duration": "Minimálna doba trvania stavu (sekundy)"
+          "min_state_duration": "Minimálna doba trvania stavu (sekundy)",
+          "remove_custom_frames": "Odstrániť vlastné obdobia",
+          "add_custom_frames": "Pridať vlastné klzavé obdobia"
         },
         "data_description": {
           "today": "Od miestnej polnoci.",
@@ -76,12 +78,22 @@
           "365d": "Kĺzavé 365-dňové okno končiace teraz.",
           "min_state_duration": "Ak sledovaná entita prejde do stavu a zase z neho rýchlejšie ako za tento počet sekúnd, tento krátky okamih sa ignoruje — jeho čas sa namiesto toho pripočíta k predchádzajúcemu stavu a nepočíta sa ako samostatná zmena. Použite to na filtrovanie blikajúcich alebo poskakujúcich senzorov. Nastavte na 0, aby sa počítala každá zmena, akokoľvek krátka."
         }
+      },
+      "custom_frame": {
+        "title": "Pridať vlastné klzavé obdobie",
+        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Množstvo",
+          "custom_unit": "Jednotka",
+          "add_another": "Pridať ďalšie vlastné obdobie"
+        }
       }
     },
     "error": {
       "no_states_selected": "Vyberte aspoň jeden stav na sledovanie.",
       "no_target_selected": "Vyberte aspoň jeden cieľový stav, alebo vypnite hodnotenie zhody.",
-      "no_frames_selected": "Vyberte aspoň jedno časové obdobie na sledovanie."
+      "no_frames_selected": "Vyberte aspoň jedno časové obdobie na sledovanie.",
+      "invalid_custom_frame": "Trvanie je mimo rozsahu (1 minúta až 365 dní)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Cieľový stav (stavy)",
           "target_threshold": "Prah zhody (%, voliteľné)",
           "min_state_duration": "Minimálna doba trvania stavu (sekundy)",
-          "states": "Stavy na sledovanie"
+          "states": "Stavy na sledovanie",
+          "remove_custom_frames": "Odstrániť vlastné obdobia",
+          "add_custom_frames": "Pridať vlastné klzavé obdobia"
         },
         "data_description": {
           "today": "Od miestnej polnoci.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Ak sledovaná entita prejde do stavu a zase z neho rýchlejšie ako za tento počet sekúnd, tento krátky okamih sa ignoruje — jeho čas sa namiesto toho pripočíta k predchádzajúcemu stavu a nepočíta sa ako samostatná zmena. Použite to na filtrovanie blikajúcich alebo poskakujúcich senzorov. Nastavte na 0, aby sa počítala každá zmena, akokoľvek krátka.",
           "states": "Stavy entity, ktorých doba trvania a percento sa merajú (napr. on, heat, home). Predvyplnené nedávno pozorovanými stavmi."
         }
+      },
+      "custom_frame": {
+        "title": "Pridať vlastné klzavé obdobie",
+        "description": "Zadajte množstvo a vyberte jednotku na pridanie jedného klzavého okna končiaceho teraz (napr. 12 Hodín). Minimum 1 minúta, maximum 365 dní.\n\nZačiarknite 'Pridať ďalšie' na pridanie viac než jedného. Ponechajte množstvo na 0 a odošlite na dokončenie.\n\nDoteraz pridané vlastné obdobia ({count}): {summary}",
+        "data": {
+          "custom_magnitude": "Množstvo",
+          "custom_unit": "Jednotka",
+          "add_another": "Pridať ďalšie vlastné obdobie"
+        }
       }
     },
     "error": {
       "no_target_selected": "Vyberte aspoň jeden cieľový stav, alebo vypnite hodnotenie zhody.",
       "no_frames_selected": "Vyberte aspoň jedno časové obdobie na sledovanie.",
-      "no_states_selected": "Vyberte aspoň jeden stav na sledovanie."
+      "no_states_selected": "Vyberte aspoň jeden stav na sledovanie.",
+      "invalid_custom_frame": "Trvanie je mimo rozsahu (1 minúta až 365 dní)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Minulý mesiac",
         "year": "Tento rok",
         "365d": "Posledných 365 dní"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minúty",
+        "h": "Hodiny",
+        "d": "Dni",
+        "w": "Týždne"
       }
     }
   },
