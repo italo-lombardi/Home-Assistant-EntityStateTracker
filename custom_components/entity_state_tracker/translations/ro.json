@@ -60,7 +60,9 @@
           "last_month": "Luna trecută",
           "year": "Anul acesta",
           "365d": "Ultimele 365 de zile",
-          "min_state_duration": "Durată minimă de stare (secunde)"
+          "min_state_duration": "Durată minimă de stare (secunde)",
+          "remove_custom_frames": "Elimină intervale personalizate",
+          "add_custom_frames": "Adaugă intervale glisante personalizate"
         },
         "data_description": {
           "today": "De la miezul nopții local.",
@@ -76,12 +78,22 @@
           "365d": "Fereastră glisantă de 365 de zile care se termină acum.",
           "min_state_duration": "Dacă entitatea urmărită intră într-o stare și iese din ea mai repede decât acest număr de secunde, acel moment scurt este ignorat — timpul său este adăugat în schimb la starea anterioară și nu contează ca o schimbare separată. Folosește-l pentru a filtra senzorii care pâlpâie sau ricoșează. Setează la 0 pentru a număra fiecare schimbare, oricât de scurtă."
         }
+      },
+      "custom_frame": {
+        "title": "Adaugă un interval glisant personalizat",
+        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Cantitate",
+          "custom_unit": "Unitate",
+          "add_another": "Adaugă încă un interval personalizat"
+        }
       }
     },
     "error": {
       "no_states_selected": "Selectează cel puțin o stare de urmărit.",
       "no_target_selected": "Selectează cel puțin o stare-țintă sau dezactivează scorul de conformitate.",
-      "no_frames_selected": "Selectează cel puțin un interval de timp de urmărit."
+      "no_frames_selected": "Selectează cel puțin un interval de timp de urmărit.",
+      "invalid_custom_frame": "Durată în afara intervalului (de la 1 minut la 365 de zile)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Stare (stări) țintă",
           "target_threshold": "Prag de conformitate (%, opțional)",
           "min_state_duration": "Durată minimă de stare (secunde)",
-          "states": "Stări de urmărit"
+          "states": "Stări de urmărit",
+          "remove_custom_frames": "Elimină intervale personalizate",
+          "add_custom_frames": "Adaugă intervale glisante personalizate"
         },
         "data_description": {
           "today": "De la miezul nopții local.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Dacă entitatea urmărită intră într-o stare și iese din ea mai repede decât acest număr de secunde, acel moment scurt este ignorat — timpul său este adăugat în schimb la starea anterioară și nu contează ca o schimbare separată. Folosește-l pentru a filtra senzorii care pâlpâie sau ricoșează. Setează la 0 pentru a număra fiecare schimbare, oricât de scurtă.",
           "states": "Stările entității a căror durată și procent sunt măsurate (de ex. on, heat, home). Precompletat cu stările observate recent."
         }
+      },
+      "custom_frame": {
+        "title": "Adaugă un interval glisant personalizat",
+        "description": "Introduceți o cantitate și alegeți o unitate pentru a adăuga o fereastră glisantă care se termină acum (ex. 12 Ore). Minim 1 minut, maxim 365 de zile.\n\nBifați 'Adaugă încă unul' pentru a adăuga mai multe. Lăsați cantitatea la 0 și trimiteți pentru a termina.\n\nIntervale personalizate adăugate până acum ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Cantitate",
+          "custom_unit": "Unitate",
+          "add_another": "Adaugă încă un interval personalizat"
+        }
       }
     },
     "error": {
       "no_target_selected": "Selectează cel puțin o stare-țintă sau dezactivează scorul de conformitate.",
       "no_frames_selected": "Selectează cel puțin un interval de timp de urmărit.",
-      "no_states_selected": "Selectează cel puțin o stare de urmărit."
+      "no_states_selected": "Selectează cel puțin o stare de urmărit.",
+      "invalid_custom_frame": "Durată în afara intervalului (de la 1 minut la 365 de zile)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Luna trecută",
         "year": "Anul acesta",
         "365d": "Ultimele 365 de zile"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minute",
+        "h": "Ore",
+        "d": "Zile",
+        "w": "Săptămâni"
       }
     }
   },

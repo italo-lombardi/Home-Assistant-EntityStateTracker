@@ -71,7 +71,7 @@ from .engine import (
     resolve_frame_bounds,
     split_visit_across_days,
 )
-from .helpers import match_state
+from .helpers import is_custom_frame, is_rolling_frame, match_state, parse_custom_frame
 from .models import FrameResult, TrackerData, TrackerLedger, frame_compliant
 from .storage import EntityStateTrackerStore
 
@@ -98,7 +98,9 @@ FRAME_FAIL_ESCALATE = 10
 # the oldest partial day is never counted as a whole 86400 bucket (the
 # over-count this seam closes). Calendar frames start on a local midnight and
 # need no such treatment (their windows are whole local days already).
-_ROLLING_FRAMES = ("24h", "7d", "30d", "365d")
+# Rolling-ness is now a predicate — helpers.is_rolling_frame covers the
+# predefined rolling frames (24h/7d/30d/365d) AND user-defined custom frames
+# (#61), which need the same recorder-seam handling.
 
 # Calendar frames snap their window to a local boundary (midnight/Monday/1st/
 # Jan-1) and RESET to a disjoint window when that boundary passes — unlike
@@ -147,9 +149,15 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self.min_state_duration: float = config.get(
             CONF_MIN_STATE_DURATION, DEFAULT_MIN_STATE_DURATION
         )
-        # Enabled frames = canonical order filtered by the per-frame flags.
+        # Enabled frames = predefined (canonical FRAMES order) then enabled
+        # custom rolling frames (#61), sorted by duration so ordering is stable.
         frame_flags: dict[str, bool] = config.get(CONF_FRAMES, {})
-        self.enabled_frames: list[str] = [k for k in FRAMES if frame_flags.get(k)]
+        predefined = [k for k in FRAMES if frame_flags.get(k)]
+        custom = sorted(
+            (k for k in frame_flags if frame_flags.get(k) and is_custom_frame(k)),
+            key=parse_custom_frame,
+        )
+        self.enabled_frames: list[str] = predefined + custom
 
         self.tz: dt.tzinfo = (
             dt_util.get_time_zone(hass.config.time_zone) or dt_util.DEFAULT_TIME_ZONE
@@ -818,7 +826,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # so their recent portion MUST come from the recorder's real intra-day
         # timeline, not a whole-day ledger bucket — that, plus the ledger seam at
         # recorder_floor's local day, removes the oldest-partial-day over-count.
-        rolling = [f for f in self.enabled_frames if f in _ROLLING_FRAMES]
+        rolling = [f for f in self.enabled_frames if is_rolling_frame(f)]
         floors = self._rolling_floors(rolling, now)
         query_start = min([today_midnight_utc, *floors.values()])
         states = await self._window_states(ledger, query_start, now)
@@ -839,7 +847,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             start_utc, end_utc = resolve_frame_bounds(frame_key, now, self.tz)
             window_settled = (now - start_utc) >= DOMINANT_SETTLE
             ledger_upper_local_day: str | None = None
-            if frame_key in _ROLLING_FRAMES and states is not None:
+            if is_rolling_frame(frame_key) and states is not None:
                 # Recorder covers [recorder_floor, now) at real seconds; the
                 # ledger fills only WHOLE days strictly below recorder_floor's
                 # local day (passed as ledger_upper_local_day) — seam, no

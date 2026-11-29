@@ -7,7 +7,7 @@
  * self-contained file, vanilla LitElement via the home-assistant-main prototype.
  */
 
-const CARD_VERSION = "0.1.8";
+const CARD_VERSION = "0.3.0";
 
 console.info(
   `%c ENTITY-STATE-TRACKER-CARD %c v${CARD_VERSION} %c — github.com/italo-lombardi `,
@@ -84,6 +84,55 @@ const FRAME_LABELS = {
   "365d": "Last 365 days",
 };
 
+// Custom rolling frames (#61): "<N><unit>" keys (e.g. "12h", "3d") a user may
+// add alongside the predefined frames. FRAME_ORDER is an ORDER HINT, not an
+// allowlist — a discovered sensor carrying any frame attribute is kept; unknown
+// (custom) frames sort AFTER the predefined ones, by their real duration. Mirror
+// helpers.py parse_custom_frame / _custom_frame_label so labels match the
+// backend-generated sensor names.
+const _FRAME_UNIT_SECONDS = { m: 60, h: 3600, d: 86400, w: 604800 };
+const _FRAME_UNIT_WORD = { m: "minute", h: "hour", d: "day", w: "week" };
+const _CUSTOM_FRAME_RE = /^([1-9]\d*)([mhdw])$/;
+const _CUSTOM_FRAME_MIN_SECONDS = 60; // 1 minute (SCAN_INTERVAL)
+const _CUSTOM_FRAME_MAX_SECONDS = 365 * 86400; // 365 days
+
+// Exported for unit tests (harmless in-browser: an unused named export on a
+// `type: module` script). Pure, deterministic, mirroring helpers.py —
+// including the 1m floor / 365d ceiling, so an out-of-bounds hand-edited
+// Lovelace key is rejected identically to the backend (and no absurd
+// "Last 1e22 days" label can be synthesized from a garbage magnitude).
+export function parseCustomFrame(key) {
+  const m = _CUSTOM_FRAME_RE.exec(key);
+  if (!m) return null;
+  const secs = Number(m[1]) * _FRAME_UNIT_SECONDS[m[2]];
+  if (secs < _CUSTOM_FRAME_MIN_SECONDS || secs > _CUSTOM_FRAME_MAX_SECONDS)
+    return null;
+  return secs;
+}
+
+export function customFrameLabel(key) {
+  // "12h" -> "Last 12 hours"; null if not a valid custom key (caller falls back).
+  const m = _CUSTOM_FRAME_RE.exec(key);
+  if (!m || parseCustomFrame(key) === null) return null;
+  const n = Number(m[1]);
+  const word = _FRAME_UNIT_WORD[m[2]];
+  return `Last ${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+export function frameOrderIndex(frame) {
+  // Predefined frames keep their canonical position; custom frames sort after
+  // all predefined (base offset) by duration, so ordering is stable.
+  const i = FRAME_ORDER.indexOf(frame);
+  if (i >= 0) return i;
+  const secs = parseCustomFrame(frame);
+  return secs === null ? Number.MAX_SAFE_INTEGER : FRAME_ORDER.length + secs;
+}
+
+export function frameLabelOf(frame) {
+  // Predefined label, else generated custom label, else raw key.
+  return FRAME_LABELS[frame] || customFrameLabel(frame) || frame;
+}
+
 // Backend integration domain (device identifier + entity platform key). All of
 // one tracker's entities live on a service device with identifier
 // (DOMAIN, entry_id); the card discovers them by that device, never by parsing
@@ -110,15 +159,19 @@ function sortStates(states) {
 }
 
 // Effective frame selection for a card config: the `frames` array, or the legacy
-// single `frame` string, normalized to FRAME_ORDER. Empty = all frames. Shared by
-// the card renderer and the editor so the two never drift.
-function selectedFrames(config) {
+// single `frame` string, ordered by frameOrderIndex. Empty = all frames. Shared by
+// the card renderer and the editor so the two never drift. Exported for unit
+// tests (harmless in-browser named export) — the "keep custom keys" behaviour
+// has no other runnable guard.
+export function selectedFrames(config) {
   const raw = Array.isArray(config.frames)
     ? config.frames
     : config.frame
       ? [config.frame]
       : [];
-  return FRAME_ORDER.filter((f) => raw.includes(f));
+  // Keep every configured frame (predefined OR custom), ordered. Not an
+  // allowlist — a custom key the user enabled must survive here.
+  return [...raw].sort((a, b) => frameOrderIndex(a) - frameOrderIndex(b));
 }
 
 // Every frame a tracker actually publishes, in canonical order — the default
@@ -127,7 +180,7 @@ function allFramesFor(hass, trackerId) {
   const set = new Set(
     trackerFrameSensors(hass, trackerId).map((s) => s.frame)
   );
-  return FRAME_ORDER.filter((f) => set.has(f));
+  return [...set].sort((a, b) => frameOrderIndex(a) - frameOrderIndex(b));
 }
 
 // -----------------------------------------------------------------------------
@@ -1006,7 +1059,7 @@ class EntityStateTrackerCard extends LitElement {
       const st = this.hass.states[entity_id];
       return { entity_id, frame, state: st.state, attrs: st.attributes };
     });
-    out.sort((a, b) => FRAME_ORDER.indexOf(a.frame) - FRAME_ORDER.indexOf(b.frame));
+    out.sort((a, b) => frameOrderIndex(a.frame) - frameOrderIndex(b.frame));
     return out;
   }
 
@@ -1428,7 +1481,7 @@ class EntityStateTrackerCard extends LitElement {
       >
         <div class="bar-label">
           <span class="frame"
-            >${FRAME_LABELS[s.frame] || s.frame}${label
+            >${frameLabelOf(s.frame)}${label
               ? html` <span class="cell-secondary">· ${label}</span>`
               : nothing}</span
           >
@@ -1871,7 +1924,7 @@ class EntityStateTrackerCard extends LitElement {
         ? this._renderComplianceGauge(a)
         : nothing;
     const stateCaption = html`<div class="frame-picker">
-      ${FRAME_LABELS[pick.frame] || pick.frame}${incomplete && a.data_start
+      ${frameLabelOf(pick.frame)}${incomplete && a.data_start
         ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
         : nothing}
     </div>`;
@@ -2073,7 +2126,7 @@ class EntityStateTrackerCard extends LitElement {
         : "none";
     return html`<tr class="frame-row">
       <td class="state-col">
-        ${FRAME_LABELS[s.frame] || s.frame}${this._incomplete(a) && a.data_start
+        ${frameLabelOf(s.frame)}${this._incomplete(a) && a.data_start
           ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
           : nothing}
       </td>
@@ -2233,7 +2286,8 @@ class EntityStateTrackerCardEditor extends LitElement {
     // in the tracker, so the checkbox stays visible (checked-but-unavailable)
     // instead of silently vanishing on next editor open.
     this._selectedFrames().forEach((f) => frames.add(f));
-    if (frames.size > 0) return FRAME_ORDER.filter((f) => frames.has(f));
+    if (frames.size > 0)
+      return [...frames].sort((a, b) => frameOrderIndex(a) - frameOrderIndex(b));
     return FRAME_ORDER;
   }
 
@@ -2249,7 +2303,7 @@ class EntityStateTrackerCardEditor extends LitElement {
   _toggleFrame(f, on) {
     const next = this._selectedFrames().filter((x) => x !== f);
     if (on) next.push(f);
-    const ordered = FRAME_ORDER.filter((x) => next.includes(x));
+    const ordered = [...next].sort((a, b) => frameOrderIndex(a) - frameOrderIndex(b));
     // One update: write `frames` and drop the legacy `frame` key together.
     this._updateConfig({ frames: ordered.length ? ordered : undefined, frame: undefined });
   }
@@ -2344,7 +2398,7 @@ class EntityStateTrackerCardEditor extends LitElement {
                   ?checked=${on}
                   @change=${(e) => this._toggleFrame(f, e.target.checked)}
                 />
-                ${FRAME_LABELS[f] || f}
+                ${frameLabelOf(f)}
               </label>`;
             })}
           </div>

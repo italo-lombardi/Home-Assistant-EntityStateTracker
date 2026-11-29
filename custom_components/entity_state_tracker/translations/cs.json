@@ -60,7 +60,9 @@
           "last_month": "Minulý měsíc",
           "year": "Letos",
           "365d": "Posledních 365 dní",
-          "min_state_duration": "Minimální doba trvání stavu (sekundy)"
+          "min_state_duration": "Minimální doba trvání stavu (sekundy)",
+          "remove_custom_frames": "Odebrat vlastní období",
+          "add_custom_frames": "Přidat vlastní klouzavá období"
         },
         "data_description": {
           "today": "Od místní půlnoci.",
@@ -76,12 +78,22 @@
           "365d": "Klouzavé 365denní okno končící teď.",
           "min_state_duration": "Pokud sledovaná entita přejde do stavu a zase z něj rychleji než za tento počet sekund, tento krátký okamžik se ignoruje — jeho čas se přičte k předchozímu stavu a nepočítá se jako samostatná změna. Použijte to k filtrování blikajících nebo poskakujících senzorů. Nastavte 0, aby se počítala každá změna, jakkoli krátká."
         }
+      },
+      "custom_frame": {
+        "title": "Přidat vlastní klouzavé období",
+        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Množství",
+          "custom_unit": "Jednotka",
+          "add_another": "Přidat další vlastní období"
+        }
       }
     },
     "error": {
       "no_states_selected": "Vyberte alespoň jeden stav ke sledování.",
       "no_target_selected": "Vyberte alespoň jeden cílový stav, nebo vypněte hodnocení shody.",
-      "no_frames_selected": "Vyberte alespoň jedno časové období ke sledování."
+      "no_frames_selected": "Vyberte alespoň jedno časové období ke sledování.",
+      "invalid_custom_frame": "Doba trvání je mimo rozsah (1 minuta až 365 dní)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Cílový stav (stavy)",
           "target_threshold": "Práh shody (%, volitelné)",
           "min_state_duration": "Minimální doba trvání stavu (sekundy)",
-          "states": "Stavy ke sledování"
+          "states": "Stavy ke sledování",
+          "remove_custom_frames": "Odebrat vlastní období",
+          "add_custom_frames": "Přidat vlastní klouzavá období"
         },
         "data_description": {
           "today": "Od místní půlnoci.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Pokud sledovaná entita přejde do stavu a zase z něj rychleji než za tento počet sekund, tento krátký okamžik se ignoruje — jeho čas se přičte k předchozímu stavu a nepočítá se jako samostatná změna. Použijte to k filtrování blikajících nebo poskakujících senzorů. Nastavte 0, aby se počítala každá změna, jakkoli krátká.",
           "states": "Stavy entity, jejichž doba trvání a procento se měří (např. on, heat, home). Předvyplněno nedávno pozorovanými stavy."
         }
+      },
+      "custom_frame": {
+        "title": "Přidat vlastní klouzavé období",
+        "description": "Zadejte množství a vyberte jednotku pro přidání jednoho klouzavého okna končícího nyní (např. 12 Hodin). Minimum 1 minuta, maximum 365 dní.\n\nZaškrtněte 'Přidat další' pro přidání více než jednoho. Ponechte množství na 0 a odešlete pro dokončení.\n\nDosud přidaná vlastní období ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Množství",
+          "custom_unit": "Jednotka",
+          "add_another": "Přidat další vlastní období"
+        }
       }
     },
     "error": {
       "no_target_selected": "Vyberte alespoň jeden cílový stav, nebo vypněte hodnocení shody.",
       "no_frames_selected": "Vyberte alespoň jedno časové období ke sledování.",
-      "no_states_selected": "Vyberte alespoň jeden stav ke sledování."
+      "no_states_selected": "Vyberte alespoň jeden stav ke sledování.",
+      "invalid_custom_frame": "Doba trvání je mimo rozsah (1 minuta až 365 dní)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Minulý měsíc",
         "year": "Letos",
         "365d": "Posledních 365 dní"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuty",
+        "h": "Hodiny",
+        "d": "Dny",
+        "w": "Týdny"
       }
     }
   },

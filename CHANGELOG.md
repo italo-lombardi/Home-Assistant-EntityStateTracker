@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0]
+
+### Added
+- **Custom rolling time frames** — in addition to the built-in frames, you can now define your own rolling windows of any length. On the tracker's time-frames screen, turn on **Add custom rolling time frames**; on submit you're taken to a short add screen where you enter an amount and pick a unit (minutes, hours, days, or weeks) for a window that always ends *now* and looks back that far — e.g. a `Last 12 hours` frame when the built-in `Last 24 hours` is too long. Tick **Add another** to add several in one go; leave the amount at 0 and submit to finish. The minimum is 1 minute (one poll interval) and the maximum is 365 days. Each custom frame gets its own sensors and appears in the card after the predefined frames, ordered by length. Remove existing custom frames from the time-frames screen. Entering a duration that matches a built-in frame (e.g. 24 hours) simply enables that built-in frame instead of creating a duplicate. The add screen's unit picker is translated across all 29 locales; a custom frame's own label (e.g. "Last 12 hours") is generated and shown the same way the built-in rolling labels already are.
+
 ## [0.2.1]
 
 ### Fixed

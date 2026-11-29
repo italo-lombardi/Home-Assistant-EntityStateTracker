@@ -47,6 +47,30 @@ def test_resolve_frame_bounds_unknown_raises() -> None:
         E.resolve_frame_bounds("nonsense", dt.datetime(2026, 1, 1, tzinfo=UTC), NY)
 
 
+def test_resolve_frame_bounds_malformed_custom_raises() -> None:
+    """A malformed/out-of-range custom key is not a frame — it still raises."""
+    now = dt.datetime(2026, 1, 1, tzinfo=UTC)
+    for bad in ("1.5h", "12H", "2mo", "366d", "0m"):
+        with pytest.raises(ValueError, match="Unknown frame key"):
+            E.resolve_frame_bounds(bad, now, NY)
+
+
+def test_resolve_frame_bounds_valid_custom_does_not_raise() -> None:
+    """A valid custom key resolves instead of raising."""
+    now = dt.datetime(2026, 1, 1, tzinfo=UTC)
+    start, end = E.resolve_frame_bounds("12h", now, NY)
+    assert end == now and start == now - dt.timedelta(hours=12)
+
+
+def test_resolve_frame_bounds_custom_dst_free() -> None:
+    """Custom frames are absolute now−delta, so a DST day doesn't shift them."""
+    # US spring-forward 2026-03-08 (NY loses an hour). A 1d custom frame is a
+    # fixed 86400s regardless (unlike a calendar day, which would be 23h).
+    now = dt.datetime(2026, 3, 9, 12, 0, tzinfo=NY)
+    start, end = E.resolve_frame_bounds("1d", now, NY)
+    assert (end - start) == dt.timedelta(days=1)
+
+
 @pytest.mark.parametrize(
     ("frame", "expected_start_local", "end_is_now"),
     [
@@ -105,6 +129,11 @@ def test_resolve_frame_bounds_last_month_january_rolls_back_to_december() -> Non
     [
         pytest.param("24h", dt.timedelta(hours=24), id="24h"),
         pytest.param("7d", dt.timedelta(days=7), id="7d"),
+        # Custom rolling frames (#61) — same absolute now−delta→now shape.
+        pytest.param("12h", dt.timedelta(hours=12), id="custom-12h"),
+        pytest.param("3d", dt.timedelta(days=3), id="custom-3d"),
+        pytest.param("90m", dt.timedelta(minutes=90), id="custom-90m"),
+        pytest.param("2w", dt.timedelta(weeks=2), id="custom-2w"),
     ],
 )
 def test_resolve_frame_bounds_rolling(frame: str, delta: dt.timedelta) -> None:
@@ -996,6 +1025,16 @@ def test_r9_prune_unknown_frame_skipped() -> None:
     # An unknown frame is skipped; only `today` counts → cutoff ≈ today − 2d.
     cutoff = E.prune_cutoff_iso(["bogus", "today"], now, NY)
     assert cutoff == "2026-06-13"
+
+
+def test_r9_prune_includes_custom_frame() -> None:
+    # A valid custom frame (#61) must widen the prune floor, not be skipped like
+    # a bogus key. 14d back from 2026-06-15 = 2026-06-01, minus the 2d margin.
+    now = dt.datetime(2026, 6, 15, 12, 0, tzinfo=NY)
+    with_custom = E.prune_cutoff_iso(["today", "14d"], now, NY)
+    without = E.prune_cutoff_iso(["today"], now, NY)
+    assert with_custom < without  # custom frame reaches further back
+    assert with_custom == "2026-05-30"  # 2026-06-01 − 2d margin
 
 
 def test_r9_prune_empty_frames_uses_today() -> None:

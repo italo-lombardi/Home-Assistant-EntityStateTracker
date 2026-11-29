@@ -60,7 +60,9 @@
           "last_month": "Förra månaden",
           "year": "I år",
           "365d": "Senaste 365 dagarna",
-          "min_state_duration": "Minsta tillståndslängd (sekunder)"
+          "min_state_duration": "Minsta tillståndslängd (sekunder)",
+          "remove_custom_frames": "Ta bort anpassade perioder",
+          "add_custom_frames": "Lägg till anpassade rullande perioder"
         },
         "data_description": {
           "today": "Sedan lokal midnatt.",
@@ -76,12 +78,22 @@
           "365d": "Rullande 365-dagarsfönster som slutar nu.",
           "min_state_duration": "Om den spårade entiteten växlar till ett tillstånd och ut igen snabbare än detta antal sekunder ignoreras det korta ögonblicket — dess tid läggs istället till det föregående tillståndet och räknas inte som en separat ändring. Använd det för att filtrera flimrande eller studsande sensorer. Ställ in på 0 för att räkna varje ändring, hur kort den än är."
         }
+      },
+      "custom_frame": {
+        "title": "Lägg till en anpassad rullande period",
+        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Mängd",
+          "custom_unit": "Enhet",
+          "add_another": "Lägg till en till anpassad period"
+        }
       }
     },
     "error": {
       "no_states_selected": "Välj minst ett tillstånd att spåra.",
       "no_target_selected": "Välj minst ett måltillstånd, eller stäng av efterlevnadspoäng.",
-      "no_frames_selected": "Välj minst en tidsperiod att spåra."
+      "no_frames_selected": "Välj minst en tidsperiod att spåra.",
+      "invalid_custom_frame": "Varaktighet utanför intervallet (1 minut till 365 dagar)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Måltillstånd",
           "target_threshold": "Efterlevnadströskel (%, valfritt)",
           "min_state_duration": "Minsta tillståndslängd (sekunder)",
-          "states": "Tillstånd att spåra"
+          "states": "Tillstånd att spåra",
+          "remove_custom_frames": "Ta bort anpassade perioder",
+          "add_custom_frames": "Lägg till anpassade rullande perioder"
         },
         "data_description": {
           "today": "Sedan lokal midnatt.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Om den spårade entiteten växlar till ett tillstånd och ut igen snabbare än detta antal sekunder ignoreras det korta ögonblicket — dess tid läggs istället till det föregående tillståndet och räknas inte som en separat ändring. Använd det för att filtrera flimrande eller studsande sensorer. Ställ in på 0 för att räkna varje ändring, hur kort den än är.",
           "states": "Entitetstillstånden vars varaktighet och procent mäts (t.ex. on, heat, home). Förifyllt med nyligen sedda tillstånd."
         }
+      },
+      "custom_frame": {
+        "title": "Lägg till en anpassad rullande period",
+        "description": "Ange en mängd och välj en enhet för att lägga till ett rullande fönster som slutar nu (t.ex. 12 Timmar). Minst 1 minut, högst 365 dagar.\n\nMarkera 'Lägg till en till' för att lägga till fler än en. Lämna mängden på 0 och skicka för att avsluta.\n\nAnpassade perioder tillagda hittills ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Mängd",
+          "custom_unit": "Enhet",
+          "add_another": "Lägg till en till anpassad period"
+        }
       }
     },
     "error": {
       "no_target_selected": "Välj minst ett måltillstånd, eller stäng av efterlevnadspoäng.",
       "no_frames_selected": "Välj minst en tidsperiod att spåra.",
-      "no_states_selected": "Välj minst ett tillstånd att spåra."
+      "no_states_selected": "Välj minst ett tillstånd att spåra.",
+      "invalid_custom_frame": "Varaktighet utanför intervallet (1 minut till 365 dagar)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Förra månaden",
         "year": "I år",
         "365d": "Senaste 365 dagarna"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuter",
+        "h": "Timmar",
+        "d": "Dagar",
+        "w": "Veckor"
       }
     }
   },

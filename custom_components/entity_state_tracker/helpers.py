@@ -7,11 +7,15 @@ a single source of truth.
 
 from __future__ import annotations
 
+import re
+
 from homeassistant.util import slugify
 
 from .const import (
+    CUSTOM_FRAME_MAX_DAYS,
     DOMAIN,
     FRAMES,
+    SCAN_INTERVAL,
     TRANSLATION_KEY_BREAKDOWN,
     TRANSLATION_KEY_COMPLIANCE,
     TRANSLATION_KEY_COMPLIANT,
@@ -36,6 +40,94 @@ _FRAME_LABELS: dict[str, str] = {
     "year": "This year",
     "365d": "Last 365 days",
 }
+
+
+# Custom rolling frames (§3, issue #61). A user may define arbitrary rolling
+# windows as "<N><unit>" keys (e.g. "12h", "3d") alongside the predefined FRAMES.
+# The unit table mirrors the suffix vocabulary of humanize_duration's
+# _DURATION_REPS (w/d/h/m/s) so one vocab is single-sourced; "s" is intentionally
+# excluded here (the 1-minute floor below makes sub-minute frames invalid).
+_FRAME_UNIT_SECONDS: dict[str, int] = {"m": 60, "h": 3600, "d": 86400, "w": 604800}
+# Human words per unit for the generated label ("Last 12 hours"), pluralized.
+_FRAME_UNIT_WORD: dict[str, str] = {
+    "m": "minute",
+    "h": "hour",
+    "d": "day",
+    "w": "week",
+}
+# Magnitude is a positive integer with NO leading zero (so "012h" never aliases
+# "12h" into a duplicate key via a hand-edited store); unit is one of m/h/d/w.
+_CUSTOM_FRAME_RE = re.compile(r"^([1-9]\d*)([mhdw])$")
+_CUSTOM_FRAME_MIN_SECONDS = int(SCAN_INTERVAL.total_seconds())  # 60s — one poll
+_CUSTOM_FRAME_MAX_SECONDS = CUSTOM_FRAME_MAX_DAYS * 86400  # 365d
+
+
+def parse_custom_frame(frame_key: str) -> int | None:
+    """Parse a custom rolling-frame key ``"<N><unit>"`` to whole seconds, or None.
+
+    Accepts an integer magnitude + a single lowercase unit (``m``/``h``/``d``/``w``)
+    — ``"12h"`` → 43200. Returns ``None`` for anything malformed (``"12"``,
+    ``"1.5h"``, ``"12H"``, ``"2mo"``, ``""``), below the 1-minute floor
+    (``SCAN_INTERVAL`` — no sub-poll windows), or above the
+    ``CUSTOM_FRAME_MAX_DAYS`` ceiling. Membership-NEUTRAL: it does not consult
+    ``FRAMES``, so a predefined key like ``"24h"`` also parses here — collision
+    handling is the caller's concern (see :func:`is_custom_frame`).
+    """
+    # fullmatch (not match): the `$` in a `re` pattern also matches just before a
+    # trailing newline, so match("12h\n") would wrongly succeed — fullmatch pins
+    # the whole string, keeping Python in lockstep with the card's strict JS regex.
+    match = _CUSTOM_FRAME_RE.fullmatch(frame_key)
+    if match is None:
+        return None
+    seconds = int(match.group(1)) * _FRAME_UNIT_SECONDS[match.group(2)]
+    if seconds < _CUSTOM_FRAME_MIN_SECONDS or seconds > _CUSTOM_FRAME_MAX_SECONDS:
+        return None
+    return seconds
+
+
+def compose_frame_key(magnitude: int, unit: str) -> str:
+    """Build a custom-frame key from a magnitude + unit (``12``, ``"h"`` → ``"12h"``).
+
+    THE single place a config-flow number+unit pair becomes a canonical key. The
+    result is NOT validated here — the caller runs it through
+    :func:`parse_custom_frame` to check bounds/format.
+    """
+    return f"{magnitude}{unit}"
+
+
+def is_custom_frame(frame_key: str) -> bool:
+    """True iff ``frame_key`` is a valid user-defined rolling frame, not predefined.
+
+    A predefined key (in ``FRAMES``) is never custom — this bakes in the collision
+    rule so a typed ``"24h"`` resolves to the predefined frame, never a duplicate.
+    """
+    return frame_key not in FRAMES and parse_custom_frame(frame_key) is not None
+
+
+def is_rolling_frame(frame_key: str) -> bool:
+    """True for a rolling frame — predefined rolling (24h/7d/30d/365d) or custom.
+
+    Replaces the coordinator's hardcoded ``_ROLLING_FRAMES`` tuple so a custom key
+    takes the same recorder-seam path as the predefined rolling frames.
+    """
+    return FRAMES.get(frame_key) == "rolling" or is_custom_frame(frame_key)
+
+
+def _custom_frame_label(frame_key: str) -> str:
+    """Generated locale-neutral label for a custom frame (``"12h"`` → "Last 12 hours").
+
+    Matches the predefined rolling-frame style ("Last 24 hours"). English-stem and
+    untranslated BY DESIGN — consistent with the predefined frame labels (also
+    English in every locale) and the locale-neutral duration symbols
+    (:func:`humanize_duration`). ``frame_key`` MUST already parse (callers gate on
+    :func:`parse_custom_frame` first) — one fullmatch, result used directly.
+    """
+    match = _CUSTOM_FRAME_RE.fullmatch(frame_key)
+    assert match is not None  # caller contract: frame_key already parsed
+    magnitude = int(match.group(1))
+    word = _FRAME_UNIT_WORD[match.group(2)]
+    plural = "" if magnitude == 1 else "s"
+    return f"Last {magnitude} {word}{plural}"
 
 
 def _strip_integration_prefix(label: str) -> str:
@@ -172,11 +264,15 @@ def zone_label_map(zone_friendly_names: list[str]) -> dict[str, str]:
 def frame_label(frame_key: str) -> str:
     """Return a human label for a frame (§3).
 
-    Unknown keys fall back to the raw key so a future frame can't crash a label
-    lookup — it just renders un-prettified.
+    Predefined keys use the ``_FRAME_LABELS`` map; a valid custom rolling key
+    (``"12h"``) gets a generated "Last N unit" label. Unknown keys fall back to
+    the raw key so a future frame can't crash a label lookup — it just renders
+    un-prettified.
     """
     if frame_key in _FRAME_LABELS:
         return _FRAME_LABELS[frame_key]
+    if parse_custom_frame(frame_key) is not None:
+        return _custom_frame_label(frame_key)
     return frame_key
 
 
@@ -379,6 +475,41 @@ if __name__ == "__main__":  # pragma: no cover
     assert frame_label("mystery") == "mystery"
     assert unique_id("abc", "today", "duration") == "abc_today_duration"
     assert set(_FRAME_LABELS) == set(FRAMES)
+    # Custom rolling frames (#61). parse_custom_frame: integer magnitude + a
+    # single lowercase m/h/d/w unit; 1-minute floor, 365-day ceiling.
+    assert parse_custom_frame("12h") == 43200
+    assert parse_custom_frame("3d") == 259200
+    assert parse_custom_frame("90m") == 5400
+    assert parse_custom_frame("2w") == 1209600
+    assert parse_custom_frame("1m") == 60  # floor accepted
+    assert parse_custom_frame("365d") == 365 * 86400  # ceiling accepted
+    assert parse_custom_frame("0m") is None  # zero → below floor
+    assert parse_custom_frame("30s") is None  # "s" not a unit
+    assert parse_custom_frame("366d") is None  # above ceiling
+    assert parse_custom_frame("53w") is None  # above ceiling (53*7=371d)
+    assert parse_custom_frame("12H") is None  # uppercase rejected
+    assert parse_custom_frame("1.5h") is None  # fractions rejected
+    assert parse_custom_frame("12") is None  # no unit
+    assert parse_custom_frame("2mo") is None  # multi-char unit
+    assert parse_custom_frame("012h") is None  # leading zero rejected
+    assert parse_custom_frame("12h\n") is None  # trailing newline rejected (fullmatch)
+    assert parse_custom_frame("\n12h") is None
+    assert parse_custom_frame("") is None
+    assert compose_frame_key(12, "h") == "12h"
+    assert is_custom_frame("12h") is True
+    assert is_custom_frame("24h") is False  # predefined wins the collision
+    assert is_custom_frame("mystery") is False
+    assert is_rolling_frame("12h") is True
+    assert is_rolling_frame("24h") is True  # predefined rolling
+    assert is_rolling_frame("today") is False  # predefined calendar
+    assert frame_label("12h") == "Last 12 hours"
+    assert frame_label("1d") == "Last 1 day"  # singular, no trailing "s"
+    assert frame_label("2w") == "Last 2 weeks"
+    assert _frame_label_slug("12h") == "last_12_hours"
+    assert (
+        frame_entity_id("Front Door", "12h", TRANSLATION_KEY_DURATION)
+        == "sensor.entity_state_tracker_front_door_duration_last_12_hours"
+    )
     # Convention: the DEFAULT entity_id tail == slugify(name) (with "%"→"percent"),
     # every word, same order. Pin the expected slug per metric so a name edit that
     # breaks id==slug(name) fails here. _METRIC_NAME_EN must mirror en.json.

@@ -406,11 +406,14 @@ def create_tracker(
     target_threshold: float | None = None,
     frames: dict[str, bool] | None = None,
     min_state_duration: int = 0,
+    custom_magnitude: int = 0,
+    custom_unit: str = "h",
 ) -> str:
     """Drive the REST config-flow end-to-end; return the created entry_id.
 
     Aborts (already_configured) are surfaced by returning the existing entry_id
-    when discoverable, else raising.
+    when discoverable, else raising. ``custom_magnitude``/``custom_unit`` add one
+    custom rolling frame (#61) via the number+unit widgets on the frames step.
     """
     frames = frames or {"today": True, "yesterday": True, "24h": True, "7d": True}
 
@@ -441,7 +444,22 @@ def create_tracker(
     assert r.get("step_id") == "frames", f"expected frames step, got {r}"
     tail = dict(frames)
     tail["min_state_duration"] = min_state_duration
-    r = _flow_step(fid, tail)
+    if custom_magnitude:
+        # Enter the custom-frame loop (#61): tick the gate on the frames step,
+        # then submit one iteration (add_another off → finish after one).
+        tail["add_custom_frames"] = True
+        r = _flow_step(fid, tail)
+        assert r.get("step_id") == "custom_frame", f"expected custom_frame, got {r}"
+        r = _flow_step(
+            fid,
+            {
+                "custom_magnitude": custom_magnitude,
+                "custom_unit": custom_unit,
+                "add_another": False,
+            },
+        )
+    else:
+        r = _flow_step(fid, tail)
 
     if r.get("type") == "abort":
         raise RuntimeError(f"config flow aborted: {r.get('reason')}")
@@ -4348,6 +4366,175 @@ def ec52_transient_state_no_phantom_edge():
     return entry, eid
 
 
+def ec53_custom_rolling_frame():
+    """EC53: a custom rolling frame (#61) creates sensors + is named/ordered right.
+
+    Drives the config flow with a number+unit custom frame (12h) alongside the
+    predefined `today`. Asserts: the custom-frame breakdown sensor is created,
+    its friendly name carries the generated label "(Last 12 hours)", and the
+    entity_id slug is `…_last_12_hours`. End-to-end proof that a user-defined
+    rolling window flows through config flow → coordinator → sensor platform.
+    """
+    print(
+        "\n=== EC53: custom rolling frame (12h) creates named sensors ===", flush=True
+    )
+    eid = make_entity("customframe", "on")
+    entry = create_tracker(
+        eid, "all_states", frames={"today": True}, custom_magnitude=12, custom_unit="h"
+    )
+    reg = wait_entities(entry, min_count=2)  # today + 12h breakdown sensors
+    bd = eid_for(entry, "12h", M_BREAKDOWN, reg)
+    chk("EC53 custom 12h breakdown sensor exists", bd is not None, True)
+    if not bd:
+        return entry, eid
+    chk(
+        "EC53 custom entity_id slug is last_12_hours",
+        bd.endswith("_last_12_hours"),
+        True,
+        f"eid={bd}",
+    )
+    fn = gs(bd).get("attributes", {}).get("friendly_name", "")
+    chk(
+        "EC53 friendly name carries the generated '(Last 12 hours)' label",
+        "Last 12 hours" in fn,
+        True,
+        f"friendly_name={fn!r}",
+    )
+    return entry, eid
+
+
+def ec54_custom_frame_added_via_options():
+    """EC54: adding a custom rolling frame through the OPTIONS flow (number+unit)
+    on an existing tracker reloads the entry and produces the new frame's sensor.
+
+    EC53 covers the create flow; EC54 covers the options accumulate path live —
+    the number+unit widgets on the options init step, the entry reload, and the
+    new per-frame sensor appearing. Guards the config_flow options branch +
+    _split_frames carry-forward end-to-end.
+    """
+    print(
+        "\n=== EC54: custom rolling frame added via options flow ===",
+        flush=True,
+    )
+    eid = make_entity("optscustom", "on")
+    entry = create_tracker(eid, "all_states", frames={"today": True})
+    wait_entities(entry, min_count=1)
+
+    # Options flow: init step — keep today on, tick add_custom_frames to enter
+    # the custom-frame loop, then add one 6h frame (add_another off → finish).
+    r = api("POST", "/api/config/config_entries/options/flow", {"handler": entry})
+    fid = r["flow_id"]
+    assert r.get("step_id") == "init", f"expected init step, got {r}"
+    init_body = {
+        "today": True,
+        "yesterday": False,
+        "24h": False,
+        "7d": False,
+        "30d": False,
+        "week": False,
+        "last_week": False,
+        "month": False,
+        "last_month": False,
+        "year": False,
+        "365d": False,
+        "add_custom_frames": True,
+        "min_state_duration": 0,
+    }
+    r = api("POST", f"/api/config/config_entries/options/flow/{fid}", init_body)
+    chk(
+        "EC54 options init routed to custom_frame loop",
+        r.get("step_id"),
+        "custom_frame",
+    )
+    r2 = api(
+        "POST",
+        f"/api/config/config_entries/options/flow/{fid}",
+        {"custom_magnitude": 6, "custom_unit": "h", "add_another": False},
+    )
+    chk("EC54 options flow created entry", r2.get("type"), "create_entry")
+    # Entry reloads; the new 6h custom frame's breakdown sensor should appear.
+    bd = wait_until(
+        lambda: eid_for(entry, "6h", M_BREAKDOWN) is not None,
+        timeout=WAIT_FOR_TIMEOUT,
+    )
+    chk("EC54 custom 6h sensor produced after options add", bd, True)
+    eid6 = eid_for(entry, "6h", M_BREAKDOWN)
+    chk(
+        "EC54 custom 6h entity_id slug is last_6_hours",
+        bool(eid6 and eid6.endswith("_last_6_hours")),
+        True,
+        f"eid={eid6}",
+    )
+    # Carry-forward: the pre-existing `today` frame must SURVIVE the options add
+    # (the accumulate path must not wipe prior frames when adding a custom one).
+    today_eid = eid_for(entry, "today", M_BREAKDOWN)
+    chk(
+        "EC54 pre-existing today frame survives the options add (carry-forward)",
+        today_eid is not None
+        and (gs_safe(today_eid) or {}).get("state") not in (None, "unavailable"),
+        True,
+        f"today_eid={today_eid}",
+    )
+    return entry, eid
+
+
+def ec55_custom_frame_loop_adds_multiple():
+    """EC55: the custom-frame loop (#61) adds MULTIPLE frames in one create
+    session via `add_another`, then an empty submit ends the loop. Proves the
+    repeating sub-step — the whole point of the looping UX (vs one-per-save).
+    """
+    print(
+        "\n=== EC55: custom-frame loop adds multiple in one session ===",
+        flush=True,
+    )
+    eid = make_entity("loopcustom", "on")
+    # Drive the flow directly to exercise add_another.
+    r = api("POST", FLOW, {"handler": DOMAIN})
+    fid = r["flow_id"]
+    r = _flow_step(fid, {"entity": eid})
+    r = _flow_step(fid, {"next_step_id": "all_states"})
+    assert r.get("step_id") == "frames", f"expected frames, got {r}"
+    r = _flow_step(
+        fid,
+        {"today": True, "add_custom_frames": True, "min_state_duration": 0},
+    )
+    chk("EC55 frames routed to custom_frame loop", r.get("step_id"), "custom_frame")
+    # Add 2h, loop.
+    r = _flow_step(
+        fid, {"custom_magnitude": 2, "custom_unit": "h", "add_another": True}
+    )
+    chk("EC55 add_another re-showed the loop step", r.get("step_id"), "custom_frame")
+    # Add 5d, loop.
+    r = _flow_step(
+        fid, {"custom_magnitude": 5, "custom_unit": "d", "add_another": True}
+    )
+    chk("EC55 second add re-showed the loop step", r.get("step_id"), "custom_frame")
+    # Empty submit ends the loop.
+    r = _flow_step(
+        fid, {"custom_magnitude": 0, "custom_unit": "h", "add_another": False}
+    )
+    chk("EC55 empty submit ended the loop → create", r.get("type"), "create_entry")
+    entry = r["result"]["entry_id"]
+    _created_entries.append(entry)
+    wait_entities(entry, min_count=3)  # today + 2h + 5d
+    bd2 = eid_for(entry, "2h", M_BREAKDOWN)
+    bd5 = eid_for(entry, "5d", M_BREAKDOWN)
+    chk("EC55 both custom frames produced sensors (2h + 5d)", bool(bd2 and bd5), True)
+    chk(
+        "EC55 2h slug is last_2_hours",
+        bool(bd2 and bd2.endswith("_last_2_hours")),
+        True,
+        f"bd2={bd2}",
+    )
+    chk(
+        "EC55 5d slug is last_5_days",
+        bool(bd5 and bd5.endswith("_last_5_days")),
+        True,
+        f"bd5={bd5}",
+    )
+    return entry, eid
+
+
 def main():
     print("=== Entity State Tracker smoke tests ===", flush=True)
     print(f"BASE={BASE}  FAST={FAST}  WS={_WS_AVAILABLE}  RUN={RUN}", flush=True)
@@ -4484,6 +4671,15 @@ def main():
 
         if ec_enabled(52):
             run_ec(ec52_transient_state_no_phantom_edge)
+
+        if ec_enabled(53):
+            run_ec(ec53_custom_rolling_frame)
+
+        if ec_enabled(54):
+            run_ec(ec54_custom_frame_added_via_options)
+
+        if ec_enabled(55):
+            run_ec(ec55_custom_frame_loop_adds_multiple)
 
         # EC12 last — it restarts HA.
         if ec_enabled(12):

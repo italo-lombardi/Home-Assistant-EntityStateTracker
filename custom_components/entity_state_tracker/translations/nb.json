@@ -60,7 +60,9 @@
           "last_month": "Forrige måned",
           "year": "I år",
           "365d": "Siste 365 dager",
-          "min_state_duration": "Minste tilstandsvarighet (sekunder)"
+          "min_state_duration": "Minste tilstandsvarighet (sekunder)",
+          "remove_custom_frames": "Fjern egendefinerte perioder",
+          "add_custom_frames": "Legg til egendefinerte rullerende perioder"
         },
         "data_description": {
           "today": "Siden lokal midnatt.",
@@ -76,12 +78,22 @@
           "365d": "Rullerende 365-dagersvindu som slutter nå.",
           "min_state_duration": "Hvis den sporede enheten går inn i en tilstand og ut igjen raskere enn dette antallet sekunder, ignoreres dette korte øyeblikket — tiden legges i stedet til den forrige tilstanden, og det teller ikke som en separat endring. Bruk det til å filtrere flimrende eller sprettende sensorer. Sett til 0 for å telle hver endring, uansett hvor kort."
         }
+      },
+      "custom_frame": {
+        "title": "Legg til en egendefinert rullerende periode",
+        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Mengde",
+          "custom_unit": "Enhet",
+          "add_another": "Legg til en til egendefinert periode"
+        }
       }
     },
     "error": {
       "no_states_selected": "Velg minst én tilstand å spore.",
       "no_target_selected": "Velg minst én måltilstand, eller slå av samsvarsscore.",
-      "no_frames_selected": "Velg minst ett tidsrom å spore."
+      "no_frames_selected": "Velg minst ett tidsrom å spore.",
+      "invalid_custom_frame": "Varighet utenfor området (1 minutt til 365 dager)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Måltilstand(er)",
           "target_threshold": "Samsvarsterskel (%, valgfritt)",
           "min_state_duration": "Minste tilstandsvarighet (sekunder)",
-          "states": "Tilstander å spore"
+          "states": "Tilstander å spore",
+          "remove_custom_frames": "Fjern egendefinerte perioder",
+          "add_custom_frames": "Legg til egendefinerte rullerende perioder"
         },
         "data_description": {
           "today": "Siden lokal midnatt.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Hvis den sporede enheten går inn i en tilstand og ut igjen raskere enn dette antallet sekunder, ignoreres dette korte øyeblikket — tiden legges i stedet til den forrige tilstanden, og det teller ikke som en separat endring. Bruk det til å filtrere flimrende eller sprettende sensorer. Sett til 0 for å telle hver endring, uansett hvor kort.",
           "states": "Enhetstilstandene hvis varighet og prosent måles (f.eks. on, heat, home). Forhåndsutfylt med tilstander som nylig er sett."
         }
+      },
+      "custom_frame": {
+        "title": "Legg til en egendefinert rullerende periode",
+        "description": "Angi en mengde og velg en enhet for å legge til ett rullerende vindu som slutter nå (f.eks. 12 Timer). Minimum 1 minutt, maksimum 365 dager.\n\nKryss av for 'Legg til en til' for å legge til mer enn én. La mengden stå på 0 og send inn for å fullføre.\n\nEgendefinerte perioder lagt til så langt ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Mengde",
+          "custom_unit": "Enhet",
+          "add_another": "Legg til en til egendefinert periode"
+        }
       }
     },
     "error": {
       "no_target_selected": "Velg minst én måltilstand, eller slå av samsvarsscore.",
       "no_frames_selected": "Velg minst ett tidsrom å spore.",
-      "no_states_selected": "Velg minst én tilstand å spore."
+      "no_states_selected": "Velg minst én tilstand å spore.",
+      "invalid_custom_frame": "Varighet utenfor området (1 minutt til 365 dager)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Forrige måned",
         "year": "I år",
         "365d": "Siste 365 dager"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minutter",
+        "h": "Timer",
+        "d": "Dager",
+        "w": "Uker"
       }
     }
   },

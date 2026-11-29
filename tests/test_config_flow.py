@@ -34,6 +34,7 @@ from custom_components.entity_state_tracker.const import (
     MODE_ALL,
     MODE_SPECIFIC,
 )
+from custom_components.entity_state_tracker.helpers import is_custom_frame
 
 CF = "custom_components.entity_state_tracker.config_flow"
 ENTITY = "climate.living_room"
@@ -988,3 +989,451 @@ def test_to_label_uses_real_zone_name_not_recased_key() -> None:
     # No zone map (or no match) → the original title-case behaviour.
     assert _to_label("not_home") == "Not Home"
     assert _to_label("cleaning", zones) == "Cleaning"
+
+
+# ---------------------------------------------------------------------------
+# Custom rolling frames (#61) — gated looping sub-step
+# ---------------------------------------------------------------------------
+
+
+def _cf(
+    magnitude: int = 0, unit: str = "h", add_another: bool = False
+) -> dict[str, Any]:
+    """One iteration of the custom_frame loop step."""
+    return {
+        "custom_magnitude": magnitude,
+        "custom_unit": unit,
+        "add_another": add_another,
+    }
+
+
+async def _to_custom_loop(hass: HomeAssistant, *predefined: str):
+    """Create-flow: reach the frames step (all-states) then enter the custom
+    loop by ticking add_custom_frames. Returns the flow result at custom_frame."""
+    flow_id = await _start_to_mode(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {"next_step_id": MODE_ALL}
+    )
+    assert result["step_id"] == "frames"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        _frames_input(*predefined, add_custom_frames=True),
+    )
+    assert result["step_id"] == "custom_frame", result
+    return result
+
+
+async def test_frames_no_custom_toggle_creates_directly(hass: HomeAssistant) -> None:
+    """add_custom_frames OFF → the frames step creates the entry, no loop."""
+    flow_id = await _start_to_mode(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {"next_step_id": MODE_ALL}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _frames_input("today")
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["today"] is True
+
+
+async def test_custom_loop_add_one(hass: HomeAssistant) -> None:
+    """Enter the loop, add 12h, finish (add_another off)."""
+    result = await _to_custom_loop(hass, "today")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["today"] is True
+    assert frames["12h"] is True
+
+
+async def test_custom_loop_add_multiple(hass: HomeAssistant) -> None:
+    """add_another chains several custom frames in one session, then an empty
+    submit ends the loop."""
+    result = await _to_custom_loop(hass, "today")
+    # 12h, add another
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    # 3d, add another
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(3, "d", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    # empty submit ends the loop (even though add_another defaults off)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["12h"] is True
+    assert frames["3d"] is True
+
+
+async def test_custom_loop_empty_first_submit_aborts(hass: HomeAssistant) -> None:
+    """Toggling the loop on but submitting empty on the first screen adds no
+    custom frame — the predefined frames still create the entry."""
+    result = await _to_custom_loop(hass, "today")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["today"] is True
+    assert not any(is_custom_frame(k) and v for k, v in frames.items())
+
+
+async def test_custom_loop_empty_first_no_predefined_errors(
+    hass: HomeAssistant,
+) -> None:
+    """Loop on, no predefined, empty submit → no_frames_selected (nothing on)."""
+    result = await _to_custom_loop(hass)  # no predefined
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["step_id"] == "custom_frame"
+    assert result["errors"] == {"base": "no_frames_selected"}
+
+
+async def test_custom_loop_out_of_range_reshows(hass: HomeAssistant) -> None:
+    """An out-of-range magnitude re-shows the loop step with the error."""
+    result = await _to_custom_loop(hass, "today")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        _cf(366, "d"),  # > 365-day ceiling
+    )
+    assert result["step_id"] == "custom_frame"
+    assert result["errors"] == {"custom_magnitude": "invalid_custom_frame"}
+
+
+async def test_custom_loop_collision_folds_into_predefined(
+    hass: HomeAssistant,
+) -> None:
+    """Entering a predefined duration (24h) in the loop enables that predefined
+    frame, no duplicate custom key."""
+    result = await _to_custom_loop(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        _cf(24, "h"),  # == predefined 24h
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["24h"] is True
+    assert set(frames) == set(FRAMES)  # no stray custom key
+
+
+# --- options flow: same gate → loop ---
+
+
+async def _options_to_custom_loop(hass: HomeAssistant, entry: MockConfigEntry):
+    """Options-flow: reach init, tick add_custom_frames, land on custom_frame."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input(
+            "today", add_custom_frames=True, **{CONF_STATES: ["heat", "auto"]}
+        ),
+    )
+    assert result["step_id"] == "custom_frame", result
+    return result
+
+
+async def test_options_custom_loop_accumulates(hass: HomeAssistant) -> None:
+    """Options loop: adding a 2nd custom keeps the pre-existing 1st."""
+    entry = _entry(**{CONF_FRAMES: {**{f: f == "today" for f in FRAMES}, "12h": True}})
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(3, "d")
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["12h"] is True  # carried forward
+    assert frames["3d"] is True
+
+
+async def test_options_remove_custom_on_frames_step(hass: HomeAssistant) -> None:
+    """Remove stays on the frames/init step (independent of the add loop)."""
+    entry = _entry(**{CONF_FRAMES: {**{f: f == "today" for f in FRAMES}, "12h": True}})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input(
+            "today",
+            remove_custom_frames=["12h"],
+            **{CONF_STATES: ["heat", "auto"]},
+        ),
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert "12h" not in result["data"][CONF_FRAMES]
+
+
+async def test_options_drifted_custom_key_survives_and_is_removable(
+    hass: HomeAssistant,
+) -> None:
+    """An out-of-bounds stored custom key stays visible + removable (uses
+    `k not in FRAMES`, not is_custom_frame). Revert to is_custom_frame fails this."""
+    entry = _entry(**{CONF_FRAMES: {**{f: f == "today" for f in FRAMES}, "500w": True}})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema_keys = {str(k.schema) for k in result["data_schema"].schema}
+    assert "remove_custom_frames" in schema_keys
+    # No-op save carries it forward.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input("today", **{CONF_STATES: ["heat", "auto"]}),
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["500w"] is True
+    # And is removable.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input(
+            "today", remove_custom_frames=["500w"], **{CONF_STATES: ["heat", "auto"]}
+        ),
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert "500w" not in result["data"][CONF_FRAMES]
+
+
+async def test_options_custom_loop_out_of_range_reshows(hass: HomeAssistant) -> None:
+    """Options loop: out-of-range magnitude re-shows with the error."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _cf(400, "w"),  # ≫ 365-day ceiling
+    )
+    assert result["step_id"] == "custom_frame"
+    assert result["errors"] == {"custom_magnitude": "invalid_custom_frame"}
+
+
+async def test_options_custom_loop_add_another_chains(hass: HomeAssistant) -> None:
+    """Options loop: add_another re-shows the step, then finish."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(3, "d", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["12h"] is True and frames["3d"] is True
+
+
+async def test_options_custom_loop_empty_no_frames_errors(hass: HomeAssistant) -> None:
+    """Options loop: all predefined off + empty submit → no_frames_selected."""
+    entry = _entry(**{CONF_FRAMES: {f: False for f in FRAMES}})
+    entry.add_to_hass(hass)
+    # init: nothing predefined on, tick add_custom_frames
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input(add_custom_frames=True, **{CONF_STATES: ["heat", "auto"]}),
+    )
+    assert result["step_id"] == "custom_frame"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(0)
+    )
+    assert result["step_id"] == "custom_frame"
+    assert result["errors"] == {"base": "no_frames_selected"}
+
+
+async def test_custom_loop_empty_with_add_another_still_ends(
+    hass: HomeAssistant,
+) -> None:
+    """Empty amount ends the loop even when add_another is TICKED (empty always
+    wins — no infinite loop). Pins the terminator: a mutant making empty a
+    no-op fall-through (loops forever on empty+add_another) passes every other
+    test but FAILS this one."""
+    result = await _to_custom_loop(hass, "today")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(0, add_another=True)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["today"] is True
+
+
+async def test_custom_loop_invalid_after_valid_add_keeps_prior(
+    hass: HomeAssistant,
+) -> None:
+    """An out-of-range submit AFTER a valid add re-shows the error but KEEPS the
+    earlier frame (error path returns before mutating flags)."""
+    result = await _to_custom_loop(hass, "today")
+    # Add 12h, loop.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    # Over-cap submit → error re-show; 12h must survive.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(366, "d", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    assert result["errors"] == {"custom_magnitude": "invalid_custom_frame"}
+    # Finish (empty) — the 12h added before the error is still there.
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["12h"] is True
+
+
+async def test_equivalent_durations_kept_distinct_by_design(
+    hass: HomeAssistant,
+) -> None:
+    """A custom duration folds into a predefined frame ONLY on exact-key (string)
+    match — NOT on equal seconds. A typed "24h" IS the built-in and folds; a
+    deliberately-typed "1440m" (also 86400s) is KEPT as a distinct custom frame
+    because choosing minutes is intent to respect. Likewise two custom frames of
+    equal duration in different units (60m / 1h) coexist. This pins the product
+    decision so no future change collapses them to seconds — a mutant that folds
+    by seconds would FAIL here."""
+    result = await _to_custom_loop(hass)
+    # 1440m == 24h in seconds, but typed as minutes → stays custom, does NOT fold.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(1440, "m", add_another=True)
+    )
+    # 60m and 1h are both 3600s — kept as two distinct custom frames.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(60, "m", add_another=True)
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(1, "h", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["1440m"] is True  # NOT folded into 24h
+    assert "24h" not in frames or frames["24h"] is False  # 24h built-in untouched
+    assert frames["60m"] is True and frames["1h"] is True  # both kept, distinct
+
+
+async def test_typed_predefined_duration_folds(hass: HomeAssistant) -> None:
+    """The flip side: a custom entry whose key STRING exactly equals a predefined
+    frame (24h) folds into that built-in — no duplicate custom key."""
+    result = await _to_custom_loop(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(24, "h", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["24h"] is True
+    assert set(frames) == set(FRAMES)  # folded into built-in, no stray custom key
+
+
+async def test_custom_loop_fold_shows_explicit_notice(
+    hass: HomeAssistant,
+) -> None:
+    """Typing a duration that folds into a built-in shows an explicit notice —
+    even when that built-in was ALREADY enabled (24h is on by default). Guards
+    the UX bug where the fold read as 'Custom frames added so far (0): —' as if
+    nothing happened. The notice names the matched built-in frame."""
+    # Default create flow leaves the default frames on — 24h is ON by default.
+    flow_id = await _start_to_mode(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {"next_step_id": MODE_ALL}
+    )
+    # Keep defaults (incl 24h on), enter the custom loop.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        _frames_input("today", "yesterday", "24h", "7d", add_custom_frames=True),
+    )
+    assert result["step_id"] == "custom_frame"
+    # Type 24h → folds into the already-on built-in; add_another to re-show.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(24, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    # The notice must acknowledge the fold by name (NOT a misleading "0 added").
+    assert "Last 24 hours" in ph["notice"], ph
+    assert "built-in" in ph["notice"], ph
+    # The tally counts only genuine CUSTOM frames — a folded built-in is NOT one,
+    # so it must NOT appear in the count/summary (that would contradict the
+    # notice by calling a built-in a custom frame).
+    assert ph["count"] == "0", ph
+    assert ph["summary"] == "—", ph
+    # Finish.
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], _cf(0))
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["24h"] is True
+
+
+async def test_custom_loop_add_shows_notice_and_tally(
+    hass: HomeAssistant,
+) -> None:
+    """A real custom add shows an 'Added …' notice + appears in the running
+    tally (count + summary)."""
+    result = await _to_custom_loop(hass)  # no predefined on
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert "Added" in ph["notice"] and "Last 12 hours" in ph["notice"], ph
+    assert ph["count"] == "1" and "Last 12 hours" in ph["summary"], ph
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["12h"] is True
+
+
+async def test_options_custom_loop_empty_finalizes_after_add(
+    hass: HomeAssistant,
+) -> None:
+    """Options loop: after adding via add_another, an EMPTY submit ends the loop
+    and finalizes (not re-show). Also re-adding the same key is idempotent in the
+    running list."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    # Add 12h, keep looping.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    # Re-type 12h (already added) — idempotent, still looping.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert ph["count"] == "1", ph  # 12h counted once, not twice
+    # Empty submit → finalize.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(0)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_FRAMES]["12h"] is True
+
+
+async def test_custom_loop_first_entry_no_notice(hass: HomeAssistant) -> None:
+    """The first loop screen (before any submit) shows an EMPTY notice — no
+    stale/blank-interp message."""
+    result = await _to_custom_loop(hass, "today")
+    ph = result["description_placeholders"]
+    assert ph["notice"] == "", ph
+    assert ph["count"] == "0" and ph["summary"] == "—", ph
+
+
+async def test_options_custom_loop_notice_text(hass: HomeAssistant) -> None:
+    """Options flow surfaces the same per-submit notice as create (not just the
+    tally) — defense-in-depth parity assertion."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _options_to_custom_loop(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert "Added" in ph["notice"] and "Last 12 hours" in ph["notice"], ph
+    # And a fold in options shows the built-in notice, not counted as custom.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _cf(24, "h", add_another=True)
+    )
+    ph = result["description_placeholders"]
+    assert "matches a built-in frame" in ph["notice"], ph
+    assert ph["count"] == "1", ph  # only the 12h custom counted, not the 24h fold

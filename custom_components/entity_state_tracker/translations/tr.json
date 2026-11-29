@@ -60,7 +60,9 @@
           "last_month": "Geçen ay",
           "year": "Bu yıl",
           "365d": "Son 365 gün",
-          "min_state_duration": "Minimum durum süresi (saniye)"
+          "min_state_duration": "Minimum durum süresi (saniye)",
+          "remove_custom_frames": "Özel aralıkları kaldır",
+          "add_custom_frames": "Özel kayan zaman aralıkları ekle"
         },
         "data_description": {
           "today": "Yerel gece yarısından itibaren.",
@@ -76,12 +78,22 @@
           "365d": "Şu anda biten kayan 365 günlük pencere.",
           "min_state_duration": "İzlenen varlık bir duruma girip bu saniye sayısından daha hızlı çıkarsa, o kısa an yok sayılır — süresi bunun yerine önceki duruma eklenir ve ayrı bir değişiklik olarak sayılmaz. Titreşen veya zıplayan sensörleri filtrelemek için kullanın. Ne kadar kısa olursa olsun her değişikliği saymak için 0 olarak ayarlayın."
         }
+      },
+      "custom_frame": {
+        "title": "Özel kayan zaman aralığı ekle",
+        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Miktar",
+          "custom_unit": "Birim",
+          "add_another": "Başka bir özel aralık ekle"
+        }
       }
     },
     "error": {
       "no_states_selected": "İzlenecek en az bir durum seçin.",
       "no_target_selected": "En az bir hedef durum seçin veya uyumluluk puanlamasını kapatın.",
-      "no_frames_selected": "İzlenecek en az bir zaman aralığı seçin."
+      "no_frames_selected": "İzlenecek en az bir zaman aralığı seçin.",
+      "invalid_custom_frame": "Süre aralık dışında (1 dakika ile 365 gün arası)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Hedef durum(lar)",
           "target_threshold": "Uyumluluk eşiği (%, isteğe bağlı)",
           "min_state_duration": "Minimum durum süresi (saniye)",
-          "states": "İzlenecek durumlar"
+          "states": "İzlenecek durumlar",
+          "remove_custom_frames": "Özel aralıkları kaldır",
+          "add_custom_frames": "Özel kayan zaman aralıkları ekle"
         },
         "data_description": {
           "today": "Yerel gece yarısından itibaren.",
@@ -123,12 +137,22 @@
           "min_state_duration": "İzlenen varlık bir duruma girip bu saniye sayısından daha hızlı çıkarsa, o kısa an yok sayılır — süresi bunun yerine önceki duruma eklenir ve ayrı bir değişiklik olarak sayılmaz. Titreşen veya zıplayan sensörleri filtrelemek için kullanın. Ne kadar kısa olursa olsun her değişikliği saymak için 0 olarak ayarlayın.",
           "states": "Süresi ve yüzdesi ölçülen varlık durumları (örn. on, heat, home). Yakın zamanda görülen durumlarla önceden doldurulur."
         }
+      },
+      "custom_frame": {
+        "title": "Özel kayan zaman aralığı ekle",
+        "description": "Şimdi biten bir kayan pencere eklemek için bir miktar girin ve birim seçin (ör. 12 Saat). En az 1 dakika, en fazla 365 gün.\n\nBirden fazla eklemek için 'Başka ekle'yi işaretleyin. Bitirmek için miktarı 0 bırakıp gönderin.\n\nŞimdiye kadar eklenen özel aralıklar ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Miktar",
+          "custom_unit": "Birim",
+          "add_another": "Başka bir özel aralık ekle"
+        }
       }
     },
     "error": {
       "no_target_selected": "En az bir hedef durum seçin veya uyumluluk puanlamasını kapatın.",
       "no_frames_selected": "İzlenecek en az bir zaman aralığı seçin.",
-      "no_states_selected": "İzlenecek en az bir durum seçin."
+      "no_states_selected": "İzlenecek en az bir durum seçin.",
+      "invalid_custom_frame": "Süre aralık dışında (1 dakika ile 365 gün arası)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Geçen ay",
         "year": "Bu yıl",
         "365d": "Son 365 gün"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Dakika",
+        "h": "Saat",
+        "d": "Gün",
+        "w": "Hafta"
       }
     }
   },

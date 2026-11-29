@@ -60,7 +60,9 @@
           "last_month": "Pagājušais mēnesis",
           "year": "Šogad",
           "365d": "Pēdējās 365 dienas",
-          "min_state_duration": "Minimālais stāvokļa ilgums (sekundes)"
+          "min_state_duration": "Minimālais stāvokļa ilgums (sekundes)",
+          "remove_custom_frames": "Noņemt pielāgotos periodus",
+          "add_custom_frames": "Pievienot pielāgotus slīdošos periodus"
         },
         "data_description": {
           "today": "Kopš vietējās pusnakts.",
@@ -76,12 +78,22 @@
           "365d": "Ritošs 365 dienu logs, kas beidzas tagad.",
           "min_state_duration": "Ja izsekotā entītija pāriet stāvoklī un no tā iziet ātrāk par šo sekunžu skaitu, šis īsais mirklis tiek ignorēts — tā laiks tiek pievienots iepriekšējam stāvoklim un netiek uzskatīts par atsevišķu izmaiņu. Izmantojiet to mirgojošu vai lecošu sensoru filtrēšanai. Iestatiet 0, lai skaitītu katru izmaiņu, lai cik īsa tā būtu."
         }
+      },
+      "custom_frame": {
+        "title": "Pievienot pielāgotu slīdošo periodu",
+        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Daudzums",
+          "custom_unit": "Vienība",
+          "add_another": "Pievienot vēl vienu pielāgoto periodu"
+        }
       }
     },
     "error": {
       "no_states_selected": "Atlasiet vismaz vienu sekojamo stāvokli.",
       "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli vai izslēdziet atbilstības vērtēšanu.",
-      "no_frames_selected": "Atlasiet vismaz vienu sekojamo laika posmu."
+      "no_frames_selected": "Atlasiet vismaz vienu sekojamo laika posmu.",
+      "invalid_custom_frame": "Ilgums ir ārpus diapazona (no 1 minūtes līdz 365 dienām)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Mērķa stāvoklis (-ļi)",
           "target_threshold": "Atbilstības slieksnis (%, neobligāts)",
           "min_state_duration": "Minimālais stāvokļa ilgums (sekundes)",
-          "states": "Sekojamie stāvokļi"
+          "states": "Sekojamie stāvokļi",
+          "remove_custom_frames": "Noņemt pielāgotos periodus",
+          "add_custom_frames": "Pievienot pielāgotus slīdošos periodus"
         },
         "data_description": {
           "today": "Kopš vietējās pusnakts.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Ja izsekotā entītija pāriet stāvoklī un no tā iziet ātrāk par šo sekunžu skaitu, šis īsais mirklis tiek ignorēts — tā laiks tiek pievienots iepriekšējam stāvoklim un netiek uzskatīts par atsevišķu izmaiņu. Izmantojiet to mirgojošu vai lecošu sensoru filtrēšanai. Iestatiet 0, lai skaitītu katru izmaiņu, lai cik īsa tā būtu.",
           "states": "Entītijas stāvokļi, kuru ilgums un procenti tiek mērīti (piem., on, heat, home). Iepriekš aizpildīts ar nesen redzētiem stāvokļiem."
         }
+      },
+      "custom_frame": {
+        "title": "Pievienot pielāgotu slīdošo periodu",
+        "description": "Ievadiet daudzumu un izvēlieties vienību, lai pievienotu vienu slīdošo logu, kas beidzas tagad (piem., 12 Stundas). Minimums 1 minūte, maksimums 365 dienas.\n\nAtzīmējiet 'Pievienot vēl vienu', lai pievienotu vairāk nekā vienu. Atstājiet daudzumu 0 un iesniedziet, lai pabeigtu.\n\nLīdz šim pievienotie pielāgotie periodi ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Daudzums",
+          "custom_unit": "Vienība",
+          "add_another": "Pievienot vēl vienu pielāgoto periodu"
+        }
       }
     },
     "error": {
       "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli vai izslēdziet atbilstības vērtēšanu.",
       "no_frames_selected": "Atlasiet vismaz vienu sekojamo laika posmu.",
-      "no_states_selected": "Atlasiet vismaz vienu sekojamo stāvokli."
+      "no_states_selected": "Atlasiet vismaz vienu sekojamo stāvokli.",
+      "invalid_custom_frame": "Ilgums ir ārpus diapazona (no 1 minūtes līdz 365 dienām)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "Pagājušais mēnesis",
         "year": "Šogad",
         "365d": "Pēdējās 365 dienas"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minūtes",
+        "h": "Stundas",
+        "d": "Dienas",
+        "w": "Nedēļas"
       }
     }
   },

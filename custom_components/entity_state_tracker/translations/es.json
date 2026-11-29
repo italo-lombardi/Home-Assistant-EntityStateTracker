@@ -60,7 +60,9 @@
           "last_month": "El mes pasado",
           "year": "Este año",
           "365d": "Últimos 365 días",
-          "min_state_duration": "Duración mínima de estado (segundos)"
+          "min_state_duration": "Duración mínima de estado (segundos)",
+          "remove_custom_frames": "Eliminar marcos personalizados",
+          "add_custom_frames": "Añadir marcos temporales móviles personalizados"
         },
         "data_description": {
           "today": "Desde la medianoche local.",
@@ -76,12 +78,22 @@
           "365d": "Ventana móvil de 365 días que termina ahora.",
           "min_state_duration": "Si la entidad seguida cambia a un estado y sale de él más rápido que este número de segundos, ese breve momento se ignora — su tiempo se añade al estado anterior y no cuenta como un cambio separado. Úsalo para filtrar sensores que parpadean o rebotan. Ponlo en 0 para contar cada cambio, por breve que sea."
         }
+      },
+      "custom_frame": {
+        "title": "Añadir un marco móvil personalizado",
+        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Cantidad",
+          "custom_unit": "Unidad",
+          "add_another": "Añadir otro marco personalizado"
+        }
       }
     },
     "error": {
       "no_states_selected": "Selecciona al menos un estado para rastrear.",
       "no_target_selected": "Selecciona al menos un estado objetivo, o desactiva la puntuación de cumplimiento.",
-      "no_frames_selected": "Selecciona al menos un periodo para rastrear."
+      "no_frames_selected": "Selecciona al menos un periodo para rastrear.",
+      "invalid_custom_frame": "Duración fuera de rango (de 1 minuto a 365 días)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Estado(s) objetivo",
           "target_threshold": "Umbral de cumplimiento (%, opcional)",
           "min_state_duration": "Duración mínima de estado (segundos)",
-          "states": "Estados a rastrear"
+          "states": "Estados a rastrear",
+          "remove_custom_frames": "Eliminar marcos personalizados",
+          "add_custom_frames": "Añadir marcos temporales móviles personalizados"
         },
         "data_description": {
           "today": "Desde la medianoche local.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Si la entidad seguida cambia a un estado y sale de él más rápido que este número de segundos, ese breve momento se ignora — su tiempo se añade al estado anterior y no cuenta como un cambio separado. Úsalo para filtrar sensores que parpadean o rebotan. Ponlo en 0 para contar cada cambio, por breve que sea.",
           "states": "Los estados de la entidad cuya duración y porcentaje se miden (p. ej. on, heat, home). Precargados con los estados vistos recientemente."
         }
+      },
+      "custom_frame": {
+        "title": "Añadir un marco móvil personalizado",
+        "description": "Introduce una cantidad y elige una unidad para añadir una ventana móvil que termina ahora (p. ej. 12 Horas). Mínimo 1 minuto, máximo 365 días.\n\nMarca 'Añadir otro' para añadir más de uno. Deja la cantidad en 0 y envía para terminar.\n\nMarcos personalizados añadidos hasta ahora ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Cantidad",
+          "custom_unit": "Unidad",
+          "add_another": "Añadir otro marco personalizado"
+        }
       }
     },
     "error": {
       "no_target_selected": "Selecciona al menos un estado objetivo, o desactiva la puntuación de cumplimiento.",
       "no_frames_selected": "Selecciona al menos un periodo para rastrear.",
-      "no_states_selected": "Selecciona al menos un estado para rastrear."
+      "no_states_selected": "Selecciona al menos un estado para rastrear.",
+      "invalid_custom_frame": "Duración fuera de rango (de 1 minuto a 365 días)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "El mes pasado",
         "year": "Este año",
         "365d": "Últimos 365 días"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minutos",
+        "h": "Horas",
+        "d": "Días",
+        "w": "Semanas"
       }
     }
   },

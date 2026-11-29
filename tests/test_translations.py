@@ -13,6 +13,7 @@ locales), only the leaf-KEY sets:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 _COMPONENT = Path(__file__).parent.parent / "custom_components" / "entity_state_tracker"
 _STRINGS = _COMPONENT / "strings.json"
 _TRANSLATIONS = _COMPONENT / "translations"
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
 def _leaf_keys(obj: object, prefix: str = "") -> set[str]:
@@ -60,3 +62,35 @@ def test_locale_key_parity_with_en(locale: Path) -> None:
         "missing_from_locale": sorted(en - keys),
         "extra_in_locale": sorted(keys - en),
     }
+
+
+def _placeholders(obj: object, prefix: str = "") -> dict[str, set[str]]:
+    """Map each leaf-string path to the set of ``{placeholder}`` tokens it uses."""
+    out: dict[str, set[str]] = {}
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            out |= _placeholders(value, f"{prefix}.{key}" if prefix else key)
+    elif isinstance(obj, str):
+        out[prefix] = set(_PLACEHOLDER.findall(obj))
+    return out
+
+
+def _load_placeholders(path: Path) -> dict[str, set[str]]:
+    return _placeholders(json.loads(path.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("locale", _locale_files(), ids=lambda p: p.stem)
+def test_locale_placeholder_tokens_match_en(locale: Path) -> None:
+    """Every translated VALUE must carry the same ``{placeholder}`` tokens as its
+    en.json source — so a locale that drops (or invents) a placeholder like
+    ``{notice}``/``{count}``/``{summary}`` fails CI instead of silently rendering
+    a dead/broken interpolation in that language. (Key parity alone can't catch a
+    token lost inside a value — see test_locale_key_parity_with_en.)"""
+    en = _load_placeholders(_TRANSLATIONS / "en.json")
+    loc = _load_placeholders(locale)
+    mismatches = {
+        path: {"en": sorted(tokens), "locale": sorted(loc.get(path, set()))}
+        for path, tokens in en.items()
+        if path in loc and loc[path] != tokens
+    }
+    assert not mismatches, mismatches

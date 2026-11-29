@@ -246,3 +246,66 @@ test("_formatTrackedState: zone key folds underscores like normalize_state", () 
   const out = Card.prototype._formatTrackedState.call(stub, "person.x", "not_home");
   assert.equal(out, "Not Home");
 });
+
+// --------------------------------------------------------------------------
+// Custom rolling frames (#61) — pure helpers mirror helpers.py
+// --------------------------------------------------------------------------
+
+import {
+  parseCustomFrame,
+  customFrameLabel,
+  frameOrderIndex,
+  frameLabelOf,
+  selectedFrames,
+} from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+test("parseCustomFrame: integer magnitude + m/h/d/w → seconds, else null", () => {
+  assert.equal(parseCustomFrame("12h"), 43200);
+  assert.equal(parseCustomFrame("3d"), 259200);
+  assert.equal(parseCustomFrame("90m"), 5400);
+  assert.equal(parseCustomFrame("2w"), 1209600);
+  assert.equal(parseCustomFrame("1m"), 60); // floor accepted
+  assert.equal(parseCustomFrame("365d"), 365 * 86400); // ceiling accepted
+  for (const bad of ["12", "1.5h", "12H", "2mo", "", "today", "012h", "0m", "366d", "53w"]) {
+    assert.equal(parseCustomFrame(bad), null, bad);
+  }
+});
+
+test("customFrameLabel: 'Last N unit', pluralized; null for non-custom", () => {
+  assert.equal(customFrameLabel("12h"), "Last 12 hours");
+  assert.equal(customFrameLabel("1d"), "Last 1 day");
+  assert.equal(customFrameLabel("2w"), "Last 2 weeks");
+  assert.equal(customFrameLabel("today"), null);
+});
+
+test("frameOrderIndex: predefined keep position, custom sort after by duration", () => {
+  assert.equal(frameOrderIndex("today"), 0);
+  // Every custom frame sorts after the last predefined (index 10).
+  assert.ok(frameOrderIndex("1m") > frameOrderIndex("365d"));
+  // Custom frames order among themselves by real duration.
+  assert.ok(frameOrderIndex("6h") < frameOrderIndex("2d"));
+  assert.ok(frameOrderIndex("12h") < frameOrderIndex("1w"));
+});
+
+test("frameLabelOf: predefined label, else custom label, else raw key", () => {
+  assert.equal(frameLabelOf("today"), "Today");
+  assert.equal(frameLabelOf("24h"), "Last 24 hours");
+  assert.equal(frameLabelOf("12h"), "Last 12 hours");
+  assert.equal(frameLabelOf("mystery"), "mystery");
+});
+
+test("selectedFrames: keeps custom keys (not an allowlist), ordered", () => {
+  // The exact regression the card-side fix targets: a custom frame in the
+  // config must SURVIVE selection, not be filtered out like the old
+  // FRAME_ORDER.filter allowlist did. Predefined ordering preserved; custom
+  // sorts after, by duration.
+  assert.deepEqual(selectedFrames({ frames: ["today", "12h"] }), ["today", "12h"]);
+  assert.deepEqual(selectedFrames({ frames: ["12h", "today", "6h"] }), [
+    "today",
+    "6h",
+    "12h",
+  ]);
+  // Legacy single-frame string + empty.
+  assert.deepEqual(selectedFrames({ frame: "3d" }), ["3d"]);
+  assert.deepEqual(selectedFrames({}), []);
+});

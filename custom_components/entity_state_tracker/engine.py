@@ -29,7 +29,7 @@ import logging
 from homeassistant.core import HomeAssistant, State
 
 from .const import DOMINANT_HYSTERESIS_PCT, FRAMES, LEDGER_MAX_DAYS
-from .helpers import resolve_wanted
+from .helpers import parse_custom_frame, resolve_wanted
 from .models import FrameResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,11 +86,17 @@ def resolve_frame_bounds(
     Raises ``ValueError`` for an unknown frame key so a typo fails loudly rather
     than silently producing a zero window.
     """
-    if frame_key not in FRAMES:
-        raise ValueError(f"Unknown frame key: {frame_key!r}")
-
     local_now = now.astimezone(tz)
     now_utc = now.astimezone(dt.UTC)
+
+    if frame_key not in FRAMES:
+        # Custom rolling frame (#61): "<N><unit>" → now − delta → now, absolute
+        # time (DST-free, like 24h/7d). A malformed/out-of-range key still raises.
+        custom_seconds = parse_custom_frame(frame_key)
+        if custom_seconds is None:
+            raise ValueError(f"Unknown frame key: {frame_key!r}")
+        return now_utc - dt.timedelta(seconds=custom_seconds), now_utc
+
     today_midnight_local = _start_of_local_day(local_now, tz)
 
     if frame_key == "today":
@@ -799,7 +805,9 @@ def prune_cutoff_iso(
 
     earliest_start = today_midnight
     for frame_key in enabled_frames:
-        if frame_key not in FRAMES:
+        # Predefined OR a valid custom rolling frame widens the prune floor; an
+        # unparseable key is skipped (defensive — never reaches enabled_frames).
+        if frame_key not in FRAMES and parse_custom_frame(frame_key) is None:
             continue
         start_utc, _ = resolve_frame_bounds(frame_key, now, tz)
         start_local = start_utc.astimezone(tz)

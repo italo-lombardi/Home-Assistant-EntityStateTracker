@@ -36,8 +36,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.entity_state_tracker import coordinator as coord_mod
 from custom_components.entity_state_tracker.const import (
+    CONF_ENTITY,
+    CONF_FRAMES,
+    CONF_MODE,
+    CONF_STATES,
     DOMAIN,
     EVENT_NEW_STATE,
+    MODE_SPECIFIC,
 )
 from custom_components.entity_state_tracker.coordinator import (
     _RECORDER_OFF_ISSUE,
@@ -158,6 +163,29 @@ async def test_init_parses_specific_config(
     assert c.tracked_states == ["heat", "auto"]
     assert c.target_states is None
     assert c.enabled_frames == ["today", "yesterday", "24h", "7d"]
+
+
+async def test_init_enabled_frames_includes_custom_sorted(
+    hass: HomeAssistant,
+) -> None:
+    """Custom rolling frames (#61) join enabled_frames after predefined, by
+    duration — and are not dropped by the FRAMES-only iteration."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY: "climate.living_room",
+            CONF_MODE: MODE_SPECIFIC,
+            CONF_STATES: ["heat"],
+            # predefined today/7d + two customs added out of duration order.
+            CONF_FRAMES: {"today": True, "7d": True, "2d": True, "6h": True},
+            "min_state_duration": 0,
+        },
+        unique_id="custom_frames",
+    )
+    c = await _make_coordinator(hass, entry)
+    # Predefined in canonical order first, then customs sorted by duration
+    # (6h = 21600s < 2d = 172800s).
+    assert c.enabled_frames == ["today", "7d", "6h", "2d"]
 
 
 async def test_init_merges_options_over_data(
@@ -2822,3 +2850,57 @@ async def test_heal_fires_on_fresh_install_via_first_refresh(
     assert c.tracked_states == ["city centre"]
     assert entry.data[_CS] == ["city centre"]
     await c.async_shutdown()
+
+
+async def test_custom_frame_uses_recorder_seam_branch(
+    hass: HomeAssistant,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A custom rolling frame (#61) is routed through the recorder-seam branch,
+    like 24h/7d — NOT the calendar-``else`` path.
+
+    Regression guard for the coordinator's two seam sites (coordinator.py ~829
+    rolling-floor list + ~850 ``is_rolling_frame`` ledger_upper branch).
+    Reverting either to the old hardcoded ``_ROLLING_FRAMES`` tuple drops a
+    custom key from the rolling set, so the frame is computed via the calendar
+    ``else`` path — which passes ``ledger_upper_local_day=None`` to
+    compute_frame. The seam branch instead passes the floor's local day (a real
+    ISO date). We spy the kwarg the COORDINATOR actually passes for the custom
+    key: non-None ⇒ seam branch. This observes the coordinator's own routing
+    (not the predicate in isolation), so the hardcoded-tuple revert fails it.
+    """
+    now = _utc(2026, 6, 10, 12, 0)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY: "climate.living_room",
+            CONF_MODE: MODE_SPECIFIC,
+            CONF_STATES: ["heat"],
+            CONF_FRAMES: {"today": True, "6h": True},
+            "min_state_duration": 0,
+        },
+        unique_id="seam_custom",
+    )
+    patch_recorder([_FakeState("heat", _utc(2026, 6, 10, 0, 0))])
+    real_compute = coord_mod.compute_frame
+    seen: dict[str, Any] = {}
+
+    def _spy(frame_key, *a, **k):
+        seen[frame_key] = k.get("ledger_upper_local_day")
+        return real_compute(frame_key, *a, **k)
+
+    with (
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+        patch.object(coord_mod, "compute_frame", side_effect=_spy),
+    ):
+        c = await _make_coordinator(hass, entry)
+        await _first_refresh(hass, c)
+
+    assert "6h" in seen, "custom frame was not computed at all"
+    # Seam branch sets ledger_upper_local_day to the floor's local day; the
+    # calendar ``else`` path (what the hardcoded-tuple revert forces) leaves it
+    # None. A real ISO date here proves the custom key took the seam branch.
+    assert seen["6h"] is not None, (
+        f"custom frame '6h' took the calendar else-path "
+        f"(ledger_upper_local_day={seen['6h']!r}); expected the recorder-seam branch"
+    )

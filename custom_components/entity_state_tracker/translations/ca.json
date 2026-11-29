@@ -60,7 +60,9 @@
           "last_month": "El mes passat",
           "year": "Enguany",
           "365d": "Últims 365 dies",
-          "min_state_duration": "Durada mínima d'estat (segons)"
+          "min_state_duration": "Durada mínima d'estat (segons)",
+          "remove_custom_frames": "Elimina marcs personalitzats",
+          "add_custom_frames": "Afegeix marcs mòbils personalitzats"
         },
         "data_description": {
           "today": "Des de la mitjanit local.",
@@ -76,12 +78,22 @@
           "365d": "Finestra mòbil de 365 dies fins ara.",
           "min_state_duration": "Si l'entitat seguida canvia a un estat i en surt més ràpid que aquest nombre de segons, aquest breu moment s'ignora — el seu temps s'afegeix a l'estat anterior i no compta com a canvi separat. Utilitzeu-ho per filtrar sensors que parpellegen o reboten. Poseu 0 per comptar cada canvi, per breu que sigui."
         }
+      },
+      "custom_frame": {
+        "title": "Afegeix un marc mòbil personalitzat",
+        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Quantitat",
+          "custom_unit": "Unitat",
+          "add_another": "Afegeix un altre marc personalitzat"
+        }
       }
     },
     "error": {
       "no_states_selected": "Seleccioneu almenys un estat a seguir.",
       "no_target_selected": "Seleccioneu almenys un estat objectiu, o desactiveu la puntuació de compliment.",
-      "no_frames_selected": "Seleccioneu almenys un període de temps a seguir."
+      "no_frames_selected": "Seleccioneu almenys un període de temps a seguir.",
+      "invalid_custom_frame": "Durada fora de l'interval (d'1 minut a 365 dies)."
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "Estat(s) objectiu",
           "target_threshold": "Llindar de compliment (%, opcional)",
           "min_state_duration": "Durada mínima d'estat (segons)",
-          "states": "Estats a seguir"
+          "states": "Estats a seguir",
+          "remove_custom_frames": "Elimina marcs personalitzats",
+          "add_custom_frames": "Afegeix marcs mòbils personalitzats"
         },
         "data_description": {
           "today": "Des de la mitjanit local.",
@@ -123,12 +137,22 @@
           "min_state_duration": "Si l'entitat seguida canvia a un estat i en surt més ràpid que aquest nombre de segons, aquest breu moment s'ignora — el seu temps s'afegeix a l'estat anterior i no compta com a canvi separat. Utilitzeu-ho per filtrar sensors que parpellegen o reboten. Poseu 0 per comptar cada canvi, per breu que sigui.",
           "states": "Els estats de l'entitat la durada i el percentatge dels quals es mesuren (p. ex. on, heat, home). Preomplert amb els estats vistos recentment."
         }
+      },
+      "custom_frame": {
+        "title": "Afegeix un marc mòbil personalitzat",
+        "description": "Introduïu una quantitat i trieu una unitat per afegir una finestra mòbil que acaba ara (p. ex. 12 Hores). Mínim 1 minut, màxim 365 dies.\n\nMarqueu 'Afegeix-ne un altre' per afegir-ne més d'un. Deixeu la quantitat a 0 i envieu per acabar.\n\nMarcs personalitzats afegits fins ara ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "Quantitat",
+          "custom_unit": "Unitat",
+          "add_another": "Afegeix un altre marc personalitzat"
+        }
       }
     },
     "error": {
       "no_target_selected": "Seleccioneu almenys un estat objectiu, o desactiveu la puntuació de compliment.",
       "no_frames_selected": "Seleccioneu almenys un període de temps a seguir.",
-      "no_states_selected": "Seleccioneu almenys un estat a seguir."
+      "no_states_selected": "Seleccioneu almenys un estat a seguir.",
+      "invalid_custom_frame": "Durada fora de l'interval (d'1 minut a 365 dies)."
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "El mes passat",
         "year": "Enguany",
         "365d": "Últims 365 dies"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "Minuts",
+        "h": "Hores",
+        "d": "Dies",
+        "w": "Setmanes"
       }
     }
   },

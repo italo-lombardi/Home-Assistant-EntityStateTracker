@@ -60,7 +60,9 @@
           "last_month": "上月",
           "year": "今年",
           "365d": "過去 365 天",
-          "min_state_duration": "最小狀態時長（秒）"
+          "min_state_duration": "最小狀態時長（秒）",
+          "remove_custom_frames": "移除自訂時間範圍",
+          "add_custom_frames": "新增自訂滾動時間範圍"
         },
         "data_description": {
           "today": "自本地午夜起。",
@@ -76,12 +78,22 @@
           "365d": "截至現在的滾動 365 天視窗。",
           "min_state_duration": "如果被追蹤的實體進入某個狀態後，在少於此秒數內又退出，則忽略這一短暫時刻——其時間會計入前一個狀態，且不算作單獨的一次變化。用它來過濾閃爍或抖動的感測器。設為 0 則計入每一次變化，無論多短。"
         }
+      },
+      "custom_frame": {
+        "title": "新增自訂滾動時間範圍",
+        "description": "輸入數量並選擇單位，新增一個以目前為終點的滾動視窗（例如 12 小時）。最短 1 分鐘，最長 365 天。\n\n勾選「再新增一個」可新增多個。將數量保留為 0 並送出即可結束。\n\n目前已新增的自訂時間範圍 ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "數量",
+          "custom_unit": "單位",
+          "add_another": "再新增一個自訂時間範圍"
+        }
       }
     },
     "error": {
       "no_states_selected": "請至少選擇一個要追蹤的狀態。",
       "no_target_selected": "請至少選擇一個目標狀態，或關閉合規評分。",
-      "no_frames_selected": "請至少選擇一個要追蹤的時間範圍。"
+      "no_frames_selected": "請至少選擇一個要追蹤的時間範圍。",
+      "invalid_custom_frame": "時長超出範圍（1 分鐘至 365 天）。"
     }
   },
   "options": {
@@ -104,7 +116,9 @@
           "target": "目標狀態",
           "target_threshold": "合規門檻（%，選填）",
           "min_state_duration": "最小狀態時長（秒）",
-          "states": "要追蹤的狀態"
+          "states": "要追蹤的狀態",
+          "remove_custom_frames": "移除自訂時間範圍",
+          "add_custom_frames": "新增自訂滾動時間範圍"
         },
         "data_description": {
           "today": "自本地午夜起。",
@@ -123,12 +137,22 @@
           "min_state_duration": "如果被追蹤的實體進入某個狀態後，在少於此秒數內又退出，則忽略這一短暫時刻——其時間會計入前一個狀態，且不算作單獨的一次變化。用它來過濾閃爍或抖動的感測器。設為 0 則計入每一次變化，無論多短。",
           "states": "測量其時長與百分比的實體狀態（例如 on、heat、home）。已用最近出現的狀態預先填入。"
         }
+      },
+      "custom_frame": {
+        "title": "新增自訂滾動時間範圍",
+        "description": "輸入數量並選擇單位，新增一個以目前為終點的滾動視窗（例如 12 小時）。最短 1 分鐘，最長 365 天。\n\n勾選「再新增一個」可新增多個。將數量保留為 0 並送出即可結束。\n\n目前已新增的自訂時間範圍 ({count}): {summary}\n\n{notice}",
+        "data": {
+          "custom_magnitude": "數量",
+          "custom_unit": "單位",
+          "add_another": "再新增一個自訂時間範圍"
+        }
       }
     },
     "error": {
       "no_target_selected": "請至少選擇一個目標狀態，或關閉合規評分。",
       "no_frames_selected": "請至少選擇一個要追蹤的時間範圍。",
-      "no_states_selected": "請至少選擇一個要追蹤的狀態。"
+      "no_states_selected": "請至少選擇一個要追蹤的狀態。",
+      "invalid_custom_frame": "時長超出範圍（1 分鐘至 365 天）。"
     }
   },
   "entity": {
@@ -175,6 +199,14 @@
         "last_month": "上月",
         "year": "今年",
         "365d": "過去 365 天"
+      }
+    },
+    "custom_unit": {
+      "options": {
+        "m": "分鐘",
+        "h": "小時",
+        "d": "天",
+        "w": "週"
       }
     }
   },

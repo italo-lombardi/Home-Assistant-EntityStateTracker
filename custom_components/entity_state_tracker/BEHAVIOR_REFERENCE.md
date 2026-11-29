@@ -1,6 +1,6 @@
 # Entity State Tracker — Behavior Reference
 
-How a tracker turns one entity's state history into time-in-state across eleven
+How a tracker turns one entity's state history into time-in-state across its
 time frames — and exactly when each of the four automation events fires, with
 what payload. This is the runtime truth behind the events in the trigger picker
 and the numbers shown on the card. For ready-made automations that consume these
@@ -32,8 +32,8 @@ the tracker is created and fixed thereafter:
   room mostly used for" shape.
 
 **Frames.** Every frame is one window of time, and both modes compute the same
-metrics once per enabled frame. The eleven frames, in their canonical order
-(which is also the display order), split into two kinds:
+metrics once per enabled frame. The eleven built-in frames, in their canonical
+order (which is also the display order), split into two kinds:
 
 - **Calendar frames** snap to a **local** boundary — midnight, Monday, the 1st,
   Jan 1 — and **reset to a disjoint window** when that boundary passes.
@@ -52,14 +52,42 @@ Two pairs look alike but are not: `week` is week-**to-date** (Monday 00:00 →
 now), distinct from the rolling `7d`; and calendar `year` (Jan 1 → now) is
 distinct from rolling `365d`.
 
-**Which frames are on.** Enabled frames are built in canonical order as the
-frames whose flag is set, so display order is always the order above. The
-default selection is `today`, `yesterday`, `24h`, `7d`. The rest
-(`week`, `last_week`, `30d`, `month`, `last_month`, `year`, `365d`) are off by
-default because they reach past the HA recorder's retention and **fill in over
-time** from the ledger's whole-day buckets (`365d` is the deepest). Turning one
-on does not retroactively invent history it never recorded; it begins
-accumulating whole days from that point and surfaces a coverage gap until the
+**Custom rolling frames.** Beyond the eleven built-ins you can define your own
+rolling frames of any length. Each is keyed `<N><unit>` (`12h`, `3d`, `90m`,
+`2w`) — an integer amount and a unit of minutes/hours/days/weeks — and behaves
+exactly like a built-in rolling frame: `now − delta → now`, absolute-time (so
+DST-free), sharing the recorder-seam and ledger machinery. The amount is floored
+at 1 minute (one poll interval, so no sub-poll window) and capped at 365 days
+(the deepest built-in; it stays under the ledger prune ceiling, so a custom
+window's start never lands at the prune floor). A custom frame's key IS its
+identity — the key drives its `unique_id` and default `entity_id` — and it is
+never rewritten after entry. Enabled custom frames sort **after** all built-ins,
+by duration. The generated label (`Last 12 hours`) follows the built-in
+rolling-frame style and, like the built-in labels and the duration symbols, is
+the same in every locale.
+
+**Fold rule (how a custom relates to a built-in).** A custom entry folds into a
+built-in frame **only when its key string exactly matches a built-in key** —
+typing `24h` enables the built-in `24h` frame rather than creating a duplicate
+sensor for a window the built-in already owns. Folding is **by key, not by
+seconds**: `1440m` and `168h` resolve to the same durations as `24h` and `7d`
+but are kept as their own custom frames, because choosing minutes (or hours) is
+a deliberate preference the tracker honors and preserves in the label and
+entity_id. For the same reason, two custom frames of equal duration in different
+units (`60m` and `1h`) are kept **distinct** — the tracker never collapses
+equal-duration customs. Only the literal built-in key strings fold.
+
+**Which frames are on.** Enabled frames are built in canonical order — the
+built-in frames whose flag is set (so built-in display order is always the order
+above), followed by any enabled custom frames sorted by duration. The default
+selection is `today`, `yesterday`, `24h`, `7d`; no custom frames exist until you
+add them. The remaining built-ins (`week`, `last_week`, `30d`, `month`,
+`last_month`, `year`, `365d`) are off by default because they reach past the HA
+recorder's retention and **fill in over time** from the ledger's whole-day
+buckets (`365d` is the deepest; a long custom frame fills in the same way).
+Turning one on does not retroactively invent history it never recorded; it
+begins accumulating whole days from that point and surfaces a coverage gap until
+the
 window is filled (see §7).
 
 Every event says which tracker it came from, in an `entry_id` field — a unique
@@ -302,9 +330,10 @@ rolling frames, including `30d`, are a separate case with their own seam — see
 the next paragraph.)
 
 **Rolling frames start mid-day — the far-edge guard.** A rolling frame (`24h`,
-`7d`, `30d`, `365d`) runs `now − delta → now`, so its window ends at *now* and
-its **oldest day is partial** (its start is some time-of-day, not 00:00). The
-recorder is anchored at the later of the window start and the recorder's own
+`7d`, `30d`, `365d`, or any custom frame) runs `now − delta → now`, so its
+window ends at *now* and its **oldest day is partial** (its start is some
+time-of-day, not 00:00). The recorder is anchored at the later of the window
+start and the recorder's own
 retention start, and the ledger is told to fill only whole days strictly
 **below** that floor's local day. In the common case (the recorder keeps more
 than the window spans) the recorder covers the whole rolling window at real
