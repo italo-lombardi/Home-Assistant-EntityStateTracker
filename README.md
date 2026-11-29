@@ -20,7 +20,8 @@ Point Entity State Tracker at one entity, pick a mode, and it produces a bundle 
 ## Features
 
 - **Two modes, one config flow** — **specific-states** (pick the states you care about → duration + % + optional compliance score) or **all-states** (auto-discovers every state the entity visits → per-state breakdown). Choose from a menu; no YAML.
-- **Many frames from one pick** — `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, `year`. Toggle each on or off; the [Frames](#frames) table below notes which are calendar-aligned vs rolling.
+- **Many frames from one pick** — `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, `year`, `365d`. Toggle each on or off; the [Frames](#frames) table below notes which are calendar-aligned vs rolling.
+- **Custom rolling frames** — define your own rolling windows (e.g. `Last 12 hours`, `Last 3 days`) when the built-ins don't fit: pick an amount and unit (minutes/hours/days/weeks), 1 minute to 365 days. Add as many as you like; each gets its own sensors. See [custom rolling frames](#step-custom-rolling-frames-optional).
 - **Survives recorder purge** — a self-managed daily-bucket ledger (via HA `Store`) accumulates closed days, so long windows keep working past the recorder's default ~10-day retention. Data-since-date and gap flags mean a partial window is never silently wrong.
 - **Compliance** (specific mode) — declare a *target* set of desired states (`heat` **or** `auto`), and the percentage becomes a compliance score with an optional threshold that spawns a `compliant` binary sensor.
 - **Transitions** — per-state entry count, average visit duration, last-seen, and previous-state — riding the same event stream, near-zero extra machinery.
@@ -116,10 +117,27 @@ No state pick and no compliance — every state is discovered automatically.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, and `year` are off by default because they exceed recorder retention and fill in over time via the ledger. |
+| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each built-in frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, and `year` are off by default because they exceed recorder retention and fill in over time via the ledger. |
+| Add custom rolling time frames | off | When on, submitting opens a short add screen (below) where you define your own rolling windows in addition to the built-ins. |
+| Remove custom frames | — | Shown only when the tracker already has custom frames; tick any to delete. |
 | Minimum state duration (seconds) | `0` (disabled) | Glitch filter. Contiguous visits shorter than this merge into the preceding block, so momentary flaps don't count as real visits or inflate transition counts. |
 
 ![Shared tail: frames and glitch filter](assets/04_frames.png)
+
+### Step: custom rolling frames (optional)
+
+When **Add custom rolling time frames** is on, a repeating screen lets you add your own rolling windows — e.g. a **Last 12 hours** frame when the built-in `Last 24 hours` is too long. Enter an amount, pick a unit (minutes / hours / days / weeks), and tick **Add another** to chain more in one session. Leave the amount at `0` and submit to finish.
+
+| Field | Description |
+|-------|-------------|
+| Amount | Whole number ≥ 1. Minimum effective window is 1 minute (one poll interval); maximum is 365 days. |
+| Unit | Minutes, Hours, Days, or Weeks (translated). |
+| Add another | Keep the loop open to add one more; leave off (or submit an empty amount) to finish. |
+
+A custom frame always ends *now* and looks back by its duration (rolling, like `24h`/`7d`). Each gets its own sensors and sorts after the built-ins by length. Entering an amount+unit that exactly matches a built-in (e.g. `24` hours) just enables that built-in instead of creating a duplicate; a different unit for the same duration (e.g. `1440` minutes) is kept as the custom frame you asked for.
+
+<!-- ![Add custom frames toggle](assets/04a_add_custom_toggle.png) — TODO: capture the Shared-tail screen with the "Add custom rolling time frames" toggle on -->
+<!-- ![Custom frame add screen](assets/04b_custom_frame.png) — TODO: capture the repeating amount + unit + "Add another" screen -->
 
 ### Options Flow
 
@@ -238,8 +256,11 @@ Every duration/breakdown sensor exists per **enabled frame**:
 | `last_month` | calendar | previous full calendar month (closed) |
 | `year` | calendar | Jan 1 local → now (year-to-date) |
 | `365d` | rolling | now − 365d → now (the rolling sibling of `year`) |
+| *custom* (`12h`, `3d`, `90m`, `2w`, …) | rolling | now − N → now, user-defined (1 minute – 365 days) |
 
-All rolling frames (`24h`/`7d`/`30d`/`365d`) are true-rolling: `now − N days → now`, **including the current moment**, consistent with each other. The recent portion is read from the **recorder's** real intra-day timeline (not a whole-day ledger bucket) so the partial window-start day isn't over-counted; the ledger fills only whole days older than the recorder covers. `30d` and `365d` reach past the recorder's retention, so their deep history comes from the ledger's whole-day buckets — the single partial day at the far edge of the window is dropped from the ledger sum (bounded under, never over), the mirror of the closed-frame seam guard. If you set recorder `purge_keep_days` very low, the oldest purged day of any rolling frame falls back to whole-day ledger granularity for that one day — bounded and unavoidable, since daily-sum buckets carry no intra-day timeline.
+All rolling frames (`24h`/`7d`/`30d`/`365d` **and any custom frame**) are true-rolling: `now − N → now`, **including the current moment**, consistent with each other. The recent portion is read from the **recorder's** real intra-day timeline (not a whole-day ledger bucket) so the partial window-start day isn't over-counted; the ledger fills only whole days older than the recorder covers. `30d` and `365d` (and any custom frame longer than recorder retention) reach past the recorder's retention, so their deep history comes from the ledger's whole-day buckets — the single partial day at the far edge of the window is dropped from the ledger sum (bounded under, never over), the mirror of the closed-frame seam guard. If you set recorder `purge_keep_days` very low, the oldest purged day of any rolling frame falls back to whole-day ledger granularity for that one day — bounded and unavoidable, since daily-sum buckets carry no intra-day timeline.
+
+**Custom frames** are defined at config time (see [Step: custom rolling frames](#step-custom-rolling-frames-optional)). A custom frame is keyed by what you typed (`12h`, `1440m`) and labelled to match (`Last 12 hours`, `Last 1440 minutes`); its sensors sort after the built-ins by duration. Typing an amount+unit that *exactly matches* a built-in key (e.g. `24h`) enables that built-in rather than duplicating it; a different unit for the same duration (`1440m` = 24h) is kept as the distinct frame you asked for, because the unit you chose is the one you see.
 
 ### Reducing recorder usage (optional)
 
