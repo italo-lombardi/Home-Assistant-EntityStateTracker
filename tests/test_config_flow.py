@@ -1320,3 +1320,30 @@ async def test_typed_predefined_duration_folds(hass: HomeAssistant) -> None:
     frames = result["data"][CONF_FRAMES]
     assert frames["24h"] is True
     assert set(frames) == set(FRAMES)  # folded into built-in, no stray custom key
+
+
+async def test_custom_loop_summary_counts_folded_and_custom(
+    hass: HomeAssistant,
+) -> None:
+    """The loop's running summary counts EVERYTHING enabled this session —
+    including a typed duration that folds into a built-in. Guards the UX bug
+    where typing '24h' (folds) left the tally at '(0): —' as if nothing
+    happened. 24h (folded) + 12h (custom) → count 2, both in the summary."""
+    result = await _to_custom_loop(hass)  # no predefined on
+    # Type 24h → folds into the built-in; add_another to stay in the loop.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(24, "h", add_another=True)
+    )
+    # Still in the loop; the re-shown form's placeholders must now reflect the
+    # fold (count 1, "Last 24 hours"), NOT 0.
+    assert result["step_id"] == "custom_frame"
+    ph = result["description_placeholders"]
+    assert ph["count"] == "1", ph
+    assert "Last 24 hours" in ph["summary"], ph
+    # Add a real custom 12h, finish.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=False)
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    frames = result["data"][CONF_FRAMES]
+    assert frames["24h"] is True and frames["12h"] is True

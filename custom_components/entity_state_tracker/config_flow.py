@@ -35,7 +35,6 @@ from .const import (
 from .helpers import (
     compose_frame_key,
     frame_label,
-    is_custom_frame,
     match_state,
     normalize_state,
     parse_custom_frame,
@@ -289,16 +288,18 @@ def _apply_custom_add(
 def _session_added_summary(
     flags: dict[str, bool], baseline: set[str]
 ) -> tuple[int, str]:
-    """(count, summary) of CUSTOM frames enabled THIS loop session.
+    """(count, summary) of frames ENABLED this loop session.
 
-    Excludes ``baseline`` (customs already enabled when the loop started) so the
-    running tally reflects only what the user added now, not pre-existing frames
-    carried forward in the options flow. A folded predefined key (24h) is not a
-    custom add, so it is correctly excluded too.
+    ``baseline`` is the set of frame keys already enabled when the loop started
+    (predefined + custom), so the tally reflects only what the user added now —
+    NOT pre-existing frames carried forward. A typed duration that folds into a
+    predefined frame (``24h``) counts too: it was just enabled this session, so
+    it shows in the summary (otherwise a successful fold would read as
+    "added (0): —", which looks like nothing happened). Custom frames use their
+    generated label; a folded built-in uses its predefined label.
     """
-    added = [
-        k for k, v in flags.items() if v and is_custom_frame(k) and k not in baseline
-    ]
+    added = [k for k, v in flags.items() if v and k not in baseline]
+    added.sort(key=lambda k: parse_custom_frame(k) or 0)
     summary = ", ".join(frame_label(k) for k in added)
     return len(added), summary
 
@@ -626,10 +627,10 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 self._data[_KEY_FLAGS] = flags
                 self._data[_KEY_TAIL] = tail
-                # Baseline = customs already on before the loop (none on create).
-                self._data[_KEY_CUSTOM_BASELINE] = {
-                    k for k, v in flags.items() if v and is_custom_frame(k)
-                }
+                # Baseline = ALL frames already enabled before the loop, so the
+                # step's running tally shows anything added this session —
+                # including a typed duration that folds into a built-in.
+                self._data[_KEY_CUSTOM_BASELINE] = {k for k, v in flags.items() if v}
                 if user_input.get("add_custom_frames"):
                     return await self.async_step_custom_frame()
                 return self._finalize_create()
@@ -795,9 +796,7 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                     # count reflects only frames added this session.
                     self._pending_options = options
                     self._custom_baseline = {
-                        k
-                        for k, v in options[CONF_FRAMES].items()
-                        if v and is_custom_frame(k)
+                        k for k, v in options[CONF_FRAMES].items() if v
                     }
                     return await self.async_step_custom_frame()
                 return self.async_create_entry(title="", data=options)
