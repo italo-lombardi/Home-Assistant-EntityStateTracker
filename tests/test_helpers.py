@@ -216,6 +216,42 @@ def test_frame_label_localized_unknown_key_raw() -> None:
     assert frame_label_localized("", "it") == ""
 
 
+def test_frame_label_localized_every_locale_through_lower_path() -> None:
+    """EVERY shipped locale localizes through the real language.lower() lookup —
+    not just the table's own keys. Guards the zh-Hans/zh-Hant class of bug where
+    a case-preserving BCP-47 code (HA sends "zh-Hans") misses lowercased table
+    keys and silently falls back to English. Uses the locale codes HA actually
+    passes (filename stems), asserting a predefined + a custom frame both
+    localize (i.e. differ from the English label) for each."""
+    from pathlib import Path
+
+    tr = (
+        Path(__file__).parent.parent
+        / "custom_components/entity_state_tracker/translations"
+    )
+    for p in sorted(tr.glob("*.json")):
+        code = p.stem  # the exact code HA's config.language resembles (zh-Hans etc)
+        if code == "en":
+            continue
+        # Predefined "today" must localize (every locale translates it).
+        assert frame_label_localized("today", code) != "Today", (
+            code,
+            "predefined not localized — likely a case-mismatch lookup miss",
+        )
+        # Custom "12h" must localize (template differs from the English builder).
+        assert frame_label_localized("12h", code) != "Last 12 hours", (
+            code,
+            "custom not localized — case-mismatch or missing pack",
+        )
+
+
+def test_frame_label_localized_chinese_explicit() -> None:
+    """zh-Hans / zh-Hant localize (the exact mixed-case codes that regressed)."""
+    assert frame_label_localized("7d", "zh-Hans") == "过去 7 天"
+    assert frame_label_localized("7d", "zh-Hant") == "過去 7 天"
+    assert frame_label_localized("7d", "zh-hans") == "过去 7 天"  # lower input too
+
+
 def test_unique_id() -> None:
     """unique_id is <entry_id>_<frame>_<metric>."""
     assert unique_id("abc", "today", "duration") == "abc_today_duration"

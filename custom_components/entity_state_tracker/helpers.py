@@ -317,18 +317,21 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     if secs is None:
         return frame_key
     match = _CUSTOM_FRAME_RE.fullmatch(frame_key)
-    assert match is not None  # parse_custom_frame succeeded
+    assert match is not None  # parse_custom_frame already matched this exact regex
     magnitude = int(match.group(1))
     unit = match.group(2)
-    # ``one`` form iff magnitude == 1, else ``other`` (two-form plural; ponytail:
-    # grammatically imperfect for Slavic n=2..4 vs 5+ — a thin slice, custom
-    # frames in Slavic locales only; upgrade to CLDR via babel if reported).
+    # ``one`` form iff magnitude == 1, else ``other`` (two-form plural). ponytail:
+    # this two-form rule is grammatically imperfect for languages with richer
+    # plural/gender agreement — Slavic few/many (ru/pl/cs/sk/uk/bg/hr/lt/lv, n=2..4
+    # vs 5+) and gendered Romance adjective agreement — on CUSTOM frames only (a
+    # thin slice); intelligible everywhere. Upgrade to CLDR via babel if reported.
     form = "one" if magnitude == 1 else "other"
     for code in (lang, base):
         pack = CUSTOM_LABEL_I18N.get(code)
         if pack is not None:
-            # Packs are complete per the i18n-parity test (every locale has all
-            # 4 units × both forms), so the lookup can't miss for a known lang.
+            # Direct index: packs are COMPLETE (all 4 units × both forms),
+            # enforced by test_frame_labels_i18n_tables_complete — a partial pack
+            # is a build/CI error, never a runtime path, so no per-key guard here.
             word = pack["units"][unit][form]
             return pack["template"].format(n=magnitude, unit=word)
     return _custom_frame_label(frame_key)  # English fallback (unknown language)

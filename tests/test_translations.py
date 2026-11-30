@@ -106,7 +106,9 @@ def test_frame_labels_i18n_tables_complete() -> None:
     sys.path.insert(0, str(_COMPONENT))  # import the generated module by file location
     from custom_components.entity_state_tracker import frame_labels_i18n as m
 
-    locales = {p.stem for p in _TRANSLATIONS.glob("*.json")}
+    # Table keys are lowercased (to match frame_label_localized's language.lower()
+    # lookup); compare against lowercased locale stems.
+    locales = {p.stem.lower() for p in _TRANSLATIONS.glob("*.json")}
     assert set(m.FRAME_LABELS_I18N) == locales, {
         "missing": sorted(locales - set(m.FRAME_LABELS_I18N)),
         "extra": sorted(set(m.FRAME_LABELS_I18N) - locales),

@@ -463,7 +463,13 @@ async def test_compliant_compliance_percent_unrecorded(
     sensor = CompliantBinarySensor(coordinator, "today")
 
     assert sensor._unrecorded_attributes == frozenset(
-        {"compliance_percent", "data_start", "window_coverage", "has_gap"}
+        {
+            "frame_label",
+            "compliance_percent",
+            "data_start",
+            "window_coverage",
+            "has_gap",
+        }
     )
     # Config-stable attributes stay recorded.
     assert "target_states" not in sensor._unrecorded_attributes

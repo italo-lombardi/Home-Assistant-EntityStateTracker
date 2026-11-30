@@ -299,6 +299,10 @@ class DurationSensor(_FrameSensor):
     # attrs.
     _unrecorded_attributes = frozenset(
         {
+            # Localized display label — constant within a language, no analytic
+            # value in history; strip so a language change is the only thing that
+            # could write a new row, not every state write.
+            "frame_label",
             "counts",
             "avg_duration_seconds",
             "previous_state",
@@ -500,6 +504,7 @@ class BreakdownSensor(_FrameSensor):
 
     _unrecorded_attributes = frozenset(
         {
+            "frame_label",  # localized display label — not history data
             "breakdown_seconds",
             "breakdown_pct",
             "breakdown_text",

@@ -219,7 +219,13 @@ class CompliantBinarySensor(
     # and stripped. source_entity/tracked_states/target_states/target_threshold/
     # frame are config-stable and stay recorded.
     _unrecorded_attributes = frozenset(
-        {"compliance_percent", "data_start", "window_coverage", "has_gap"}
+        {
+            "frame_label",
+            "compliance_percent",
+            "data_start",
+            "window_coverage",
+            "has_gap",
+        }
     )
 
     def __init__(self, coordinator: EntityStateTrackerCoordinator, frame: str) -> None:

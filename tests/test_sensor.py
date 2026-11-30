@@ -68,6 +68,7 @@ def _fake_coordinator(
     title: str = "Living Room — heat/auto",
     entry_id: str = "est_entry",
     entity_id: str = "climate.living_room",
+    language: str = "en",
 ) -> SimpleNamespace:
     """A duck-typed coordinator carrying only what the sensors read."""
     entry = SimpleNamespace(entry_id=entry_id, title=title)
@@ -82,7 +83,7 @@ def _fake_coordinator(
         entity_id=entity_id,
         # Minimal hass for frame_label_localized (server language); "en" keeps
         # the English labels the attr assertions expect.
-        hass=SimpleNamespace(config=SimpleNamespace(language="en")),
+        hass=SimpleNamespace(config=SimpleNamespace(language=language)),
         last_update_success=True,
         # CoordinatorEntity.__init__ registers a listener.
         async_add_listener=lambda cb, context=None: lambda: None,
@@ -493,6 +494,36 @@ def test_frame_sensor_entity_id_pinned_frame_label_slug() -> None:
     )
 
 
+def test_frame_sensor_id_and_name_stay_english_under_non_english_language() -> None:
+    """Under a non-English server language, the entity_id slug AND the display
+    name placeholder stay ENGLISH — only the frame_label ATTRIBUTE localizes.
+
+    Arms the two invariants this feature rests on against a future refactor that
+    might leak a localized label into identity or the name:
+      * entity_id tail stays "_last_24_hours" (slug = English frame_label only).
+      * translation_placeholders["frame"] stays "Last 24 hours" (name English).
+    while extra_state_attributes["frame_label"] DOES localize ("Ultime 24 ore").
+    """
+    frames = ["24h"]
+    data = TrackerData(frames={f: _frame_result() for f in frames})
+    coord = _fake_coordinator(
+        mode=MODE_SPECIFIC,
+        enabled_frames=frames,
+        tracked_states=["heat"],
+        target_states=None,
+        data=data,
+        title="Front Door",
+        language="it",
+    )
+    sensor = DurationSensor(coord, "24h")
+    assert (
+        sensor.entity_id
+        == "sensor.entity_state_tracker_front_door_duration_last_24_hours"
+    )
+    assert sensor._attr_translation_placeholders == {"frame": "Last 24 hours"}
+    assert sensor.extra_state_attributes["frame_label"] == "Ultime 24 ore"
+
+
 def test_breakdown_sensor_entity_id_uses_state_breakdown_metric_slug() -> None:
     """Breakdown sensor pins the "state_breakdown" metric slug (not "breakdown")."""
     coord = _breakdown_coord()
@@ -792,6 +823,7 @@ def test_breakdown_unrecorded_attributes_exact_set() -> None:
     """_unrecorded_attributes is the EXACT churny-key set (§5.3)."""
     assert BreakdownSensor._unrecorded_attributes == frozenset(
         {
+            "frame_label",
             "breakdown_seconds",
             "breakdown_pct",
             "breakdown_text",
@@ -1121,3 +1153,29 @@ def test_breakdown_labels_not_applied_to_non_tracker_domain() -> None:
     sensor.hass = _stub_hass_with_zone("Heat")
     attrs = sensor.extra_state_attributes
     assert "breakdown_labels" not in attrs
+
+
+def test_breakdown_frame_label_attr_localizes_under_non_english() -> None:
+    """Consumer-layer check: a BreakdownSensor under a non-English server
+    language exposes a LOCALIZED frame_label attribute, while its entity_id slug
+    stays English/stable. Pins both the attr localization and the id-invariance
+    under a non-en language (the helper-layer tests cover frame_label_localized;
+    this proves the sensor actually threads hass.config.language through)."""
+    res = _frame_result()
+    data = TrackerData(frames={"today": res, "12h": res}, previous_state="idle")
+    coord = _fake_coordinator(
+        mode=MODE_ALL,
+        enabled_frames=["today", "12h"],
+        tracked_states=None,
+        target_states=None,
+        data=data,
+        language="it",
+    )
+    today = BreakdownSensor(coord, "today")
+    custom = BreakdownSensor(coord, "12h")
+    # frame_label attribute is Italian…
+    assert today.extra_state_attributes["frame_label"] == "Oggi"
+    assert custom.extra_state_attributes["frame_label"] == "Ultimi 12 ore"
+    # …but the entity_id slug stays English (locale-invariant id).
+    assert today.entity_id.endswith("_today")
+    assert custom.entity_id.endswith("_last_12_hours")
