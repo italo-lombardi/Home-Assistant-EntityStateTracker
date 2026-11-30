@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0]
+
+### Added
+- **Localized frame names in the config screens and card** — frame names (built-in like *Today*/*Last 24 hours* and custom like *Last 12 hours*) now display in Home Assistant's language on the config/options screens and the dashboard card, instead of always English. The config-flow custom-frame screen (the running tally, the "added"/"matches a built-in frame" notice, and the remove list) and the card both show localized names. Localization is server-side (one source, the HA server language): each per-frame sensor now exposes a `frame_label` attribute carrying the localized name, which the card displays. **Entity names and entity IDs are unchanged** — they stay English/stable, so no dashboards, templates, or automations break. Custom-label pluralization uses a two-form (singular/plural) rule; it is correct for most languages and intelligible everywhere, with a known minor grammatical imperfection for some Slavic locales on custom frames (e.g. Polish 2 vs 5) — tracked for a later refinement.
+
 ## [0.3.0]
 
 ### Added

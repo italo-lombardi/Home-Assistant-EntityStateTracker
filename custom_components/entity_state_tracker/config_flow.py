@@ -34,7 +34,7 @@ from .const import (
 )
 from .helpers import (
     compose_frame_key,
-    frame_label,
+    frame_label_localized,
     is_custom_frame,
     match_state,
     normalize_state,
@@ -160,6 +160,7 @@ def _frames_schema(
     defaults: dict[str, bool],
     current: dict[str, Any],
     existing_custom: list[str] | None = None,
+    language: str | None = None,
 ) -> dict[Any, Any]:
     """Shared tail: a BooleanSelector per predefined frame, the custom-frame
     add (number + unit) and remove widgets, and min_duration.
@@ -168,7 +169,8 @@ def _frames_schema(
     supplies stored values (options-flow edit) and falls back to those defaults.
     ``existing_custom`` is the entry's current custom-frame keys (e.g.
     ``["12h", "3d"]``) — used to populate the remove multi-select; empty/None on
-    the create flow (nothing to remove yet).
+    the create flow (nothing to remove yet). ``language`` localizes the
+    remove-list option labels (HA server language).
     """
     schema: dict[Any, Any] = {}
     for frame in FRAMES:
@@ -188,7 +190,9 @@ def _frames_schema(
             selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[
-                        selector.SelectOptionDict(value=k, label=frame_label(k))
+                        selector.SelectOptionDict(
+                            value=k, label=frame_label_localized(k, language)
+                        )
                         for k in existing_custom
                     ],
                     multiple=True,
@@ -293,7 +297,10 @@ def _apply_custom_add(
 
 
 def _custom_loop_placeholders(
-    added: list[str], last_action: str | None, last_key: str | None
+    added: list[str],
+    last_action: str | None,
+    last_key: str | None,
+    language: str | None = None,
 ) -> dict[str, str]:
     """Description placeholders for the repeating custom-frame step.
 
@@ -304,15 +311,21 @@ def _custom_loop_placeholders(
     the notice instead (otherwise the tally would contradict the notice by
     calling a built-in a custom frame). ``last_action``/``last_key`` drive the
     one-line notice for the most recent submit: a fold says "matches a built-in
-    frame", a real add says "Added …".
+    frame", a real add says "Added …". Frame names localize to ``language``
+    (HA server language); the notice sentence wrapper stays English.
     """
     customs = [k for k in added if is_custom_frame(k)]
     count = len(customs)
-    summary = ", ".join(frame_label(k) for k in customs) if customs else "—"
+    summary = (
+        ", ".join(frame_label_localized(k, language) for k in customs)
+        if customs
+        else "—"
+    )
     if last_action == "folded" and last_key is not None:
-        notice = f"'{frame_label(last_key)}' matches a built-in frame — enabled it."
+        label = frame_label_localized(last_key, language)
+        notice = f"'{label}' matches a built-in frame — enabled it."
     elif last_action == "added" and last_key is not None:
-        notice = f"Added '{frame_label(last_key)}'."
+        notice = f"Added '{frame_label_localized(last_key, language)}'."
     else:
         notice = ""
     return {"count": str(count), "summary": summary, "notice": notice}
@@ -323,6 +336,7 @@ def _custom_frame_form(
     last_action: str | None,
     last_key: str | None,
     errors: dict[str, str],
+    language: str | None = None,
 ) -> dict[str, Any]:
     """``async_show_form`` kwargs for the repeating custom-frame step.
 
@@ -334,7 +348,7 @@ def _custom_frame_form(
         "data_schema": _custom_frame_schema(),
         "errors": errors,
         "description_placeholders": _custom_loop_placeholders(
-            added, last_action, last_key
+            added, last_action, last_key, language
         ),
     }
 
@@ -670,7 +684,11 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
         defaults = {frame: frame in DEFAULT_FRAMES for frame in FRAMES}
         return self.async_show_form(
             step_id="frames",
-            data_schema=vol.Schema(_frames_schema(defaults, user_input or {})),
+            data_schema=vol.Schema(
+                _frames_schema(
+                    defaults, user_input or {}, language=self.hass.config.language
+                )
+            ),
             errors=errors,
         )
 
@@ -704,7 +722,9 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
                 # add_another → fall through to re-show the form
 
         return self.async_show_form(
-            **_custom_frame_form(added, last_action, last_key, errors)
+            **_custom_frame_form(
+                added, last_action, last_key, errors, self.hass.config.language
+            )
         )
 
     def _finalize_create(self) -> ConfigFlowResult:
@@ -848,6 +868,7 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                 {frame: frame in DEFAULT_FRAMES for frame in FRAMES},
                 frame_current,
                 existing_custom,
+                self.hass.config.language,
             )
         )
 
@@ -917,5 +938,11 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                 # add_another → fall through to re-show the form
 
         return self.async_show_form(
-            **_custom_frame_form(self._loop_added, last_action, last_key, errors)
+            **_custom_frame_form(
+                self._loop_added,
+                last_action,
+                last_key,
+                errors,
+                self.hass.config.language,
+            )
         )

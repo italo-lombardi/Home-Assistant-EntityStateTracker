@@ -42,6 +42,7 @@ from .helpers import (
     binary_entity_id,
     binary_frame_entity_id,
     frame_label,
+    frame_label_localized,
     normalize_state,
     tracker_device_name,
     unique_id,
@@ -273,6 +274,9 @@ class CompliantBinarySensor(
             "target_states": self.coordinator.target_states,
             "target_threshold": self.coordinator.target_threshold,
             "frame": self._frame_key,
+            "frame_label": frame_label_localized(
+                self._frame_key, self.coordinator.hass.config.language
+            ),
             "data_start": frame.data_start if frame is not None else None,
             "window_coverage": frame.window_coverage if frame is not None else None,
             "has_gap": frame.has_gap if frame is not None else None,

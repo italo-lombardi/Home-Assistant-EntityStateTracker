@@ -128,9 +128,17 @@ export function frameOrderIndex(frame) {
   return secs === null ? Number.MAX_SAFE_INTEGER : FRAME_ORDER.length + secs;
 }
 
-export function frameLabelOf(frame) {
-  // Predefined label, else generated custom label, else raw key.
-  return FRAME_LABELS[frame] || customFrameLabel(frame) || frame;
+export function frameLabelOf(frame, attrs) {
+  // Prefer the backend-localized label (sensor `frame_label` attribute, HA
+  // server language); fall back to the English predefined/custom label, then the
+  // raw key. The fallback covers a cold start (no attrs yet) or an older backend
+  // that doesn't expose frame_label.
+  return (
+    (attrs && attrs.frame_label) ||
+    FRAME_LABELS[frame] ||
+    customFrameLabel(frame) ||
+    frame
+  );
 }
 
 // Backend integration domain (device identifier + entity platform key). All of
@@ -1481,7 +1489,7 @@ class EntityStateTrackerCard extends LitElement {
       >
         <div class="bar-label">
           <span class="frame"
-            >${frameLabelOf(s.frame)}${label
+            >${frameLabelOf(s.frame, s.attrs)}${label
               ? html` <span class="cell-secondary">· ${label}</span>`
               : nothing}</span
           >
@@ -1924,7 +1932,7 @@ class EntityStateTrackerCard extends LitElement {
         ? this._renderComplianceGauge(a)
         : nothing;
     const stateCaption = html`<div class="frame-picker">
-      ${frameLabelOf(pick.frame)}${incomplete && a.data_start
+      ${frameLabelOf(pick.frame, a)}${incomplete && a.data_start
         ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
         : nothing}
     </div>`;
@@ -2126,7 +2134,7 @@ class EntityStateTrackerCard extends LitElement {
         : "none";
     return html`<tr class="frame-row">
       <td class="state-col">
-        ${frameLabelOf(s.frame)}${this._incomplete(a) && a.data_start
+        ${frameLabelOf(s.frame, s.attrs)}${this._incomplete(a) && a.data_start
           ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
           : nothing}
       </td>
@@ -2291,6 +2299,18 @@ class EntityStateTrackerCardEditor extends LitElement {
     return FRAME_ORDER;
   }
 
+  _frameLabelFor(frame) {
+    // Localized label for a frame in the editor picker: read any of this
+    // tracker's sensors carrying this frame and use its backend frame_label
+    // attribute; fall back to the English label (frameLabelOf).
+    for (const s of trackerFrameSensors(this.hass, this._config?.tracker_id)) {
+      if (s.frame === frame) {
+        return frameLabelOf(frame, this.hass.states[s.entity_id]?.attributes);
+      }
+    }
+    return frameLabelOf(frame);
+  }
+
   // Effective selected frames: the multi-select `frames` array, or the legacy
   // single `frame` string (back-compat), else none = all. FRAME_ORDER-normalized.
   _selectedFrames() {
@@ -2398,7 +2418,7 @@ class EntityStateTrackerCardEditor extends LitElement {
                   ?checked=${on}
                   @change=${(e) => this._toggleFrame(f, e.target.checked)}
                 />
-                ${frameLabelOf(f)}
+                ${this._frameLabelFor(f)}
               </label>`;
             })}
           </div>

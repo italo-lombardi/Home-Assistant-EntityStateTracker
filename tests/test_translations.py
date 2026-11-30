@@ -94,3 +94,81 @@ def test_locale_placeholder_tokens_match_en(locale: Path) -> None:
         if path in loc and loc[path] != tokens
     }
     assert not mismatches, mismatches
+
+
+def test_frame_labels_i18n_tables_complete() -> None:
+    """The generated frame_labels_i18n tables cover every locale with complete
+    data — predefined labels for all 29 locales, and custom packs with all 4
+    units × both plural forms (the invariant frame_label_localized relies on for
+    its direct units[unit][form] lookup)."""
+    import sys
+
+    sys.path.insert(0, str(_COMPONENT))  # import the generated module by file location
+    from custom_components.entity_state_tracker import frame_labels_i18n as m
+
+    locales = {p.stem for p in _TRANSLATIONS.glob("*.json")}
+    assert set(m.FRAME_LABELS_I18N) == locales, {
+        "missing": sorted(locales - set(m.FRAME_LABELS_I18N)),
+        "extra": sorted(set(m.FRAME_LABELS_I18N) - locales),
+    }
+    _FRAMES = {
+        "today",
+        "yesterday",
+        "24h",
+        "week",
+        "last_week",
+        "7d",
+        "30d",
+        "month",
+        "last_month",
+        "year",
+        "365d",
+    }
+    for loc, labels in m.FRAME_LABELS_I18N.items():
+        assert set(labels) == _FRAMES, (loc, sorted(_FRAMES - set(labels)))
+    assert set(m.CUSTOM_LABEL_I18N) == locales
+    for loc, pack in m.CUSTOM_LABEL_I18N.items():
+        assert "{n}" in pack["template"] and "{unit}" in pack["template"], loc
+        for unit in ("m", "h", "d", "w"):
+            assert set(pack["units"][unit]) == {"one", "other"}, (loc, unit)
+            assert all(pack["units"][unit].values()), (loc, unit)
+
+
+def test_frame_labels_i18n_module_matches_generator() -> None:
+    """The committed frame_labels_i18n.py matches a fresh generator run — guards
+    against hand-editing the generated module or forgetting to regenerate after a
+    locale edit."""
+    import subprocess
+    import sys
+
+    gen = _COMPONENT.parent.parent / "tools" / "gen_frame_labels_i18n.py"
+    committed = (_COMPONENT / "frame_labels_i18n.py").read_text(encoding="utf-8")
+    fresh = subprocess.run(
+        [sys.executable, "-I", str(gen), str(_TRANSLATIONS)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    # Normalize trailing whitespace / ruff-format differences by comparing the
+    # parsed data, not byte-for-byte (the committed file is ruff-formatted).
+    import ast
+
+    def _tables(src: str) -> tuple:
+        tree = ast.parse(src)
+        ns: dict = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                name = node.targets[0]
+                if isinstance(name, ast.Name) and name.id in (
+                    "FRAME_LABELS_I18N",
+                    "CUSTOM_LABEL_I18N",
+                ):
+                    ns[name.id] = ast.literal_eval(node.value)
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                if node.target.id in ("FRAME_LABELS_I18N", "CUSTOM_LABEL_I18N"):
+                    ns[node.target.id] = ast.literal_eval(node.value)
+        return ns["FRAME_LABELS_I18N"], ns["CUSTOM_LABEL_I18N"]
+
+    assert _tables(committed) == _tables(fresh), (
+        "frame_labels_i18n.py is stale — regenerate with tools/gen_frame_labels_i18n.py"
+    )

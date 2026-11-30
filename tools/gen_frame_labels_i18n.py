@@ -1,0 +1,295 @@
+"""Generate custom_components/entity_state_tracker/frame_labels_i18n.py.
+
+Two tables, consumed by helpers.frame_label_localized (display only — never the
+entity_id slug):
+
+* FRAME_LABELS_I18N[lang][predefined_key] — AUTO-derived from each locale's
+  selector.frame.options block (already translated; previously vestigial).
+* CUSTOM_LABEL_I18N[lang] = {"template": "...{n}...{unit}...",
+  "units": {unit: {"one": sing, "other": plur}}} — the "Last N unit" builder for
+  custom frames. Plural unit words come from selector.custom_unit.options
+  (already translated); singular forms + the template are authored in CUSTOM
+  below (the only genuinely-new translation data this feature adds).
+
+Two-form plural (one iff n==1). ponytail: imperfect for Slavic n=2..4 vs 5+ on
+custom frames only; upgrade to CLDR/babel if reported.
+
+Regenerate after editing locale files: `python <this> > <module path>`; the
+i18n-parity test asserts the committed module matches a fresh run.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+TR = (
+    Path(sys.argv[1])
+    if len(sys.argv) > 1
+    else (
+        Path(__file__).resolve().parents[1]
+        / "custom_components/entity_state_tracker/translations"
+    )
+)
+
+_PREDEFINED = (
+    "today",
+    "yesterday",
+    "24h",
+    "week",
+    "last_week",
+    "7d",
+    "30d",
+    "month",
+    "last_month",
+    "year",
+    "365d",
+)
+_UNITS = ("m", "h", "d", "w")
+
+# Authored custom-label data per locale: the sentence template ({n} magnitude,
+# {unit} the chosen unit word) + singular AND plural unit words in SENTENCE case
+# (lowercase where the language lowercases mid-sentence nouns; German keeps nouns
+# capitalized). NOT reused from selector.custom_unit.options — those are
+# title-case dropdown labels, wrong mid-sentence. English is the canonical
+# fallback and must be present. (one = n==1 form, other = n!=1 form; two-form.)
+CUSTOM: dict[str, dict] = {
+    "en": {
+        "t": "Last {n} {unit}",
+        "m": ("minute", "minutes"),
+        "h": ("hour", "hours"),
+        "d": ("day", "days"),
+        "w": ("week", "weeks"),
+    },
+    "it": {
+        "t": "Ultimi {n} {unit}",
+        "m": ("minuto", "minuti"),
+        "h": ("ora", "ore"),
+        "d": ("giorno", "giorni"),
+        "w": ("settimana", "settimane"),
+    },
+    "de": {
+        "t": "Letzte {n} {unit}",
+        "m": ("Minute", "Minuten"),
+        "h": ("Stunde", "Stunden"),
+        "d": ("Tag", "Tage"),
+        "w": ("Woche", "Wochen"),
+    },
+    "fr": {
+        "t": "{n} {unit} précédentes",
+        "m": ("minute", "minutes"),
+        "h": ("heure", "heures"),
+        "d": ("jour", "jours"),
+        "w": ("semaine", "semaines"),
+    },
+    "es": {
+        "t": "Últimos {n} {unit}",
+        "m": ("minuto", "minutos"),
+        "h": ("hora", "horas"),
+        "d": ("día", "días"),
+        "w": ("semana", "semanas"),
+    },
+    "pt": {
+        "t": "Últimos {n} {unit}",
+        "m": ("minuto", "minutos"),
+        "h": ("hora", "horas"),
+        "d": ("dia", "dias"),
+        "w": ("semana", "semanas"),
+    },
+    "nl": {
+        "t": "Laatste {n} {unit}",
+        "m": ("minuut", "minuten"),
+        "h": ("uur", "uur"),
+        "d": ("dag", "dagen"),
+        "w": ("week", "weken"),
+    },
+    "pl": {
+        "t": "Ostatnie {n} {unit}",
+        "m": ("minuta", "minut"),
+        "h": ("godzina", "godzin"),
+        "d": ("dzień", "dni"),
+        "w": ("tydzień", "tygodni"),
+    },
+    "cs": {
+        "t": "Posledních {n} {unit}",
+        "m": ("minuta", "minut"),
+        "h": ("hodina", "hodin"),
+        "d": ("den", "dní"),
+        "w": ("týden", "týdnů"),
+    },
+    "sk": {
+        "t": "Posledných {n} {unit}",
+        "m": ("minúta", "minút"),
+        "h": ("hodina", "hodín"),
+        "d": ("deň", "dní"),
+        "w": ("týždeň", "týždňov"),
+    },
+    "da": {
+        "t": "Sidste {n} {unit}",
+        "m": ("minut", "minutter"),
+        "h": ("time", "timer"),
+        "d": ("dag", "dage"),
+        "w": ("uge", "uger"),
+    },
+    "sv": {
+        "t": "Senaste {n} {unit}",
+        "m": ("minut", "minuter"),
+        "h": ("timme", "timmar"),
+        "d": ("dag", "dagar"),
+        "w": ("vecka", "veckor"),
+    },
+    "nb": {
+        "t": "Siste {n} {unit}",
+        "m": ("minutt", "minutter"),
+        "h": ("time", "timer"),
+        "d": ("dag", "dager"),
+        "w": ("uke", "uker"),
+    },
+    "fi": {
+        "t": "Viimeiset {n} {unit}",
+        "m": ("minuutti", "minuuttia"),
+        "h": ("tunti", "tuntia"),
+        "d": ("päivä", "päivää"),
+        "w": ("viikko", "viikkoa"),
+    },
+    "el": {
+        "t": "Τελευταία {n} {unit}",
+        "m": ("λεπτό", "λεπτά"),
+        "h": ("ώρα", "ώρες"),
+        "d": ("ημέρα", "ημέρες"),
+        "w": ("εβδομάδα", "εβδομάδες"),
+    },
+    "ru": {
+        "t": "Последние {n} {unit}",
+        "m": ("минута", "минут"),
+        "h": ("час", "часов"),
+        "d": ("день", "дней"),
+        "w": ("неделя", "недель"),
+    },
+    "uk": {
+        "t": "Останні {n} {unit}",
+        "m": ("хвилина", "хвилин"),
+        "h": ("година", "годин"),
+        "d": ("день", "днів"),
+        "w": ("тиждень", "тижнів"),
+    },
+    "bg": {
+        "t": "Последни {n} {unit}",
+        "m": ("минута", "минути"),
+        "h": ("час", "часа"),
+        "d": ("ден", "дни"),
+        "w": ("седмица", "седмици"),
+    },
+    "hr": {
+        "t": "Posljednjih {n} {unit}",
+        "m": ("minuta", "minuta"),
+        "h": ("sat", "sati"),
+        "d": ("dan", "dana"),
+        "w": ("tjedan", "tjedana"),
+    },
+    "ro": {
+        "t": "Ultimele {n} {unit}",
+        "m": ("minut", "minute"),
+        "h": ("oră", "ore"),
+        "d": ("zi", "zile"),
+        "w": ("săptămână", "săptămâni"),
+    },
+    "hu": {
+        "t": "Utolsó {n} {unit}",
+        "m": ("perc", "perc"),
+        "h": ("óra", "óra"),
+        "d": ("nap", "nap"),
+        "w": ("hét", "hét"),
+    },
+    "ca": {
+        "t": "Últims {n} {unit}",
+        "m": ("minut", "minuts"),
+        "h": ("hora", "hores"),
+        "d": ("dia", "dies"),
+        "w": ("setmana", "setmanes"),
+    },
+    "lt": {
+        "t": "Paskutinės {n} {unit}",
+        "m": ("minutė", "minučių"),
+        "h": ("valanda", "valandų"),
+        "d": ("diena", "dienų"),
+        "w": ("savaitė", "savaičių"),
+    },
+    "lv": {
+        "t": "Pēdējās {n} {unit}",
+        "m": ("minūte", "minūtes"),
+        "h": ("stunda", "stundas"),
+        "d": ("diena", "dienas"),
+        "w": ("nedēļa", "nedēļas"),
+    },
+    "tr": {
+        "t": "Son {n} {unit}",
+        "m": ("dakika", "dakika"),
+        "h": ("saat", "saat"),
+        "d": ("gün", "gün"),
+        "w": ("hafta", "hafta"),
+    },
+    "ja": {
+        "t": "直近{n}{unit}",
+        "m": ("分", "分"),
+        "h": ("時間", "時間"),
+        "d": ("日", "日"),
+        "w": ("週間", "週間"),
+    },
+    "ko": {
+        "t": "지난 {n}{unit}",
+        "m": ("분", "분"),
+        "h": ("시간", "시간"),
+        "d": ("일", "일"),
+        "w": ("주", "주"),
+    },
+    "zh-Hans": {
+        "t": "最近{n}{unit}",
+        "m": ("分钟", "分钟"),
+        "h": ("小时", "小时"),
+        "d": ("天", "天"),
+        "w": ("周", "周"),
+    },
+    "zh-Hant": {
+        "t": "最近{n}{unit}",
+        "m": ("分鐘", "分鐘"),
+        "h": ("小時", "小時"),
+        "d": ("天", "天"),
+        "w": ("週", "週"),
+    },
+}
+
+
+def main() -> None:
+    pre: dict[str, dict[str, str]] = {}
+    for p in sorted(TR.glob("*.json")):
+        loc = p.stem
+        d = json.loads(p.read_text(encoding="utf-8"))
+        opts = d.get("selector", {}).get("frame", {}).get("options", {})
+        pre[loc] = {k: opts[k] for k in _PREDEFINED if k in opts}
+
+    custom: dict[str, dict] = {
+        loc: {
+            "template": data["t"],
+            "units": {u: {"one": data[u][0], "other": data[u][1]} for u in _UNITS},
+        }
+        for loc, data in CUSTOM.items()
+    }
+
+    print('"""GENERATED by tools/gen_frame_labels_i18n.py — do not edit by hand.')
+    print()
+    print("Per-locale frame-label data for helpers.frame_label_localized (display")
+    print("only; never the entity_id slug). Predefined labels derive from each")
+    print("locale's selector.frame.options; custom template + units from the")
+    print('generator\'s CUSTOM table + selector.custom_unit.options."""')
+    print()
+    print("from __future__ import annotations")
+    print()
+    print(f"FRAME_LABELS_I18N: dict[str, dict[str, str]] = {pre!r}")
+    print()
+    print(f"CUSTOM_LABEL_I18N: dict[str, dict] = {custom!r}")
+
+
+if __name__ == "__main__":
+    main()

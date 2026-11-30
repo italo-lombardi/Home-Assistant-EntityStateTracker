@@ -294,6 +294,35 @@ test("frameLabelOf: predefined label, else custom label, else raw key", () => {
   assert.equal(frameLabelOf("mystery"), "mystery");
 });
 
+test("frameLabelOf: backend frame_label attribute WINS over English fallback", () => {
+  // Localization: the card shows the server-localized label from the sensor
+  // attribute when present, falling back to English only when absent.
+  assert.equal(
+    frameLabelOf("24h", { frame_label: "Ultime 24 ore" }),
+    "Ultime 24 ore"
+  );
+  assert.equal(
+    frameLabelOf("12h", { frame_label: "Ultimi 12 ore" }),
+    "Ultimi 12 ore"
+  );
+  // Absent / empty attribute → English fallback.
+  assert.equal(frameLabelOf("24h", {}), "Last 24 hours");
+  assert.equal(frameLabelOf("24h", undefined), "Last 24 hours");
+  assert.equal(frameLabelOf("12h", { frame_label: "" }), "Last 12 hours");
+});
+
+test("frameLabelOf: upgrade safety — old-backend/cold-start sensor has no label break", () => {
+  // Regression guard for existing installs: a sensor from a backend that
+  // predates the frame_label attribute (or during the ≤1-poll cold start after
+  // an upgrade, before the coordinator republishes) exposes attrs WITHOUT
+  // frame_label. The card must still render a working English label, never blank
+  // or crash — the attribute is a pure enhancement, not a dependency.
+  const oldBackendAttrs = { frame: "24h", source_entity: "sensor.x" }; // no frame_label
+  assert.equal(frameLabelOf("24h", oldBackendAttrs), "Last 24 hours");
+  assert.equal(frameLabelOf("12h", oldBackendAttrs), "Last 12 hours");
+  assert.equal(frameLabelOf("mystery", oldBackendAttrs), "mystery");
+});
+
 test("selectedFrames: keeps custom keys (not an allowlist), ordered", () => {
   // The exact regression the card-side fix targets: a custom frame in the
   // config must SURVIVE selection, not be filtered out like the old

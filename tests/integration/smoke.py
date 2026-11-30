@@ -4535,6 +4535,45 @@ def ec55_custom_frame_loop_adds_multiple():
     return entry, eid
 
 
+def ec56_frame_label_attribute():
+    """EC56: every per-frame sensor exposes a ``frame_label`` display attribute
+    (localization follow-up). On this English smoke server it equals the English
+    label; the per-locale correctness is unit-tested. Also asserts the entity_id
+    slug is UNCHANGED (localization must never move ids) — the regression lock.
+    """
+    print("\n=== EC56: frame_label display attribute + slug invariance ===", flush=True)
+    eid = make_entity("framelabel", "on")
+    entry = create_tracker(
+        eid, "all_states", frames={"today": True}, custom_magnitude=12, custom_unit="h"
+    )
+    reg = wait_entities(entry, min_count=2)
+    bd_today = eid_for(entry, "today", M_BREAKDOWN, reg)
+    bd_12h = eid_for(entry, "12h", M_BREAKDOWN, reg)
+    chk("EC56 today + 12h breakdown sensors exist", bool(bd_today and bd_12h), True)
+    if not (bd_today and bd_12h):
+        return entry, eid
+    a_today = gs(bd_today).get("attributes", {})
+    a_12h = gs(bd_12h).get("attributes", {})
+    chk(
+        "EC56 today sensor exposes frame_label='Today'",
+        a_today.get("frame_label"),
+        "Today",
+    )
+    chk(
+        "EC56 12h sensor exposes frame_label='Last 12 hours'",
+        a_12h.get("frame_label"),
+        "Last 12 hours",
+    )
+    # Slug invariance: localization must not move entity_ids.
+    chk(
+        "EC56 entity_id slug unchanged (today / last_12_hours)",
+        bd_today.endswith("_today") and bd_12h.endswith("_last_12_hours"),
+        True,
+        f"today={bd_today} 12h={bd_12h}",
+    )
+    return entry, eid
+
+
 def main():
     print("=== Entity State Tracker smoke tests ===", flush=True)
     print(f"BASE={BASE}  FAST={FAST}  WS={_WS_AVAILABLE}  RUN={RUN}", flush=True)
@@ -4680,6 +4719,9 @@ def main():
 
         if ec_enabled(55):
             run_ec(ec55_custom_frame_loop_adds_multiple)
+
+        if ec_enabled(56):
+            run_ec(ec56_frame_label_attribute)
 
         # EC12 last — it restarts HA.
         if ec_enabled(12):

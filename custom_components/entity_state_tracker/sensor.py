@@ -51,6 +51,7 @@ from .coordinator import EntityStateTrackerCoordinator
 from .helpers import (
     frame_entity_id,
     frame_label,
+    frame_label_localized,
     humanize_duration,
     match_state,
     normalize_state,
@@ -339,6 +340,11 @@ class DurationSensor(_FrameSensor):
         attrs: dict[str, Any] = {
             "source_entity": self.coordinator.entity_id,
             "frame": self._frame,
+            # Localized display label for the card (server language). The entity
+            # NAME + id stay English; this is display-only (§ localization).
+            "frame_label": frame_label_localized(
+                self._frame, self.coordinator.hass.config.language
+            ),
             "percent": result.percent,
             # Raw tracked seconds, independent of HA's native→suggested unit
             # conversion on the STATE (which serves hours). The card reads this
@@ -540,6 +546,9 @@ class BreakdownSensor(_FrameSensor):
         attrs = {
             "source_entity": self.coordinator.entity_id,
             "frame": self._frame,
+            "frame_label": frame_label_localized(
+                self._frame, self.coordinator.hass.config.language
+            ),
             "breakdown_seconds": {s: result.breakdown_seconds[s] for s in order},
             "breakdown_pct": breakdown_pct,
             # Per-state humanized reps (ms/hm/dh/wd), same desc order + keys as

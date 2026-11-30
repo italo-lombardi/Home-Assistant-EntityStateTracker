@@ -80,6 +80,9 @@ def _fake_coordinator(
         data=data,
         entry=entry,
         entity_id=entity_id,
+        # Minimal hass for frame_label_localized (server language); "en" keeps
+        # the English labels the attr assertions expect.
+        hass=SimpleNamespace(config=SimpleNamespace(language="en")),
         last_update_success=True,
         # CoordinatorEntity.__init__ registers a listener.
         async_add_listener=lambda cb, context=None: lambda: None,
