@@ -348,6 +348,18 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # ledger, split at local midnights; count once on the start day (§6.2).
         prev_state = ledger.last_state
         prev_ts = _parse_ts(ledger.last_changed_ts)
+        # ponytail: NO monotonic clamp here. A clamp (now = max(now, prev_ts))
+        # looks right for an NTP step-back, but the startup seed anchors
+        # last_changed_ts at utcnow() (see _async_subscribe_at_start) while the
+        # FIRST transition's new_state.last_changed legitimately predates it (the
+        # state was already held when we subscribed) — so now < prev_ts is NORMAL
+        # on the first fold, and clamping would zero that real visit (regression
+        # caught by smoke EC35: the healed-state visit vanished). The true
+        # step-back exposure (dropped reversed interval + anchor regress) is
+        # bounded and self-heals on the next forward transition; fixing it needs a
+        # guard that distinguishes the startup seed from a genuine regression, not
+        # a blanket clamp. Deferred — upgrade if a clock-step undercount is ever
+        # reported.
         now_iso = now.isoformat()
         if prev_state is not None and prev_ts is not None:
             self._fold_visit(ledger, prev_state, prev_ts, now)
@@ -439,9 +451,14 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             # state, in that visit's start-day bucket; never opens a new count.
             # ponytail: if a restart truncated this visit to a sub-threshold tail
             # (start day dropped as backfilled), _last_fold may be a stale
-            # pre-restart predecessor. Unreachable at the min_state_duration=0
-            # default; if a nonzero-threshold restart-tail glitch ever mislands,
-            # reset _last_fold to None at load and gate this on it.
+            # pre-restart predecessor whose prev_day has since been pruned — the
+            # setdefault below then resurrects a pruned bucket for one tick. It is
+            # re-pruned next pass and never summed into any frame (pruned days lie
+            # outside every window), so output is unchanged; unreachable at the
+            # min_state_duration=0 default. The real guard (if it ever matters) is
+            # `if prev_day in ledger.daily:` around the write — do NOT bother
+            # resurrecting a dead bucket. (A load-time _last_fold reset is a no-op:
+            # a reload already rebuilds the coordinator with _last_fold=None.)
             if self._last_fold is not None:
                 prev_state, prev_day = self._last_fold
                 row = ledger.daily.setdefault(prev_day, {}).setdefault(

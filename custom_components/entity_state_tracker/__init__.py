@@ -158,7 +158,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(coordinator.async_shutdown)
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
 
-    await _async_install_card(hass)
+    # The Lovelace card is cosmetic — a packaging fault (corrupt/unreadable
+    # manifest.json read by _get_version, outside the installer's own
+    # try/excepts) must not fail entry setup and tear down a healthy tracker
+    # whose coordinator + platforms are already wired above. Log and continue.
+    try:
+        await _async_install_card(hass)
+    except Exception:  # card install is cosmetic — must never fail the entry
+        _LOGGER.warning(
+            "Entity State Tracker: Lovelace card install failed; the tracker "
+            "is unaffected",
+            exc_info=True,
+        )
 
     return True
 
