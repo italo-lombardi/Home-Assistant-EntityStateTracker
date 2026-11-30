@@ -414,6 +414,7 @@ async def test_compliant_extra_attributes(
         "target_states": ["heat"],
         "target_threshold": 80,
         "frame": "today",
+        "frame_label": "Today",
         "data_start": "2026-08-29T00:00:00+00:00",
         "window_coverage": 0.9,
         "has_gap": True,
@@ -435,6 +436,7 @@ async def test_compliant_extra_attributes_none_when_no_data(
         "target_states": ["heat"],
         "target_threshold": 80,
         "frame": "today",
+        "frame_label": "Today",
         "data_start": None,
         "window_coverage": None,
         "has_gap": None,
@@ -461,7 +463,13 @@ async def test_compliant_compliance_percent_unrecorded(
     sensor = CompliantBinarySensor(coordinator, "today")
 
     assert sensor._unrecorded_attributes == frozenset(
-        {"compliance_percent", "data_start", "window_coverage", "has_gap"}
+        {
+            "frame_label",
+            "compliance_percent",
+            "data_start",
+            "window_coverage",
+            "has_gap",
+        }
     )
     # Config-stable attributes stay recorded.
     assert "target_states" not in sensor._unrecorded_attributes

@@ -15,6 +15,7 @@ from custom_components.entity_state_tracker.helpers import (
     compose_frame_key,
     frame_entity_id,
     frame_label,
+    frame_label_localized,
     is_custom_frame,
     is_rolling_frame,
     match_state,
@@ -172,6 +173,83 @@ def test_frame_label_custom() -> None:
     assert frame_label("1d") == "Last 1 day"  # singular
     assert frame_label("2w") == "Last 2 weeks"
     assert frame_label("1m") == "Last 1 minute"
+
+
+def test_frame_label_localized_english_fallback() -> None:
+    """None / en* language → the canonical English label (unchanged)."""
+    assert frame_label_localized("24h", None) == "Last 24 hours"
+    assert frame_label_localized("24h", "en") == "Last 24 hours"
+    assert frame_label_localized("24h", "en-US") == "Last 24 hours"
+    assert frame_label_localized("12h", None) == "Last 12 hours"
+
+
+def test_frame_label_localized_predefined() -> None:
+    """Predefined keys localize from the per-locale table."""
+    assert frame_label_localized("7d", "it") == "Ultimi 7 giorni"
+    assert frame_label_localized("today", "de") == "Heute"
+    assert frame_label_localized("24h", "it") == "Ultime 24 ore"
+
+
+def test_frame_label_localized_custom() -> None:
+    """Custom keys localize via template + singular/plural unit (two-form)."""
+    assert frame_label_localized("12h", "it") == "Ultimi 12 ore"  # plural
+    assert frame_label_localized("1h", "it") == "Ultimi 1 ora"  # singular form
+    assert frame_label_localized("2w", "de") == "Letzte 2 Wochen"
+    assert frame_label_localized("1d", "de") == "Letzte 1 Tag"
+
+
+def test_frame_label_localized_base_language_fallback() -> None:
+    """A region variant (pt-BR) falls back to the base language (pt)."""
+    assert frame_label_localized("7d", "pt-BR") == frame_label_localized("7d", "pt")
+    assert frame_label_localized("12h", "pt-BR") == frame_label_localized("12h", "pt")
+
+
+def test_frame_label_localized_unknown_language_english() -> None:
+    """An unknown language falls back to English, never raises."""
+    assert frame_label_localized("7d", "xx") == "Last 7 days"
+    assert frame_label_localized("12h", "xx") == "Last 12 hours"
+
+
+def test_frame_label_localized_unknown_key_raw() -> None:
+    """A non-frame key returns the raw key (localized path, any language)."""
+    assert frame_label_localized("mystery", "it") == "mystery"
+    assert frame_label_localized("", "it") == ""
+
+
+def test_frame_label_localized_every_locale_through_lower_path() -> None:
+    """EVERY shipped locale localizes through the real language.lower() lookup —
+    not just the table's own keys. Guards the zh-Hans/zh-Hant class of bug where
+    a case-preserving BCP-47 code (HA sends "zh-Hans") misses lowercased table
+    keys and silently falls back to English. Uses the locale codes HA actually
+    passes (filename stems), asserting a predefined + a custom frame both
+    localize (i.e. differ from the English label) for each."""
+    from pathlib import Path
+
+    tr = (
+        Path(__file__).parent.parent
+        / "custom_components/entity_state_tracker/translations"
+    )
+    for p in sorted(tr.glob("*.json")):
+        code = p.stem  # the exact code HA's config.language resembles (zh-Hans etc)
+        if code == "en":
+            continue
+        # Predefined "today" must localize (every locale translates it).
+        assert frame_label_localized("today", code) != "Today", (
+            code,
+            "predefined not localized — likely a case-mismatch lookup miss",
+        )
+        # Custom "12h" must localize (template differs from the English builder).
+        assert frame_label_localized("12h", code) != "Last 12 hours", (
+            code,
+            "custom not localized — case-mismatch or missing pack",
+        )
+
+
+def test_frame_label_localized_chinese_explicit() -> None:
+    """zh-Hans / zh-Hant localize (the exact mixed-case codes that regressed)."""
+    assert frame_label_localized("7d", "zh-Hans") == "过去 7 天"
+    assert frame_label_localized("7d", "zh-Hant") == "過去 7 天"
+    assert frame_label_localized("7d", "zh-hans") == "过去 7 天"  # lower input too
 
 
 def test_unique_id() -> None:

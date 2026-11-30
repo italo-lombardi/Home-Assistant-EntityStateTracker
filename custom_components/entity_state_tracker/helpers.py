@@ -23,6 +23,7 @@ from .const import (
     TRANSLATION_KEY_DURATION,
     TRANSLATION_KEY_PERCENT,
 )
+from .frame_labels_i18n import CUSTOM_LABEL_I18N, FRAME_LABELS_I18N
 
 # Human labels per frame. Plain nouns for calendar frames; the rolling frames
 # name their span ("Last 24 hours"/"Last 7 days") without a "(rolling)" tag.
@@ -262,18 +263,78 @@ def zone_label_map(zone_friendly_names: list[str]) -> dict[str, str]:
 
 
 def frame_label(frame_key: str) -> str:
-    """Return a human label for a frame (§3).
+    """Return the ENGLISH human label for a frame (§3).
 
     Predefined keys use the ``_FRAME_LABELS`` map; a valid custom rolling key
     (``"12h"``) gets a generated "Last N unit" label. Unknown keys fall back to
     the raw key so a future frame can't crash a label lookup — it just renders
     un-prettified.
+
+    This is the CANONICAL English label and feeds the entity_id slug
+    (:func:`_frame_label_slug`) — it must stay English and stable so entity_ids
+    never shift. For a user-facing DISPLAY label in the HA language, use
+    :func:`frame_label_localized`.
     """
     if frame_key in _FRAME_LABELS:
         return _FRAME_LABELS[frame_key]
     if parse_custom_frame(frame_key) is not None:
         return _custom_frame_label(frame_key)
     return frame_key
+
+
+def frame_label_localized(frame_key: str, language: str | None) -> str:
+    """Return a DISPLAY label for a frame in ``language`` (falls back to English).
+
+    Used ONLY for display surfaces — config-flow text and the card's ``frame_label``
+    attribute — never for the entity_id slug (which stays English via
+    :func:`frame_label`). ``language`` is the HA server language
+    (``hass.config.language``); ``None``/``en*`` → English.
+
+    - Predefined keys → the per-locale label from ``FRAME_LABELS_I18N`` (derived
+      from the locale files), else English.
+    - Custom keys (``"12h"``) → a localized "Last N unit" built from the locale's
+      template + singular/plural unit word (two-form: ``one`` iff n == 1).
+    - Unknown keys → raw key.
+
+    Fallback chain per lookup: exact language → base language (``pt-BR`` → ``pt``)
+    → English. Never raises.
+    """
+    if language is None:
+        return frame_label(frame_key)
+    lang = language.lower()
+    base = lang.split("-")[0]
+    if base == "en":
+        return frame_label(frame_key)
+
+    if frame_key in _FRAME_LABELS:
+        for code in (lang, base):
+            label = FRAME_LABELS_I18N.get(code, {}).get(frame_key)
+            if label:
+                return label
+        return _FRAME_LABELS[frame_key]  # English fallback
+
+    secs = parse_custom_frame(frame_key)
+    if secs is None:
+        return frame_key
+    match = _CUSTOM_FRAME_RE.fullmatch(frame_key)
+    assert match is not None  # parse_custom_frame already matched this exact regex
+    magnitude = int(match.group(1))
+    unit = match.group(2)
+    # ``one`` form iff magnitude == 1, else ``other`` (two-form plural). ponytail:
+    # this two-form rule is grammatically imperfect for languages with richer
+    # plural/gender agreement — Slavic few/many (ru/pl/cs/sk/uk/bg/hr/lt/lv, n=2..4
+    # vs 5+) and gendered Romance adjective agreement — on CUSTOM frames only (a
+    # thin slice); intelligible everywhere. Upgrade to CLDR via babel if reported.
+    form = "one" if magnitude == 1 else "other"
+    for code in (lang, base):
+        pack = CUSTOM_LABEL_I18N.get(code)
+        if pack is not None:
+            # Direct index: packs are COMPLETE (all 4 units × both forms),
+            # enforced by test_frame_labels_i18n_tables_complete — a partial pack
+            # is a build/CI error, never a runtime path, so no per-key guard here.
+            word = pack["units"][unit][form]
+            return pack["template"].format(n=magnitude, unit=word)
+    return _custom_frame_label(frame_key)  # English fallback (unknown language)
 
 
 def unique_id(entry_id: str, frame: str, metric: str) -> str:
@@ -506,6 +567,18 @@ if __name__ == "__main__":  # pragma: no cover
     assert frame_label("1d") == "Last 1 day"  # singular, no trailing "s"
     assert frame_label("2w") == "Last 2 weeks"
     assert _frame_label_slug("12h") == "last_12_hours"
+    # Localized DISPLAY labels (frame_label_localized) — never feed the slug.
+    assert frame_label_localized("24h", None) == "Last 24 hours"  # None → English
+    assert frame_label_localized("24h", "en") == "Last 24 hours"
+    assert frame_label_localized("7d", "it") == "Ultimi 7 giorni"  # predefined
+    assert frame_label_localized("today", "de") == "Heute"
+    assert frame_label_localized("12h", "it") == "Ultimi 12 ore"  # custom, plural
+    assert frame_label_localized("2w", "de") == "Letzte 2 Wochen"
+    assert frame_label_localized("12h", "pt-BR") == "Últimos 12 horas"  # base-lang
+    assert frame_label_localized("12h", "xx") == "Last 12 hours"  # unknown → English
+    assert frame_label_localized("bogus", "it") == "bogus"  # raw key
+    # The slug is derived from the ENGLISH label and is locale-INVARIANT.
+    assert _frame_label_slug("7d") == "last_7_days"  # not "ultimi_7_giorni"
     assert (
         frame_entity_id("Front Door", "12h", TRANSLATION_KEY_DURATION)
         == "sensor.entity_state_tracker_front_door_duration_last_12_hours"
