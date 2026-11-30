@@ -79,6 +79,38 @@ async def test_full_setup_entry(
     mock_forward.assert_called_once_with(specific_config_entry, PLATFORMS)
 
 
+async def test_setup_survives_card_install_failure(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """A card-install exception must NOT fail entry setup (cosmetic subsystem).
+
+    _async_install_card reads manifest.json via _get_version with no inner
+    guard, so a corrupt/unreadable bundled manifest raises out of it. Since the
+    coordinator + platforms are already wired by then, letting it propagate
+    would tear down a healthy tracker over a cosmetic card. The call is wrapped
+    so it degrades to a logged warning instead.
+    """
+    specific_config_entry.add_to_hass(hass)
+
+    with (
+        patch(
+            "custom_components.entity_state_tracker._async_install_card",
+            new=AsyncMock(side_effect=OSError("corrupt manifest")),
+        ),
+        patch.object(
+            hass.config_entries,
+            "async_forward_entry_setups",
+            new=AsyncMock(),
+        ),
+    ):
+        # Setup returns True (entry healthy) despite the card installer raising.
+        assert await hass.config_entries.async_setup(specific_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    # The tracker's coordinator is wired and live — not torn down.
+    assert specific_config_entry.entry_id in hass.data[DOMAIN]
+
+
 async def test_async_update_options_reloads(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:

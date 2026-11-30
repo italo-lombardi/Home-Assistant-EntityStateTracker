@@ -639,6 +639,12 @@ def compute_frame(
     #     states themselves then sum to 100.00 without a phantom gap slice.
     # dominant is picked from breakdown_seconds (no "unaccounted" key), so the
     # remainder can never win dominant regardless of this balancing.
+    # ponytail: the 0.01 nonzero-pct sentinel (_pct) can inflate this sum above
+    # 100 when many sub-second states each round to 0.01 while their true share is
+    # far smaller (~50 such states → drift ~-0.5), so the negative drift folded
+    # into the dominant slice below can understate its DISPLAYED pct by ~0.01×N.
+    # Cosmetic only: the set still sums to 100.00, and dominant SELECTION reads
+    # seconds (not pct), so it is unaffected. Extreme all-states input only.
     real_pct_sum = round(sum(breakdown_pct.values()), 2)
     if window_seconds <= 0:
         breakdown_pct["unaccounted"] = 0.0
