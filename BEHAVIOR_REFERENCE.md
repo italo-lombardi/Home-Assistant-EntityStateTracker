@@ -1029,7 +1029,9 @@ its platforms.
 
 **Delete.** The tracker's ledger file
 (`.storage/entity_state_tracker.<entry_id>`) is removed. Home Assistant removes
-the entities and device.
+the entities and device. Deleting the last tracker also removes the card's Lovelace
+resource entry this integration added (storage mode only; a resource you added
+by hand is kept).
 
 **Integration load.** Once per HA start, every `.storage` file whose name
 starts with `entity_state_tracker.` and does not end in a current entry id is

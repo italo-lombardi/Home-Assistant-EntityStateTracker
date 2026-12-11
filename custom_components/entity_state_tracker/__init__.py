@@ -304,3 +304,24 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete the ledger file when the config entry is removed."""
     await EntityStateTrackerStore(hass, entry.entry_id).remove()
     _LOGGER.debug("Entity State Tracker: removed storage for entry %s", entry.entry_id)
+    if any(
+        e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)
+    ):
+        return
+    # Last tracker gone: drop the Lovelace resource we auto-added, so dashboards
+    # stop loading a card nobody provides (P-11). Storage mode only, and only our
+    # exact auto-added URL form; a resource the user added by hand is theirs.
+    resources = getattr(hass.data.get("lovelace"), "resources", None)
+    if not isinstance(resources, ResourceStorageCollection):
+        return
+    try:
+        if not resources.loaded:
+            await resources.async_load()
+        for r in resources.async_items():
+            if r.get("url", "").startswith(f"{CARD_URL}?automatically-added&"):
+                await resources.async_delete_item(r["id"])
+                _LOGGER.info("Removed Lovelace resource %s", r["url"])
+    except Exception:  # cosmetic: the entry is already gone
+        _LOGGER.warning(
+            "Could not remove Lovelace resource %s", CARD_URL, exc_info=True
+        )

@@ -281,6 +281,87 @@ async def test_remove_entry_deletes_ledger_file(
     MockStore.return_value.remove.assert_awaited_once()
 
 
+def _storage_resources(items):
+    from homeassistant.components.lovelace.resources import (
+        ResourceStorageCollection,
+    )
+
+    resources = MagicMock(spec=ResourceStorageCollection)
+    resources.loaded = False
+    resources.async_load = AsyncMock()
+    resources.async_items.return_value = items
+    resources.async_delete_item = AsyncMock()
+    return resources
+
+
+async def test_remove_last_entry_removes_auto_added_resource(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """P-11: the last removal deletes only our exact auto-added resource URL."""
+    resources = _storage_resources(
+        [
+            {"id": "ours", "url": f"{CARD_URL}?automatically-added&0.3.0-abcd1234"},
+            {"id": "manual", "url": f"{CARD_URL}?0.3.0"},
+            {"id": "other", "url": "/local/other-card.js?automatically-added&1"},
+        ]
+    )
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_load.assert_awaited_once()
+    resources.async_delete_item.assert_awaited_once_with("ours")
+
+
+async def test_remove_entry_keeps_resource_while_others_remain(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """Another tracker still uses the card: the resource stays."""
+    MockConfigEntry(domain=DOMAIN, entry_id="still_here").add_to_hass(hass)
+    resources = _storage_resources(
+        [{"id": "ours", "url": f"{CARD_URL}?automatically-added&1"}]
+    )
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_delete_item.assert_not_called()
+
+
+async def test_remove_last_entry_yaml_mode_untouched(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """YAML-mode (or absent) resources are never touched."""
+    resources = MagicMock()  # not a ResourceStorageCollection
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_items.assert_not_called()
+
+
+async def test_remove_last_entry_resource_failure_is_logged(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry, caplog
+) -> None:
+    """A loaded collection that fails to delete only logs a warning."""
+    resources = _storage_resources(
+        [{"id": "ours", "url": f"{CARD_URL}?automatically-added&1"}]
+    )
+    resources.loaded = True
+    resources.async_delete_item = AsyncMock(side_effect=RuntimeError("boom"))
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    with caplog.at_level(logging.WARNING):
+        await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_load.assert_not_called()
+    assert "Could not remove Lovelace resource" in caplog.text
+
+
 # --------------------------------------------------------------------------- #
 # _async_purge_orphaned_storage
 # --------------------------------------------------------------------------- #
