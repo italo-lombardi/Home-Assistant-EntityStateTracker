@@ -2245,7 +2245,7 @@ def test_closed_frame_ledger_seam_dst_straddle() -> None:
     over.
     """
     now = dt.datetime(2026, 12, 10, 9, 30, tzinfo=NY)
-    start_utc, end_utc = E.resolve_frame_bounds("last_month", now, NY)  # November
+    start_utc, _end_utc = E.resolve_frame_bounds("last_month", now, NY)  # November
     ledger: dict[str, dict[str, dict[str, float]]] = {}
     day = start_utc.astimezone(NY).date() - dt.timedelta(days=2)
     while day <= now.date():
