@@ -47,6 +47,10 @@ _PREDEFINED = (
     "365d",
 )
 _UNITS = ("m", "h", "d", "w")
+# Custom-frame step notice sentences ({frame} = localized frame label), carried in
+# each locale's selector.custom_notice.options (a data-only selector block, like
+# selector.frame) so they are translated in the locale files with everything else.
+_NOTICES = ("folded", "added", "exists")
 
 # Authored custom-label data per locale: the sentence template ({n} magnitude,
 # {unit} the chosen unit word) + singular AND plural unit words in SENTENCE case
@@ -269,11 +273,14 @@ def main() -> None:
     # keys are lowercased here. (The card has no locale table of its own: it
     # shows the backend's localized frame_label attribute.)
     pre: dict[str, dict[str, str]] = {}
+    notice: dict[str, dict[str, str]] = {}
     for p in sorted(TR.glob("*.json")):
         loc = p.stem.lower()
         d = json.loads(p.read_text(encoding="utf-8"))
         opts = d.get("selector", {}).get("frame", {}).get("options", {})
         pre[loc] = {k: opts[k] for k in _PREDEFINED if k in opts}
+        nopts = d.get("selector", {}).get("custom_notice", {}).get("options", {})
+        notice[loc] = {k: nopts[k] for k in _NOTICES if k in nopts}
 
     custom: dict[str, dict] = {
         loc.lower(): {
@@ -296,6 +303,8 @@ def main() -> None:
     print(f"FRAME_LABELS_I18N: dict[str, dict[str, str]] = {pre!r}")
     print()
     print(f"CUSTOM_LABEL_I18N: dict[str, dict] = {custom!r}")
+    print()
+    print(f"CUSTOM_NOTICE_I18N: dict[str, dict[str, str]] = {notice!r}")
 
 
 if __name__ == "__main__":
