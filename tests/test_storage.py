@@ -351,3 +351,17 @@ async def test_prune_days_missing_tracker_noop(hass: HomeAssistant) -> None:
     with patch.object(store._store, "async_save") as saver:
         await store.prune_days("nope", "2026-08-29")
     saver.assert_not_called()
+
+
+async def test_replace_day_caps_distinct_states(hass: HomeAssistant) -> None:
+    """F-13: a backfilled day keeps only the LEDGER_DAY_STATE_CAP longest states."""
+    from custom_components.entity_state_tracker.const import LEDGER_DAY_STATE_CAP
+
+    store = _store(hass)
+    await store.get_or_create_tracker(ENTRY_ID, "sensor.x", "all_states", None, None)
+    n = LEDGER_DAY_STATE_CAP + 5
+    day_map = {f"{i}": {"secs": float(i), "count": 1} for i in range(n)}
+    await store.replace_day(ENTRY_ID, "2026-08-29", day_map)
+    day = (await store.load()).trackers[ENTRY_ID].daily["2026-08-29"]
+    assert len(day) == LEDGER_DAY_STATE_CAP
+    assert "0" not in day and f"{n - 1}" in day  # shortest dropped, longest kept

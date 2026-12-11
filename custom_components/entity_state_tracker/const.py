@@ -60,6 +60,12 @@ SCAN_INTERVAL = timedelta(minutes=1)
 
 # Prune ceiling: buckets older than this many days are dropped (§4).
 LEDGER_MAX_DAYS = 400
+# Distinct state keys kept per stored day (F-13). An all-states tracker on a
+# high-cardinality entity (e.g. a numeric sensor) would otherwise grow the
+# persisted ledger without bound. Past the cap a NEW state's time is not stored
+# for that day (it reads as unaccounted once the day closes); states already in
+# the day keep accruing. Open-day frames read the recorder and are unaffected.
+LEDGER_DAY_STATE_CAP = 200
 
 # Custom rolling-frame duration ceiling (days). A user-defined frame (e.g. 12h,
 # 3d) may span at most this long — the deepest predefined frame (365d/year),

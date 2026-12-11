@@ -4014,3 +4014,27 @@ async def test_tick_resuming_after_shutdown_does_not_flush(
     flush.assert_not_awaited()
     prune.assert_not_called()  # edges fire after prune, so none fired either
     await c.async_shutdown()
+
+
+async def test_fold_visit_caps_distinct_states_per_day(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-13: past LEDGER_DAY_STATE_CAP a NEW state's time is not stored for the
+    day; a state already in the day keeps accruing."""
+    from custom_components.entity_state_tracker.const import LEDGER_DAY_STATE_CAP
+
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _prime(hass, all_states_config_entry, now, patch_recorder)
+    ledger = c._ledger
+    assert ledger is not None
+    ledger.daily["2026-06-10"] = {
+        f"s{i}": {"secs": 1.0, "count": 1} for i in range(LEDGER_DAY_STATE_CAP)
+    }
+    t0, t1 = _utc(2026, 6, 10, 11, 0), _utc(2026, 6, 10, 11, 1)
+    c._fold_visit(ledger, "overflow", t0, t1)
+    assert "overflow" not in ledger.daily["2026-06-10"]
+    c._fold_visit(ledger, "s0", t0, t1)
+    assert ledger.daily["2026-06-10"]["s0"]["secs"] == 61.0
+    await c.async_shutdown()

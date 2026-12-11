@@ -59,6 +59,7 @@ from .const import (
     EVENT_DOMINANT_CHANGED,
     EVENT_NEW_STATE,
     FRAMES,
+    LEDGER_DAY_STATE_CAP,
     MODE_ALL,
     SCAN_INTERVAL,
 )
@@ -568,6 +569,8 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         coalesce = self._last_fold is not None and self._last_fold[0] == state
         for i, (day_iso, secs) in enumerate(segments):
             day_bucket = ledger.daily.setdefault(day_iso, {})
+            if state not in day_bucket and len(day_bucket) >= LEDGER_DAY_STATE_CAP:
+                continue  # F-13: day full of distinct states — time unaccounted
             row = day_bucket.setdefault(state, {"secs": 0.0, "count": 0})
             row["secs"] = float(row["secs"]) + secs
             # Count the visit once, on the day it began (§4) — unless this
