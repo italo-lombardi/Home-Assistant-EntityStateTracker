@@ -219,22 +219,48 @@ TRIGGERS_FOUND = _triggers_found()
 
 
 def _payloads() -> dict[str, set[str]]:
-    """event type -> payload keys, from every ``bus.async_fire`` in coordinator.py."""
+    """event type -> payload keys, from coordinator.py.
+
+    Edges are built as ``(EVENT_X, {...})`` tuples and fired later in one loop
+    (P-04), other events via ``bus.async_fire(EVENT_X, {...})`` directly; both
+    shapes are read. The generic ``async_fire(event, payload)`` loop over the
+    collected tuples has Name args and is skipped. At least one pair must be
+    found per event constant the code fires, so a new emission shape fails here
+    rather than silently dropping out of the check.
+    """
     tree = ast.parse((PKG / "coordinator.py").read_text(encoding="utf-8"))
     out: dict[str, set[str]] = {}
+
+    def _event_names(node: ast.expr) -> list[ast.Name]:
+        cands = [node.body, node.orelse] if isinstance(node, ast.IfExp) else [node]
+        return [
+            c for c in cands if isinstance(c, ast.Name) and c.id.startswith("EVENT_")
+        ]
+
     for n in ast.walk(tree):
-        if not (
-            isinstance(n, ast.Call)
-            and getattr(n.func, "attr", "") == "async_fire"
-            and len(n.args) == 2
-        ):
+        if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "async_fire":
+            pair = n.args if len(n.args) == 2 else None
+        elif isinstance(n, ast.Tuple) and len(n.elts) == 2:
+            pair = n.elts
+        else:
             continue
-        first, payload = n.args
-        names = [first.body, first.orelse] if isinstance(first, ast.IfExp) else [first]
-        assert isinstance(payload, ast.Dict), f"coordinator.py:{n.lineno} not a dict"
+        if pair is None:
+            continue
+        first, payload = pair
+        names = _event_names(first)
+        if not names or not isinstance(payload, ast.Dict):
+            continue
         keys = {k.value for k in payload.keys if isinstance(k, ast.Constant)}
         for name in names:
             out.setdefault(getattr(const, name.id), set()).update(keys)
+    fired = {
+        getattr(const, n.id)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Name)
+        and n.id.startswith("EVENT_")
+        and hasattr(const, n.id)
+    }
+    assert fired <= set(out), f"events with no extractable payload: {fired - set(out)}"
     return out
 
 
