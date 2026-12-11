@@ -850,6 +850,15 @@ These need two genuinely distinct states that differ only by case or `_`/space
 (an unusual entity). Avoid configuring such an entity by state name, or keep the
 exact spelling the entity reports.
 
+**All-states mode on a high-cardinality entity grows the ledger.** The per-day
+ledger stores one bucket per distinct state per local day, with no cap on the
+number of states per day (the 10,000 cap in §6 bounds only the `new_state`
+seen-set). Tracking an entity that reports free-form or numeric values
+(for example a sensor with a fresh reading each minute) in all-states mode makes
+each day's bucket large, and the whole document is rewritten on each dirty
+flush, for up to 400 days. Track such entities in specific-states mode, or do
+not track them.
+
 ---
 
 ## 10. Repair issues
