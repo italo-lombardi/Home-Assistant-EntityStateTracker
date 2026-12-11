@@ -11,6 +11,8 @@
 const CARD_VERSION = "0.3.0";
 
 // Every user-visible string the card renders. `{name}` = interpolated value.
+// Count-bearing strings are plural families `<base>_<category>`, one key per
+// CLDR plural category of the locale (Intl.PluralRules); `_other` is required.
 // Only `en` ships here; other locales (same key set, same placeholders — a test
 // enforces it) are added from translator output. Entity ids, state values and
 // frame labels are NOT in here: HA / the backend already localize those.
@@ -31,9 +33,12 @@ export const CARD_STRINGS = {
     tracking_unavailable: "Tracking: {name} · unavailable",
     tracking_now: "Tracking: {name} · now {state}",
     since_time: "since {time}",
-    changed_min_ago: "changed {n} min ago",
-    changed_h_ago: "changed {n} h ago",
-    changed_d_ago: "changed {n} d ago",
+    changed_min_ago_one: "changed {n} min ago",
+    changed_min_ago_other: "changed {n} min ago",
+    changed_h_ago_one: "changed {n} h ago",
+    changed_h_ago_other: "changed {n} h ago",
+    changed_d_ago_one: "changed {n} d ago",
+    changed_d_ago_other: "changed {n} d ago",
     data_since: "since {date}",
     duration_s: "{n} s",
     duration_min: "{n} min",
@@ -56,8 +61,9 @@ export const CARD_STRINGS = {
     column_frame: "Frame",
     column_duration: "Duration",
     slice_no_data: "No data",
-    slice_other: "other",
-    more_states: "… {count} more",
+    slice_untracked: "other",
+    more_states_one: "… {count} more",
+    more_states_other: "… {count} more",
     editor_tracker: "Tracker",
     editor_tracker_not_found: "{id} (not found)",
     editor_no_trackers:
@@ -88,19 +94,21 @@ export const CARD_STRINGS = {
   },
 };
 
-// The CARD_STRINGS table for the user's HA language: exact tag ("pt-BR",
+// The CARD_STRINGS locale for the user's HA language: exact tag ("pt-BR",
 // "zh-Hans"), then its base ("pt"), then Chinese script (zh-TW/zh-HK/zh-MO →
 // zh-Hant, any other zh → zh-Hans), then English.
-function cardStrings(hass) {
+function cardLocale(hass) {
   const lang = hass?.locale?.language || hass?.language || "en";
   const base = lang.split("-")[0];
   const zh = /^zh-(hant|tw|hk|mo)\b/i.test(lang) ? "zh-Hant" : "zh-Hans";
-  return (
-    CARD_STRINGS[lang] ||
-    CARD_STRINGS[base] ||
-    (base === "zh" && CARD_STRINGS[zh]) ||
-    CARD_STRINGS.en
-  );
+  if (CARD_STRINGS[lang]) return lang;
+  if (CARD_STRINGS[base]) return base;
+  if (base === "zh" && CARD_STRINGS[zh]) return zh;
+  return "en";
+}
+
+function cardStrings(hass) {
+  return CARD_STRINGS[cardLocale(hass)];
 }
 
 // Translate `key`, filling `{name}` placeholders from `vars`. A placeholder
@@ -113,6 +121,14 @@ export function t(hass, key, vars) {
     .split(/\{(\w+)\}/)
     .map((p, i) => (i % 2 ? vars[p] ?? `{${p}}` : p));
   return parts.some((p) => typeof p === "object") ? parts : parts.join("");
+}
+
+// Plural form of family `base` for `count`: `<base>_<category>` by the
+// locale's CLDR rules (Intl.PluralRules), else `<base>_other`.
+export function tn(hass, base, count, vars) {
+  const locale = cardLocale(hass);
+  const key = `${base}_${new Intl.PluralRules(locale).select(count)}`;
+  return t(hass, key in CARD_STRINGS[locale] ? key : `${base}_other`, vars);
 }
 
 console.info(
@@ -416,10 +432,9 @@ function fmtPct(pct) {
   return `${n.toFixed(1)}%`;
 }
 
-// "1 visit" / "N visits". ponytail: one/other only; languages with more plural
-// forms (ru, pl, …) get the "other" form for 2+, until a real need appears.
+// "1 visit" / "N visits", in the locale's plural form.
 function visitsText(hass, count) {
-  return t(hass, count === 1 ? "visits_one" : "visits_other", { count });
+  return tn(hass, "visits", count, { count });
 }
 
 // The time zone dates are shown in, as HA's own frontend resolves it: the
@@ -465,11 +480,11 @@ function fmtLastChanged(iso, hass) {
     });
   }
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 60) return t(hass, "changed_min_ago", { n: mins });
+  if (mins < 60) return tn(hass, "changed_min_ago", mins, { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return t(hass, "changed_h_ago", { n: hrs });
+  if (hrs < 24) return tn(hass, "changed_h_ago", hrs, { n: hrs });
   const days = Math.floor(hrs / 24);
-  return t(hass, "changed_d_ago", { n: days });
+  return tn(hass, "changed_d_ago", days, { n: days });
 }
 
 // Tooltip identity: one state appears in every frame row, so the label alone
@@ -2083,7 +2098,7 @@ class EntityStateTrackerCard extends LitElement {
     const pctOf = (secs) => (denom > 0 ? (secs / denom) * 100 : null);
     const slices = inSlices.map((s) => ({ ...s, pct: pctOf(s.secs) }));
     slices.push({
-      state: t(this.hass, "slice_other"),
+      state: t(this.hass, "slice_untracked"),
       secs: other,
       pct: pctOf(other),
       color: "var(--est-bar-bg-alt)",
@@ -2432,7 +2447,9 @@ class EntityStateTrackerCard extends LitElement {
     return [
       ...shown,
       {
-        state: t(this.hass, "more_states", { count: hidden.length }),
+        state: tn(this.hass, "more_states", hidden.length, {
+          count: hidden.length,
+        }),
         secs,
         pct,
         color: "var(--est-bar-bg-alt)",

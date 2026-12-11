@@ -10,6 +10,7 @@ import { Card } from "./_harness.mjs";
 import {
   CARD_STRINGS,
   t,
+  tn,
 } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
 
 const SRC = readFileSync(
@@ -92,12 +93,12 @@ test("t: fills {placeholders}; a template value yields render parts", () => {
 });
 
 // Source text after the CARD_STRINGS table, i.e. the code that uses it.
-const CODE = SRC.slice(SRC.indexOf("function cardStrings("));
+const CODE = SRC.slice(SRC.indexOf("function cardLocale("));
 
-// Every t(…) / tr(…) call, with its full argument text (paren-balanced).
+// Every t(…) / tr(…) / tn(…) call, with its full argument text (paren-balanced).
 function calls() {
   const out = [];
-  for (const m of CODE.matchAll(/\b(?:t|tr)\(/g)) {
+  for (const m of CODE.matchAll(/\b(?:t|tr|tn)\(/g)) {
     let depth = 0;
     let i = m.index + m[0].length - 1;
     for (; i < CODE.length; i++) {
@@ -109,39 +110,115 @@ function calls() {
   return out;
 }
 
-test("every t() key used in the card exists in CARD_STRINGS.en", () => {
+const literals = (c) => [...c.matchAll(/"([a-z][a-z0-9_]*)"/g)].map((m) => m[1]);
+
+test("every t()/tn() key used in the card exists in CARD_STRINGS.en", () => {
   const used = new Set();
   for (const c of calls()) {
-    for (const [, key] of c.matchAll(/"([a-z][a-z0-9_]*)"/g)) used.add(key);
+    // tn(hass, "base", …) names a plural family: `<base>_other` must exist.
+    for (const k of literals(c)) used.add(c.startsWith("tn(") ? `${k}_other` : k);
   }
   assert.ok(used.size > 40, `scan found only ${used.size} keys`);
   const missing = [...used].filter((k) => !(k in CARD_STRINGS.en));
   assert.deepEqual(missing, []);
 });
 
+const CATEGORIES = ["zero", "one", "two", "few", "many", "other"];
+const PLURAL_RE = new RegExp(`^(.+)_(${CATEGORIES.join("|")})$`);
+
+// Plural families of en: base → its `_other` text. A key is plural when it
+// ends in a CLDR category and its `<base>_other` sibling exists.
+const FAMILIES = Object.fromEntries(
+  Object.keys(CARD_STRINGS.en)
+    .map((k) => PLURAL_RE.exec(k)?.[1])
+    .filter((b) => b && `${b}_other` in CARD_STRINGS.en)
+    .map((b) => [b, CARD_STRINGS.en[`${b}_other`]])
+);
+const familyOf = (k) => {
+  const b = PLURAL_RE.exec(k)?.[1];
+  return b in FAMILIES ? b : null;
+};
+
 test("every CARD_STRINGS.en key is used by the card (no dead strings)", () => {
   const unused = Object.keys(CARD_STRINGS.en).filter(
-    (k) => !CODE.includes(`"${k}"`)
+    (k) => !CODE.includes(`"${familyOf(k) ?? k}"`)
   );
   assert.deepEqual(unused, []);
 });
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-test("every locale table has exactly the en keys and placeholders", () => {
-  const enKeys = Object.keys(CARD_STRINGS.en).sort();
+// Problems with one locale table vs en: every non-plural en key, exactly; for
+// each plural family exactly the locale's CLDR categories (which always
+// include `other`); same {placeholders} as the en counterpart.
+function localeProblems(loc, table) {
+  const problems = [];
+  const cats = new Intl.PluralRules(loc).resolvedOptions().pluralCategories;
+  const expected = new Set();
+  for (const k of Object.keys(CARD_STRINGS.en)) if (!familyOf(k)) expected.add(k);
+  for (const b of Object.keys(FAMILIES)) for (const c of cats) expected.add(`${b}_${c}`);
+  for (const k of expected) if (!(k in table)) problems.push(`missing ${k}`);
+  for (const k of Object.keys(table)) {
+    if (!expected.has(k)) {
+      problems.push(`extra ${k}`);
+      continue;
+    }
+    if (typeof table[k] !== "string") {
+      problems.push(`${k} not a string`);
+      continue;
+    }
+    const b = familyOf(k);
+    const en = b ? FAMILIES[b] : CARD_STRINGS.en[k];
+    if (placeholders(table[k]).join() !== placeholders(en).join())
+      problems.push(`${k} placeholders`);
+  }
+  return problems;
+}
+
+test("every locale table matches the en keys, plural categories and placeholders", () => {
+  assert.ok(Object.keys(FAMILIES).length >= 5, "plural families not detected");
   for (const [loc, table] of Object.entries(CARD_STRINGS)) {
     assert.ok(LOCALES.includes(loc), `unsupported locale ${loc}`);
-    assert.deepEqual(Object.keys(table).sort(), enKeys, `${loc} key set`);
-    for (const k of enKeys) {
-      assert.equal(typeof table[k], "string", `${loc}.${k}`);
-      assert.deepEqual(
-        placeholders(table[k]),
-        placeholders(CARD_STRINGS.en[k]),
-        `${loc}.${k} placeholders`
-      );
-    }
+    assert.deepEqual(localeProblems(loc, table), [], loc);
   }
+});
+
+test("parity check: plural categories follow each language's CLDR rules", () => {
+  const plain = Object.fromEntries(
+    Object.entries(CARD_STRINGS.en).filter(([k]) => !familyOf(k))
+  );
+  const forms = (cats) =>
+    Object.fromEntries(
+      Object.keys(FAMILIES).flatMap((b) =>
+        cats.map((c) => [`${b}_${c}`, FAMILIES[b]])
+      )
+    );
+  // ru: one/few/many/other; ja: other only.
+  assert.deepEqual(localeProblems("ru", { ...plain, ...forms(["one", "few", "many", "other"]) }), []);
+  assert.deepEqual(localeProblems("ja", { ...plain, ...forms(["other"]) }), []);
+  // Missing a category the language has, or carrying one it does not, fails.
+  assert.ok(localeProblems("ru", { ...plain, ...forms(["one", "other"]) }).includes("missing visits_few"));
+  assert.ok(localeProblems("ja", { ...plain, ...forms(["one", "other"]) }).includes("extra visits_one"));
+  // A missing non-plural key fails.
+  const { column_frame, ...short } = plain;
+  assert.ok(localeProblems("ja", { ...short, ...forms(["other"]) }).includes("missing column_frame"));
+});
+
+test("tn: picks the CLDR plural form, falling back to _other", () => {
+  assert.equal(tn(undefined, "visits", 1, { count: 1 }), "1 visit");
+  assert.equal(tn(undefined, "visits", 0, { count: 0 }), "0 visits");
+  assert.equal(tn(undefined, "visits", 2, { count: 2 }), "2 visits");
+  const ru = { ...CARD_STRINGS.en, visits_one: "{count} визит", visits_few: "{count} визита", visits_many: "{count} визитов", visits_other: "{count} визита*" };
+  delete ru.visits_two;
+  withLocales({ ru, ja: { ...CARD_STRINGS.en, visits_other: "{count} 回" } }, () => {
+    const h = lang("ru");
+    assert.equal(tn(h, "visits", 1, { count: 1 }), "1 визит");
+    assert.equal(tn(h, "visits", 3, { count: 3 }), "3 визита");
+    assert.equal(tn(h, "visits", 5, { count: 5 }), "5 визитов");
+    assert.equal(tn(h, "visits", 21, { count: 21 }), "21 визит");
+    // ja has only "other"; even a stray _one key would be ignored.
+    assert.equal(tn(lang("ja"), "visits", 1, { count: 1 }), "1 回");
+  });
 });
 
 test("card renders the user's language end to end", () => {
