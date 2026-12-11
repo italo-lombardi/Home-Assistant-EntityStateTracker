@@ -394,13 +394,15 @@ automation:
         title: Heating — last 7 days
         message: >
           Boiler ran for
-          {{ (states('sensor.entity_state_tracker_boiler_duration_last_7_days') | float(0)
-              / 3600) | round(1) }} h in the last 7 days
+          {{ states('sensor.entity_state_tracker_boiler_duration_last_7_days') | float(0)
+             | round(1) }} h in the last 7 days
           ({{ state_attr('sensor.entity_state_tracker_boiler_duration_last_7_days',
                          'percent') }}% of the window).
 ```
 
-> **Tip:** instead of the `/ 3600 | round(1)` math above, read the pre-formatted **`duration_text`** attribute for a human string that matches what the HA UI shows:
+> **The state is already in hours.** The duration sensor stores seconds but publishes its state in its display unit, hours, so no `/ 3600` is needed. If you changed the sensor's unit in its entity settings, the state follows that unit; the `duration_seconds` attribute is always seconds.
+>
+> **Tip:** instead of the `| round(1)` math above, read the pre-formatted **`duration_text`** attribute for a human string that matches what the HA UI shows:
 >
 > ```jinja
 > Boiler ran for {{ state_attr('sensor.entity_state_tracker_boiler_duration_last_7_days', 'duration_text').hm }} in the last 7 days.
@@ -425,7 +427,7 @@ automation:
   trigger:
     - platform: numeric_state
       entity_id: sensor.entity_state_tracker_solar_pump_duration_last_30_days
-      below: 3600          # ran less than 1 h in 30 days
+      below: 1             # state is in hours: ran less than 1 h in 30 days
   condition:
     - condition: template
       value_template: >
@@ -463,8 +465,8 @@ automation:
       data:
         message: >
           Boiler ran
-          {{ (states('sensor.entity_state_tracker_boiler_duration_this_month') | float(0)
-              / 3600) | round(1) }} h this month so far.
+          {{ states('sensor.entity_state_tracker_boiler_duration_this_month') | float(0)
+             | round(1) }} h this month so far.
 ```
 
 ---
