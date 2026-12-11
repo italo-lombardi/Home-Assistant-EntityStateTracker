@@ -1,7 +1,9 @@
 name: Validate
 
 on:
+  # PR branches are covered by pull_request; pushing them too ran CI twice.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
