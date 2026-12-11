@@ -4721,6 +4721,38 @@ def ec56_frame_label_attribute():
     return entry, eid
 
 
+def ec57_fresh_tracker_shows_live_state_without_a_write():
+    """EC57: a brand-new tracker shows the entity's live state within seconds,
+    with NO state write after creation.
+
+    The first coordinator refresh runs before the at-start seed, and a recorder
+    that has not committed the entity's first row yet makes that refresh compute an
+    empty window (breakdown ``unknown``). The refresh scheduled after the seed
+    fixes it within the 0.5 s debounce. EC52 used to pass only because its
+    ``ss(eid, ...)`` (different attributes) raised an attribute-only state_changed
+    that happened to trigger a refresh; this EC does not write, so it cannot lean
+    on that. Poll every second for 10 s: the 60 s poll cannot be what fixes it.
+    """
+    print(
+        "\n=== EC57: fresh tracker shows the live state, no write after creation ===",
+        flush=True,
+    )
+    eid = make_entity("freshlive", "alpha")
+    entry = create_tracker(eid, "all_states", frames={"today": True})
+    reg = wait_entities(entry, min_count=1)
+    bd = eid_for(entry, "today", M_BREAKDOWN, reg)
+    chk("EC57 today breakdown sensor exists", bd is not None, True)
+    if not bd:
+        return entry, eid
+    dom = wait_for(lambda: gs(bd).get("state"), "alpha", timeout=10, interval=1)
+    chk(
+        "EC57 breakdown shows the live state within 10 s (no attribute write)",
+        dom,
+        "alpha",
+    )
+    return entry, eid
+
+
 def main():
     print("=== Entity State Tracker smoke tests ===", flush=True)
     print(f"BASE={BASE}  FAST={FAST}  WS={_WS_AVAILABLE}  RUN={RUN}", flush=True)
@@ -4869,6 +4901,9 @@ def main():
 
         if ec_enabled(56):
             run_ec(ec56_frame_label_attribute)
+
+        if ec_enabled(57):
+            run_ec(ec57_fresh_tracker_shows_live_state_without_a_write)
 
         # EC12 last — it restarts HA.
         if ec_enabled(12):
