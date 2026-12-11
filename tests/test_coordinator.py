@@ -3488,3 +3488,33 @@ async def test_flush_clears_dirty_before_the_save_so_a_fold_during_it_survives(
         await c._async_flush()
     assert c._dirty is True  # the in-flight fold is still owed a write
     await c.async_shutdown()
+
+
+async def test_tick_resuming_after_shutdown_does_not_flush(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-37: a tick suspended on the recorder when the entry unloads must not
+    fire edges, prune or flush its stale ledger over the reloaded one."""
+    now = _utc(2026, 6, 10, 12)
+    c = await _prime(hass, all_states_config_entry, now, patch_recorder)
+    _unsub_live(c)
+    before = c.data
+
+    async def _query_then_unload(*_args: Any) -> list:
+        c._shutdown_requested = True  # unload landed mid-query
+        return []
+
+    patch_recorder.mock.side_effect = _query_then_unload
+    c._dirty = True
+    with (
+        patch.object(c, "_async_flush", new=AsyncMock()) as flush,
+        patch.object(c, "_prune_ledger") as prune,
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+    ):
+        result = await c._async_update_data()
+
+    assert result is before
+    flush.assert_not_awaited()
+    prune.assert_not_called()  # edges fire after prune, so none fired either

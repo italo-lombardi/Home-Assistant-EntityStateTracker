@@ -904,6 +904,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         floors = self._rolling_floors(rolling, now)
         query_start = min([today_midnight_utc, *floors.values()])
         states = await self._window_states(ledger, query_start, now)
+        if self._shutdown_requested:
+            # Unloaded (e.g. an options reload) while the query was in flight: a
+            # new coordinator now owns the ledger file. Firing edges, raising
+            # issues or flushing this stale ledger over it would be wrong (F-37).
+            return self.data
 
         def _blocks(start_utc: dt.datetime) -> dict[str, dict[str, float]]:
             """Accumulate [start_utc, now) from the shared states list."""
