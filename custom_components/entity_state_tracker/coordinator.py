@@ -32,7 +32,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_HOME, STATE_NOT_HOME
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -59,6 +59,7 @@ from .const import (
     EVENT_DOMINANT_CHANGED,
     EVENT_NEW_STATE,
     FRAMES,
+    LEDGER_DAY_STATE_CAP,
     MODE_ALL,
     SCAN_INTERVAL,
 )
@@ -188,6 +189,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # One-time guard: True once _seen hit _SEEN_CAP, so the "cap reached"
         # warning logs once, not per subsequent new state (S4).
         self._seen_cap_hit = False
+        # Every state name the tracker knows (durable _seen + ledger keys),
+        # refreshed each tick: config states resolve against this ONE set, so a
+        # frame's result never depends on which keys its window happens to hold.
+        self.known_states: set[str] = set()
         # One-time guard: True once the recorder-retention warning has logged,
         # so the "keep_days unavailable" diagnostic fires once per coordinator,
         # not once per tick when the recorder is off (rolling-frame seam).
@@ -280,6 +285,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         self._reconcile_min_state_duration(self._ledger)
         await self._async_backfill()
+        # Rebuild the open visit's span from the recorder BEFORE the first refresh:
+        # a restored anchor older than the recorder's rows (a state change while HA
+        # was down or booting) would otherwise be painted over by the overlay.
+        await self._async_replay_recorder_gap()
         # Backfill populates ledger.daily with the real recorded state names on a
         # fresh install — states the pre-backfill seed (line above) could not know.
         # Union them into _seen so the heal below snaps against them on the FIRST
@@ -293,8 +302,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # boot and rewrites the entry only when something actually changed.
         self._heal_config_states()
 
-    @callback
-    def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
+    async def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
         """Wire the live state-change subscription (runs at HA start).
 
         The canceller is owned solely by :meth:`async_shutdown` (itself an
@@ -304,9 +312,22 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         canceller again, raising ``ValueError: list.remove(x): x not in list``
         and aborting the unload, which strands the reloaded entities.
         """
+        self._seed_open_visit()
+        # Whatever the entity did between the load-time replay and now (a boot-time
+        # unavailable blip) is in the recorder: fold it before the live catch-up.
+        # Best effort — a failed query leaves the live catch-up below to cover it.
+        try:
+            await self._async_replay_recorder_gap()
+        except (HomeAssistantError, OSError, SQLAlchemyError) as err:
+            _LOGGER.warning(
+                "Entity State Tracker: %s recorder replay at start failed: %s",
+                self.entity_id,
+                err,
+            )
+        if self._shutdown_requested:  # unloaded while the query was in flight
+            return
         # Reconcile and subscribe in ONE synchronous section: no await between
         # them, so no state change can land in the gap and be lost.
-        self._seed_open_visit()
         self._reconcile_live_state()
         self._unsub_state = async_track_state_change_event(
             self.hass, [self.entity_id], self._handle_state_change
@@ -317,6 +338,48 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # visit is anchored (the seed's zero-second slice makes the live state show
         # at once). Before F-04 an attribute-only update happened to do this.
         self._debouncer.async_schedule_call()
+
+    async def _async_replay_recorder_gap(self) -> None:
+        """Fold the entity's recorded changes since the stored anchor (restart).
+
+        The anchor (``last_state`` @ ``last_changed_ts``) is the open visit. While
+        HA was down or booting the entity can leave that state and come back
+        (``on`` → ``unavailable`` → ``on``): comparing only the state at start sees
+        no change, so the whole span would be booked to the stale state. The
+        recorder has the rows — replay each real change after the anchor through
+        :meth:`_apply_transition` (counts, ``_seen``, ``min_state_duration``, the
+        split at local midnights), exactly as the live handler would have. A
+        trailing ``unavailable`` row is the shutdown marker, not a visit (R4), and
+        is dropped like backfill does while the entity is still absent or unavailable.
+        Rows are read from the anchor on, so the
+        head baked up to ``_head_end`` is never re-read. Recorder off → no-op; a
+        recorder lagging behind the live state is caught up by
+        :meth:`_reconcile_live_state`.
+        """
+        ledger = self._ledger
+        anchor = _parse_ts(ledger.last_changed_ts) if ledger else None
+        now = dt_util.utcnow()
+        if ledger is None or ledger.last_state is None or anchor is None:
+            return
+        if anchor >= now:
+            return
+        rows = await query_recorder(self.hass, self.entity_id, anchor, now)
+        if not rows or self._shutdown_requested:
+            return
+        # A trailing ``unavailable`` row is HA's shutdown marker only while the
+        # entity is still absent/unavailable; once it is live again that row is a
+        # real gap the recorder has not yet followed up (commit lag) — keep it.
+        live = self.hass.states.get(self.entity_id)
+        if live is None or live.state.lower() == "unavailable":
+            rows = carry_forward_states(rows)
+        for row in rows:
+            # The recorder's synthetic start-time row sits AT the anchor (it is the
+            # open visit itself); only later rows are changes.
+            when = row.last_changed
+            name = row.state.lower()
+            if when <= anchor or name == ledger.last_state:
+                continue
+            self._apply_transition(ledger, name, when)
 
     @callback
     def _reconcile_live_state(self) -> None:
@@ -331,8 +394,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         Same state → untouched. Different → fold ``[stale ts, max(stale ts,
         live.last_changed))`` to the stale state and re-anchor at the live state,
         through :meth:`_apply_transition` (so ``_seen``/first-seen/stamps behave as
-        for an event). No live state (entity absent) → today's behaviour. Flaps
-        between the stale anchor and ``live.last_changed`` are invisible here.
+        for an event). No live state (entity absent) → today's behaviour. Changes
+        between the stale anchor and ``live.last_changed`` were already folded
+        from the recorder by :meth:`_async_replay_recorder_gap`; only what it
+        had not committed yet is invisible here.
         """
         ledger = self._ledger
         live = self.hass.states.get(self.entity_id)
@@ -553,10 +618,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             # a reload already rebuilds the coordinator with _last_fold=None.)
             if self._last_fold is not None:
                 prev_state, prev_day = self._last_fold
-                row = ledger.daily.setdefault(prev_day, {}).setdefault(
-                    prev_state, {"secs": 0.0, "count": 0}
-                )
-                row["secs"] = float(row["secs"]) + total_secs
+                bucket = ledger.daily.setdefault(prev_day, {})
+                # F-13: the predecessor may itself have been capped out.
+                if prev_state in bucket or len(bucket) < LEDGER_DAY_STATE_CAP:
+                    row = bucket.setdefault(prev_state, {"secs": 0.0, "count": 0})
+                    row["secs"] = float(row["secs"]) + total_secs
             # else: leading glitch, unattributable — drop.
             return
 
@@ -568,6 +634,8 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         coalesce = self._last_fold is not None and self._last_fold[0] == state
         for i, (day_iso, secs) in enumerate(segments):
             day_bucket = ledger.daily.setdefault(day_iso, {})
+            if state not in day_bucket and len(day_bucket) >= LEDGER_DAY_STATE_CAP:
+                continue  # F-13: day full of distinct states — time unaccounted
             row = day_bucket.setdefault(state, {"secs": 0.0, "count": 0})
             row["secs"] = float(row["secs"]) + secs
             # Count the visit once, on the day it began (§4) — unless this
@@ -801,6 +869,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
           real recorded state. An unmatched value is left as-is (the entity may
           not have emitted it yet; the runtime fold still covers it, and a later
           boot re-snaps once it appears).
+        * Only a drift of the SAME state heals (G-09): a target another config
+          value already names is left alone (``on_hold`` + ``on hold``), and so is
+          ``home``/``not_home`` on a person/device tracker, a real state of its own
+          that may simply not be recorded yet.
         * In-memory ``self.tracked_states``/``self.target_states`` are updated for
           THIS boot so the current session uses the healed values immediately,
           independent of the entry rewrite's reload.
@@ -812,15 +884,32 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         real_states = sorted(self._seen)
         if not real_states:
             return
+        # States the source can report without having done so yet: never snap one
+        # of these onto a fold-equal sibling (``not_home`` onto a zone "Not home").
+        # ponytail: only the zone domains' built-ins; an enum's `options` would be
+        # the next source if another domain shows the same collision.
+        intrinsic = (
+            {STATE_HOME, STATE_NOT_HOME}
+            if self.entity_id.split(".")[0] in ("person", "device_tracker")
+            else set()
+        )
 
         def _snap(values: list[str] | None) -> tuple[list[str] | None, bool]:
             if not values:
                 return values, False
             out: list[str] = []
             changed = False
-            for v in values:
+            for i, v in enumerate(values):
                 real = match_state(v, real_states)
-                if real is not None and real != v:
+                # Heal only a drift of the SAME state: skip a target another config
+                # value already names, and a value that is a state of its own (G-09).
+                claimed = {o.strip().lower() for j, o in enumerate(values) if j != i}
+                if (
+                    real is not None
+                    and real != v
+                    and real not in claimed
+                    and v.strip().lower() not in intrinsic
+                ):
                     changed = True
                     out.append(real)
                 else:
@@ -987,6 +1076,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             now.astimezone(self.tz).date(), dt.time(), tzinfo=self.tz
         ).astimezone(dt.UTC)
         data_start_iso = min(ledger.daily) if ledger.daily else None
+        self.known_states = self._seen | self._ledger_seen_states(ledger)
 
         # ONE recorder query per tick (P2). Every open frame's recent portion is
         # a sub-window of the widest span we need: the today-slice
@@ -1076,6 +1166,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                     mode=self.mode,
                     tracked_states=self.tracked_states,
                     target_states=self.target_states,
+                    known_states=self.known_states,
                     prior_dominant=prior_dominant,
                     ledger_upper_local_day=ledger_upper_local_day,
                     ledger_last_updated_day=ledger.last_updated_day,

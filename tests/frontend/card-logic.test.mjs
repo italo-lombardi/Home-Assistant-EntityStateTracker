@@ -384,3 +384,21 @@ test("selectedFrames: a single `frames: today` string counts as one frame (P-13)
   // An explicit empty list still means all frames and ignores legacy `frame`.
   assert.deepEqual(selectedFrames({ frames: [], frame: "today" }), []);
 });
+
+// -----------------------------------------------------------------------------
+// Numbers follow the HA language; a bad language tag falls back, never throws
+// -----------------------------------------------------------------------------
+import { fmtNum, fmtPct } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+test("fmtNum/fmtPct/fmtDuration: HA-language decimals + bad-tag fallback", () => {
+  const de = { locale: { language: "de" } };
+  assert.equal(fmtNum(1.5, 1, de), "1,5");
+  assert.equal(fmtPct(12.34, de), "12,3 %");
+  assert.equal(fmtPct(0.01, de), "<0,1 %");
+  assert.equal(fmtPct(12.34), "12.3%");
+  assert.equal(fmtPct(0.01), "<0.1%");
+  assert.match(fmtDuration(5400, de), /^1,5 /);
+  const bad = { locale: { language: "not a tag!" } };
+  assert.equal(fmtNum(1.5, 1, bad), "1.5");
+  assert.equal(fmtPct(12.34, bad), "12.3%");
+});

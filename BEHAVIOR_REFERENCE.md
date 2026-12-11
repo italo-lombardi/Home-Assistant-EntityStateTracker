@@ -245,8 +245,9 @@ entity ids are in §13.
 - **Currently-in-state** (specific mode, only when a tracked set is configured;
   one per tracker, frame-agnostic). `is_on` reads the **source entity's live
   state** straight from Home Assistant — not the ledger's last recorded state,
-  which can lag on boot — and compares it to the tracked set with case and
-  separator folding, so a live `City Centre` matches a configured `city_centre`.
+  which can lag on boot — and matches it to the tracked set exactly as the
+  frame sensors do (state-name matching, §4), so a live `City Centre` matches a
+  configured `city_centre`.
   It subscribes to the source's state changes and repaints on every edge, and
   publishes once at add time, so it is correct the instant the tracker loads
   (even across a restart with no transition) without waiting for the next
@@ -526,9 +527,21 @@ closed frame with no data, reports `None`. This hysteresis lives in the frame ma
 time an edge reaches the trigger emitter it is already debounced — no second
 debounce is applied there.
 
+**State-name matching.** A configured state resolves to the one real state it
+denotes: its exact (case-insensitive) recorded name first; else the single known
+state that folds to the same name (`_` versus space and case, so a configured
+`city_centre` finds the recorded `city centre`); else, when two or more do,
+nothing. It resolves against **every state the tracker knows** (the durable
+seen-set plus every stored day), not just the states present in one frame's
+window, so every frame, the duration, breakdown and count attributes, and the
+in-a-tracked-state binary sensor all read the same real state. The setup heal
+that rewrites a drifted config onto its recorded spelling skips a target another
+configured state already names, and never rewrites `home`/`not_home` on a person
+or device tracker (states it can report before it ever has).
+
 **Compliance.** The tracked-state share and the target-set share each resolve
-every configured state to the one real recorded key it denotes, sum exactly on
-those keys, round, and clamp to 0–100. The 100 cap guards against sub-second
+every configured state to the one real recorded key it denotes (state-name
+matching above), sum exactly on those keys, round, and clamp to 0–100. The 100 cap guards against sub-second
 seam/rounding noise rendering as a nonsensical "137% compliance"; it is not a
 substitute for the overflow diagnostic, which still surfaces a real over-count
 via `unaccounted_seconds` and a coordinator warning.
@@ -680,7 +693,9 @@ persisted** — so a restart may re-announce a long-dormant state. A notificatio
 automation built off `new_state` will therefore re-fire for a state it already
 announced before the restart; dedupe in the automation if that is unwanted. The set is
 capped at 10,000 distinct states; past the cap, new-state tracking and
-announcing stop and a single warning is logged. The event fires the bus event
+announcing stop and a single warning is logged. A state first seen while
+Home Assistant was down is announced during startup, possibly before your
+automations are listening, so that one event can be missed. The event fires the bus event
 only — it deliberately raises no persistent notification; build one in an
 automation off the event if you want it.
 
@@ -765,7 +780,7 @@ visit counts are best-effort and heal forward):
   visit is never counted and its seconds are split between the two states;
 - the recorder commits a few seconds late, so a transition in the last seconds
   before the head is baked can be missing from it: those seconds stay booked to
-  the previous state.
+  the previous state;
 - if a setup retry or a crash interrupts a `min_state_duration` rebuild after
   the marker has advanced (the restored open visit is already anchored), the
   retry bakes no head, so today's stretch before that restart is missing from
@@ -787,20 +802,37 @@ ledger: it is recomputed fresh from the recorder every tick. An open visit's
 pre-boundary tail is carried into closed days at read time only (§4), so the
 eventual real fold can't double-count it.
 
-**Catching up at start.** The live subscription is wired once Home Assistant has
-*started* (not at core start), and only sees changes from then on. At that
-moment, in the same step as the subscription (nothing can land between them), the
-restored open visit is reconciled with the entity's current state. If they match,
-nothing is touched. If they differ, the time from the stored anchor up to the live
-state's own `last_changed` is credited to the stored (stale) state, and the anchor
-moves to the live state — through the same path as a live transition, so a state
-first seen here is recorded as seen and, in all-states mode, announced like any
-other new state. An entity that is absent at start keeps the stored anchor. State
-changes made *between* the stored anchor and the live state's `last_changed`
-(flaps while Home Assistant was down or booting, before it was *started*) are not
-visible to this step: that whole span is credited to the stale state, and any
-intermediate states are lost from the closed-day ledger (the recorder still has
-them, so open-day frames read them correctly until the day closes).
+**Catching up at start.** The restored open visit (the stored `last_state` and
+its anchor) can be stale: the entity may have left that state and come back while
+Home Assistant was down or booting (`on` → `unavailable` → `on`), and comparing
+only the state at start would see no change and book the whole span to the stale
+state. So the span from the anchor to now is **rebuilt from the recorder**, at
+setup (before the first refresh) and again at Home Assistant start: every real
+state change the recorder holds after the anchor goes through the same path as a
+live transition — the elapsed time is credited to the state
+it was spent in, split at local midnights and counted once on the day each visit
+began, the `min_state_duration` glitch rule applies, a state first seen is
+recorded as seen and, in all-states mode, announced — and the anchor lands on the
+last recorded change. Rows are read from the anchor on, so the head baked up to
+the head's end is never re-read, and days the backfill already rebuilt are never
+added twice. A trailing `unavailable` row is HA's shutdown marker, not a visit, and
+is ignored while the entity is still absent or unavailable (the steady entity
+carries forward, §4); once the entity is live again that row is a real gap and is
+kept. A recorder that is off, or whose query fails at start, leaves this step out.
+
+The live subscription is wired when Home Assistant **starts** (`async_at_start`:
+the start event, or at once if it is already starting or running), and only sees
+changes from then on. In the same synchronous step as the subscription (nothing
+can land between them) the visit is reconciled with the entity's current state.
+If they match, nothing is touched. If they differ, the time from the anchor up to
+the live state's own `last_changed` is credited to the anchored state and the
+anchor moves to the live state — through the same transition path. This is what
+covers a recorder that has not committed the latest change yet (it commits every
+few seconds): the live state completes the span. An entity that is absent at
+start keeps the stored anchor. What is still invisible: changes the recorder never
+held (it was off, or purged them) and changes made between the last recorded row
+and the live state's `last_changed` other than the one the live state shows — that
+span is credited to the anchored state.
 
 The first refresh of a setup runs *before* this step, so right after it a refresh
 is scheduled (debounced, §8 cadence): a brand-new tracker whose entity the
@@ -890,36 +922,24 @@ Repair issue is raised (§10).
 
 ### Known limitations
 
-**State names that fold together can be confused (fold collisions).** Config
-matching tolerates `_`-versus-space and case differences (a configured
-`not_home` finds the recorded `not home`). When two *different* real states fold
-to the same name, the match is only safe where the exact name is present:
-
-- Matching is resolved **per frame, against the state names present in that
-  window**. If a configured state's exact name is absent from a window and exactly
-  one fold-equal sibling is present, the configured state is read as that
-  sibling for that frame — so the same tracker can count a different real state
-  in different frames.
-- The self-heal that snaps a configured state onto its recorded spelling does
-  the same against the states seen so far: a configured state that has never been
-  recorded yet, with a fold-equal sibling already seen, is rewritten **permanently**
-  onto the sibling.
-- The live **in a tracked state** binary sensor compares by fold only, with no
-  exact-name preference, so on a collision it can read on while the percent and
-  duration sensors count that state as not tracked.
-
-These need two genuinely distinct states that differ only by case or `_`/space
-(an unusual entity). Avoid configuring such an entity by state name, or keep the
-exact spelling the entity reports.
+**A configured state that was never recorded can read as a fold-equal sibling.**
+Until a configured state's exact name has been recorded at least once, a single
+different known state that folds to the same name (a zone "Not home" for a
+configured `not_home`) is read as it, in every frame alike, because that is
+indistinguishable from the ordinary spelling drift the match exists for. Once the
+exact state is recorded it wins everywhere. The stored config is not rewritten
+in this case (state-name matching, §4).
 
 **All-states mode on a high-cardinality entity grows the ledger.** The per-day
-ledger stores one bucket per distinct state per local day, with no cap on the
-number of states per day (the 10,000 cap in §6 bounds only the `new_state`
-seen-set). Tracking an entity that reports free-form or numeric values
-(for example a sensor with a fresh reading each minute) in all-states mode makes
-each day's bucket large, and the whole document is rewritten on each dirty
-flush, for up to 400 days. Track such entities in specific-states mode, or do
-not track them.
+ledger stores one bucket per distinct state per local day, capped at 200 states
+per day (the 10,000 cap in §6 bounds only the `new_state` seen-set). Tracking
+an entity that reports free-form or numeric values (for example a sensor with a
+fresh reading each minute) in all-states mode still makes each day's bucket
+large, and the whole document is rewritten on each dirty flush, for up to 400
+days. Past the cap, a state not yet in that day's bucket is not stored for that
+day, so its time reads as unaccounted once the day closes (a backfilled day
+keeps its 200 longest states); frames over today's open day are unaffected.
+Track such entities in specific-states mode, or do not track them.
 
 ---
 
@@ -1142,6 +1162,7 @@ contract test checks each value.
 | `const.DOMINANT_HYSTERESIS_PCT` | 1.0 | % of window | dominant hysteresis margin (§4) |
 | `coordinator.FRAME_FAIL_ESCALATE` | 10 | refreshes | consecutive frame failures before `frame_compute_failed` (§10) |
 | `coordinator._SEEN_CAP` | 10000 | states | `new_state` seen-set cap (§6) |
+| `const.LEDGER_DAY_STATE_CAP` | 200 | states | distinct states stored per ledger day (§9 known limitations) |
 | `engine._PRUNE_MARGIN_DAYS` | 2 | days | prune margin before the earliest frame start (§4) |
 | `const.LEDGER_MAX_DAYS` | 400 | days | prune ceiling (§4) |
 | `const.CUSTOM_FRAME_MAX_DAYS` | 365 | days | longest custom frame (§1) |

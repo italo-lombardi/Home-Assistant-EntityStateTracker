@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections.abc import Collection
 
 from homeassistant.core import HomeAssistant, State
 
@@ -443,6 +444,7 @@ def compute_frame(
     mode: str,
     tracked_states: list[str] | None = None,
     target_states: list[str] | None = None,
+    known_states: Collection[str] = (),
     prior_dominant: str | None = None,
     ledger_upper_local_day: str | None = None,
     ledger_last_updated_day: str | None = None,
@@ -685,9 +687,11 @@ def compute_frame(
 
     dominant = _pick_dominant(breakdown_seconds, window_seconds, prior_dominant)
 
-    percent = _subset_percent(breakdown_seconds, tracked_states, window_seconds)
+    percent = _subset_percent(
+        breakdown_seconds, tracked_states, window_seconds, known_states
+    )
     compliance_percent = _subset_percent(
-        breakdown_seconds, target_states, window_seconds
+        breakdown_seconds, target_states, window_seconds, known_states
     )
 
     # An EMPTY ledger holds nothing below the seam, so the recorder slice (which
@@ -768,6 +772,7 @@ def _subset_percent(
     breakdown_seconds: dict[str, float],
     subset: list[str] | None,
     window_seconds: float,
+    known_states: Collection[str] = (),
 ) -> float | None:
     """Percent of the window spent in any of ``subset`` (``None`` when N/A).
 
@@ -788,8 +793,10 @@ def _subset_percent(
     # "city_centre" picks up recorded "city centre" (the mismatch fix) WITHOUT a
     # second distinct recorded key that merely folds the same ("not_home" vs a
     # zone "Not home") being swept in and over-counting. Exact-config matches are
-    # unchanged. A config value with no real match contributes nothing.
-    real_keys = list(breakdown_seconds)
+    # unchanged. A config value with no real match contributes nothing. Resolved
+    # against every KNOWN state, not just this window's keys, so a config value
+    # whose exact key is absent here can't snap onto a fold-sibling (G-08).
+    real_keys = list(set(breakdown_seconds) | set(known_states))
     wanted = resolve_wanted(subset, real_keys)
     matched = sum(secs for name, secs in breakdown_seconds.items() if name in wanted)
     return min(100.0, round(matched / window_seconds * 100, 1))

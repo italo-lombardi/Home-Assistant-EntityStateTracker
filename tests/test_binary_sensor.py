@@ -477,3 +477,20 @@ async def test_compliant_compliance_percent_unrecorded(
     assert "frame" not in sensor._unrecorded_attributes
     # The old `target` key is gone — renamed to `target_states`.
     assert "target" not in sensor.extra_state_attributes
+
+
+async def test_currently_in_state_exact_first_on_a_fold_collision(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """G-10: tracked ``not_home`` while the live state is a zone "Not Home".
+    With ``not_home`` known as a distinct state the sensor stays OFF, as the
+    duration/percent sensors do not count the zone either; when the zone is the
+    only fold match it resolves (separator drift) and reads ON."""
+    coordinator = _make_coordinator(hass, specific_config_entry)
+    coordinator.tracked_states = ["not_home"]
+    coordinator.known_states = {"not_home", "not home"}
+    hass.states.async_set(coordinator.entity_id, "Not Home")
+    sensor = CurrentlyInStateBinarySensor(coordinator)
+    assert sensor.is_on is False
+    coordinator.known_states = {"home"}
+    assert sensor.is_on is True

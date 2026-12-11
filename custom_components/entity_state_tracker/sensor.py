@@ -192,7 +192,19 @@ class _FrameSensor(CoordinatorEntity[EntityStateTrackerCoordinator], SensorEntit
         return data.frames.get(self._frame)
 
 
-def _tracked_seconds(result: FrameResult, tracked: list[str] | None) -> float:
+def _real_keys(coordinator: EntityStateTrackerCoordinator, keys: Any) -> list[str]:
+    """Keys config states resolve against: this window's plus every known state.
+
+    Resolving against the window's keys alone let a config value whose exact key
+    is absent from this window snap onto a fold-sibling, so one tracker counted
+    different real states in different frames (G-08).
+    """
+    return list(set(keys) | coordinator.known_states)
+
+
+def _tracked_seconds(
+    result: FrameResult, coordinator: EntityStateTrackerCoordinator
+) -> float:
     """Sum the tracked states' seconds (all recorded states when none declared).
 
     Returns the RAW float seconds — no minute-flooring. Earlier versions floored
@@ -206,6 +218,7 @@ def _tracked_seconds(result: FrameResult, tracked: list[str] | None) -> float:
     shows ``suggested_display_precision=2`` hours (0.01 h ≈ 36 s), matching the
     standard tool's display granularity.
     """
+    tracked = coordinator.tracked_states
     if tracked is None:
         total = sum(result.breakdown_seconds.values())
     else:
@@ -213,7 +226,7 @@ def _tracked_seconds(result: FrameResult, tracked: list[str] | None) -> float:
         # the underscore/space + case mismatch) and sum each resolved key ONCE —
         # resolve_wanted dedups the many-to-one fold so the headline can't
         # double-count a state and diverge above the set-based percent.
-        real_keys = list(result.breakdown_seconds)
+        real_keys = _real_keys(coordinator, result.breakdown_seconds)
         total = sum(
             result.breakdown_seconds.get(real, 0.0)
             for real in resolve_wanted(tracked, real_keys)
@@ -256,7 +269,7 @@ def _transition_metrics(
     # (mapping over tracked_states) still finds it. match_state prefers an EXACT
     # recorded key over a fold, so a config value equal to a real state can't be
     # mis-mapped onto a fold-equal sibling.
-    real_keys = list(result.counts)
+    real_keys = _real_keys(coordinator, result.counts)
     resolved = {s: (match_state(s, real_keys) or s) for s in states}
     return {
         "counts": {s: result.counts.get(real, 0) for s, real in resolved.items()},
@@ -330,7 +343,7 @@ class DurationSensor(_FrameSensor):
         result = self._result
         if result is None:
             return None
-        return _tracked_seconds(result, self.coordinator.tracked_states)
+        return _tracked_seconds(result, self.coordinator)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -350,9 +363,7 @@ class DurationSensor(_FrameSensor):
             # Raw tracked seconds, independent of HA's native→suggested unit
             # conversion on the STATE (which serves hours). The card reads this
             # for an unambiguous seconds figure; identical to native_value.
-            "duration_seconds": _tracked_seconds(
-                result, self.coordinator.tracked_states
-            ),
+            "duration_seconds": _tracked_seconds(result, self.coordinator),
             # Humanized two-unit representations (ms/hm/dh/wd) of the tracked
             # total, for templates/cards that want the pretty "18h 33m" string
             # HA only renders in the frontend. Built from the SAME
@@ -361,7 +372,7 @@ class DurationSensor(_FrameSensor):
             # a separator-drifted config — the earlier raw .get(s) sum here missed
             # the recorded key and showed "0s" while duration_seconds was correct.
             "duration_text": humanize_duration(
-                _tracked_seconds(result, self.coordinator.tracked_states)
+                _tracked_seconds(result, self.coordinator)
             ),
             "tracked_states": self.coordinator.tracked_states,
             "target_states": self.coordinator.target_states,
@@ -390,7 +401,7 @@ class DurationSensor(_FrameSensor):
             # "city centre" seconds. Keeping the config key means the card (which
             # maps over tracked_states) finds each value with no JS change; the
             # displayed label is identical either way.
-            real_keys = list(result.breakdown_seconds)
+            real_keys = _real_keys(self.coordinator, result.breakdown_seconds)
             matched = {s: match_state(s, real_keys) for s in tracked}
             attrs["breakdown_seconds"] = {
                 s: result.breakdown_seconds.get(real, 0.0)

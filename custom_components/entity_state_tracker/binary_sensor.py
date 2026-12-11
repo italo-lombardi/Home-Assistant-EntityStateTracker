@@ -43,7 +43,7 @@ from .helpers import (
     binary_frame_entity_id,
     frame_label,
     frame_label_localized,
-    normalize_state,
+    resolve_wanted,
     tracker_device_name,
     unique_id,
 )
@@ -175,18 +175,19 @@ class CurrentlyInStateBinarySensor(
     def is_on(self) -> bool:
         """Return True when the live state is one of the tracked states.
 
-        Matches through the canonical form so case AND separator variants line
-        up: the live state is read raw from the state machine (e.g.
-        ``City Centre``) while ``tracked_states`` is stored lowercased and may
-        carry underscores (``city_centre``). Comparing raw strings read ``off``
-        for an entity that WAS in a tracked state (the mismatch bug); normalising
-        both operands fixes it.
+        Resolves the tracked states exactly as the percent/duration sensors do
+        (:func:`resolve_wanted`, exact match first, an ambiguous fold to nothing)
+        against every known state plus the live one, so a separator/case variant
+        still lines up (config ``city_centre`` vs live ``City Centre``) while a
+        distinct state that merely folds equal (a zone "Not home" vs
+        ``not_home``) stays off, as it is not counted either (G-10).
         """
         live = self._live_state
         if live is None:
             return False
-        wanted = {normalize_state(t) for t in (self.coordinator.tracked_states or ())}
-        return normalize_state(live) in wanted
+        key = live.lower()
+        real_keys = list(self.coordinator.known_states | {key})
+        return key in resolve_wanted(self.coordinator.tracked_states or [], real_keys)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

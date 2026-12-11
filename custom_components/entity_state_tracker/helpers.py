@@ -304,8 +304,11 @@ def _locale_codes(lang: str) -> tuple[str, ...]:
     ``cardLocale``: exact, base, then — for Chinese only — the script pack
     (``zh-tw``/``zh-hk``/``zh-mo``/``zh-hant*`` → ``zh-hant``, any other ``zh`` →
     ``zh-hans``). The packs are keyed by script, so a bare ``zh`` or a regional
-    tag would otherwise miss and fall back to English."""
+    tag would otherwise miss and fall back to English. Norwegian ``nn``/``no``
+    read the Bokmål ``nb`` pack, as the card does."""
     base = lang.split("-")[0]
+    if base in ("nn", "no"):
+        return (lang, base, "nb")
     if base != "zh":
         return (lang, base)
     return (lang, base, "zh-hant" if _ZH_HANT_RE.match(lang) else "zh-hans")

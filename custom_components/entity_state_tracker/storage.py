@@ -21,7 +21,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .const import STORAGE_KEY_FMT, STORAGE_VERSION
+from .const import LEDGER_DAY_STATE_CAP, STORAGE_KEY_FMT, STORAGE_VERSION
 from .models import StoredData, TrackerLedger
 
 _LOGGER = logging.getLogger(__name__)
@@ -188,6 +188,10 @@ class EntityStateTrackerStore:
         """
         data = await self.load()
         ledger = data.trackers[entry_id]
+        if len(day_map) > LEDGER_DAY_STATE_CAP:
+            # F-13: keep the states that held the most time this day.
+            keep = sorted(day_map, key=lambda k: -float(day_map[k]["secs"]))
+            day_map = {k: day_map[k] for k in keep[:LEDGER_DAY_STATE_CAP]}
         ledger.daily[local_day_iso] = day_map
         if last_updated_day is not None:
             ledger.last_updated_day = last_updated_day

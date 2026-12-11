@@ -218,6 +218,16 @@ def test_frame_label_localized_base_language_fallback() -> None:
     assert frame_label_localized("12h", "pt-BR") == frame_label_localized("12h", "pt")
 
 
+@pytest.mark.parametrize("tag", ["nn", "no", "nn-NO", "no-NO"])
+def test_norwegian_tags_read_bokmal(tag: str) -> None:
+    """Mirror the card: Nynorsk/bare-``no`` read the Bokmål ``nb`` pack, not English."""
+    assert frame_label_localized("7d", tag) == frame_label_localized("7d", "nb")
+    assert frame_label_localized("7d", tag) != frame_label_localized("7d", "en")
+    assert custom_notice_localized("added", "X", tag) == custom_notice_localized(
+        "added", "X", "nb"
+    )
+
+
 @pytest.mark.parametrize(
     ("tag", "script"),
     [

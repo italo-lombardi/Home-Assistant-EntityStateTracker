@@ -79,6 +79,7 @@ def _fake_coordinator(
         target_states=target_states,
         target_threshold=target_threshold,
         data=data,
+        known_states=set(),
         entry=entry,
         entity_id=entity_id,
         # Minimal hass for frame_label_localized (server language); "en" keeps
@@ -1201,3 +1202,22 @@ def test_breakdown_frame_label_attr_localizes_under_non_english() -> None:
     # …but the entity_id slug stays English (locale-invariant id).
     assert today.entity_id.endswith("_today")
     assert custom.entity_id.endswith("_last_12_hours")
+
+
+def test_specific_slice_resolves_against_known_states_not_the_window() -> None:
+    """G-08: duration, the breakdown slice and counts resolve ``not_home`` against
+    every known state, so a window holding only the zone "not home" reports 0
+    for it instead of the zone's time; a separator drift still lands."""
+    res = _frame_result(
+        breakdown_seconds={"not home": 1800.0, "city centre": 600.0},
+        breakdown_pct={"not home": 50.0, "city centre": 16.7, "unaccounted": 33.3},
+        counts={"not home": 2, "city centre": 1},
+        avg_duration={"not home": 900.0, "city centre": 600.0},
+    )
+    coord = _duration_coord(tracked=("not_home", "city_centre"), result=res)
+    coord.known_states = {"not_home", "not home", "city centre"}
+    sensor = DurationSensor(coord, "today")
+    assert sensor.native_value == 600.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["breakdown_seconds"] == {"not_home": 0.0, "city_centre": 600.0}
+    assert attrs["counts"] == {"not_home": 0, "city_centre": 1}

@@ -13,6 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.entity_state_tracker.config_flow import (
     _SEEN_PREFILL_CAP,
+    _SEEN_PREFILL_ROWS,
     EntityStateTrackerConfigFlow,
     EntityStateTrackerOptionsFlow,
     _apply_custom_add,
@@ -161,7 +162,9 @@ async def test_seen_states_caps_recorder_derived_at_50(hass: HomeAssistant) -> N
     distinct = [f"{float(i)}" for i in range(120)]  # 120 distinct numeric states
 
     def _fake_changes(*_a: Any, **_k: Any) -> dict[str, list[_State]]:
-        return {"sensor.numeric": [_State(s) for s in distinct]}
+        # Real recorder honours descending=True (newest first) + a row limit (F-32).
+        assert _k["descending"] is True and _k["limit"] == _SEEN_PREFILL_ROWS
+        return {"sensor.numeric": [_State(s) for s in reversed(distinct)]}
 
     with (
         patch("homeassistant.components.recorder.get_instance") as mock_get_instance,
@@ -193,7 +196,9 @@ async def test_seen_states_cap_keeps_live_state(hass: HomeAssistant) -> None:
     distinct = [f"{float(i)}" for i in range(120)]  # 120 distinct numeric states
 
     def _fake_changes(*_a: Any, **_k: Any) -> dict[str, list[_State]]:
-        return {"sensor.numeric": [_State(s) for s in distinct]}
+        # Real recorder honours descending=True (newest first) + a row limit (F-32).
+        assert _k["descending"] is True and _k["limit"] == _SEEN_PREFILL_ROWS
+        return {"sensor.numeric": [_State(s) for s in reversed(distinct)]}
 
     with (
         patch("homeassistant.components.recorder.get_instance") as mock_get_instance,
@@ -226,7 +231,9 @@ async def test_seen_states_cap_dedups_live_from_recorder(hass: HomeAssistant) ->
     distinct = [f"{float(i)}" for i in range(120)]
 
     def _fake_changes(*_a: Any, **_k: Any) -> dict[str, list[_State]]:
-        return {"sensor.numeric": [_State(s) for s in distinct]}
+        # Real recorder honours descending=True (newest first) + a row limit (F-32).
+        assert _k["descending"] is True and _k["limit"] == _SEEN_PREFILL_ROWS
+        return {"sensor.numeric": [_State(s) for s in reversed(distinct)]}
 
     with (
         patch("homeassistant.components.recorder.get_instance") as mock_get_instance,
