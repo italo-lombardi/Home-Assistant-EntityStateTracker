@@ -43,7 +43,7 @@ A correctness and robustness release: a full audit of the engine, restart handli
 ### Localization
 - New card and config strings translated in all 29 locales.
 - The custom-frame setup notice is shown in your language and now says when the frame you typed is already one of your frames.
-- Custom frame names read grammatically in every language for every unit (for example `Letzter 1 Tag`, `2 dernières heures`); the Slovak and Croatian compliance step shows its full description.
+- Custom frame names read grammatically in every language for every unit, using each language's full plural rules (for example `Letzter 1 Tag`, `2 dernières heures`, `Останні 2 години`, `Ultimele 20 de minute`); the Slovak and Croatian compliance step shows its full description.
 
 ## [0.3.0] - 2026-11-30
 

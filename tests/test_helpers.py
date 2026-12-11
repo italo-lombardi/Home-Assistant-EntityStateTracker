@@ -24,6 +24,7 @@ from custom_components.entity_state_tracker.helpers import (
     match_state,
     normalize_state,
     parse_custom_frame,
+    plural_category,
     tracker_device_name,
     unique_id,
     zone_label_map,
@@ -420,3 +421,35 @@ def test_custom_notice_localized_fallback_chain() -> None:
     )
     assert custom_notice_localized("added", "X", "de") != "Added 'X'."
     assert "X" in custom_notice_localized("exists", "X", "zh-Hans")
+
+
+@pytest.mark.parametrize(
+    ("lang", "cases"),
+    [
+        (
+            "ru",
+            {
+                1: "one",
+                21: "one",
+                11: "many",
+                2: "few",
+                24: "few",
+                12: "many",
+                5: "many",
+            },
+        ),
+        ("pl", {1: "one", 21: "many", 22: "few", 12: "many"}),
+        ("cs", {1: "one", 3: "few", 5: "other"}),
+        ("hr", {21: "one", 23: "few", 25: "other"}),
+        ("lt", {1: "one", 11: "other", 9: "few", 10: "other"}),
+        ("lv", {10: "zero", 1: "one", 11: "zero", 2: "other"}),
+        ("ro", {1: "one", 19: "few", 20: "other", 101: "few"}),
+        ("fr", {0: "one", 1: "one", 2: "other"}),
+        ("ja", {1: "other"}),
+        ("de", {1: "one", 2: "other"}),
+    ],
+)
+def test_plural_category_matches_cldr(lang: str, cases: dict[int, str]) -> None:
+    """Spot values verified against Intl.PluralRules (the card's source)."""
+    for n, cat in cases.items():
+        assert plural_category(lang, n) == cat, (lang, n)

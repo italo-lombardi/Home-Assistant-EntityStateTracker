@@ -61,7 +61,9 @@ _NOTICES = ("folded", "added", "exists")
 # (lowercase where the language lowercases mid-sentence nouns; German keeps nouns
 # capitalized). NOT reused from selector.custom_unit.options — those are
 # title-case dropdown labels, wrong mid-sentence. English is the canonical
-# fallback and must be present. (one = n==1 form, other = n!=1 form; two-form.)
+# fallback and must be present. Each unit (and optional "tu" template override)
+# is a (one, other) pair, or an explicit {CLDR category: text} map for languages
+# with more categories (helpers.plural_category picks the category for N).
 CUSTOM: dict[str, dict] = {
     "en": {
         "t": "Last {n} {unit}",
@@ -139,41 +141,57 @@ CUSTOM: dict[str, dict] = {
     },
     "pl": {
         "t": "Ostatnie {n} {unit}",
-        "m": ("minuta", "min"),
-        "h": ("godzina", "godz."),
-        "d": ("dzień", "dni"),
-        "w": ("tydzień", "tyg."),
+        "m": {"one": "minuta", "few": "minuty", "many": "minut"},
+        "h": {"one": "godzina", "few": "godziny", "many": "godzin"},
+        "d": {"one": "dzień", "few": "dni", "many": "dni"},
+        "w": {"one": "tydzień", "few": "tygodnie", "many": "tygodni"},
         "tu": {
-            "m": ("Ostatnia {n} {unit}", "Ostatnie {n} {unit}"),
-            "h": ("Ostatnia {n} {unit}", "Ostatnie {n} {unit}"),
-            "d": ("Ostatni {n} {unit}", "Ostatnie {n} {unit}"),
-            "w": ("Ostatni {n} {unit}", "Ostatnie {n} {unit}"),
+            "m": {"one": "Ostatnia {unit}"},
+            "h": {"one": "Ostatnia {unit}"},
+            "d": {"one": "Ostatni {unit}"},
+            "w": {"one": "Ostatni {unit}"},
         },
     },
     "cs": {
         "t": "Posledních {n} {unit}",
-        "m": ("minuta", "minut"),
-        "h": ("hodina", "hodin"),
-        "d": ("den", "dní"),
-        "w": ("týden", "týdnů"),
+        "m": {"one": "minuta", "few": "minuty", "other": "minut"},
+        "h": {"one": "hodina", "few": "hodiny", "other": "hodin"},
+        "d": {"one": "den", "few": "dny", "other": "dní"},
+        "w": {"one": "týden", "few": "týdny", "other": "týdnů"},
         "tu": {
-            "m": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
-            "h": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
-            "d": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
-            "w": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
+            "m": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "h": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "d": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "w": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
         },
     },
     "sk": {
         "t": "Posledných {n} {unit}",
-        "m": ("minúta", "minút"),
-        "h": ("hodina", "hodín"),
-        "d": ("deň", "dní"),
-        "w": ("týždeň", "týždňov"),
+        "m": {"one": "minúta", "few": "minúty", "other": "minút"},
+        "h": {"one": "hodina", "few": "hodiny", "other": "hodín"},
+        "d": {"one": "deň", "few": "dni", "other": "dní"},
+        "w": {"one": "týždeň", "few": "týždne", "other": "týždňov"},
         "tu": {
-            "m": ("Posledná {n} {unit}", "Posledných {n} {unit}"),
-            "h": ("Posledná {n} {unit}", "Posledných {n} {unit}"),
-            "d": ("Posledný {n} {unit}", "Posledných {n} {unit}"),
-            "w": ("Posledný {n} {unit}", "Posledných {n} {unit}"),
+            "m": {"one": "Posledná {n} {unit}", "few": "Posledné {n} {unit}"},
+            "h": {"one": "Posledná {n} {unit}", "few": "Posledné {n} {unit}"},
+            "d": {"one": "Posledný {n} {unit}", "few": "Posledné {n} {unit}"},
+            "w": {"one": "Posledný {n} {unit}", "few": "Posledné {n} {unit}"},
         },
     },
     "da": {
@@ -231,28 +249,28 @@ CUSTOM: dict[str, dict] = {
     },
     "ru": {
         "t": "Последние {n} {unit}",
-        "m": ("минута", "мин"),
-        "h": ("час", "ч"),
-        "d": ("день", "дн."),
-        "w": ("неделя", "нед."),
+        "m": {"one": "минута", "few": "минуты", "many": "минут"},
+        "h": {"one": "час", "few": "часа", "many": "часов"},
+        "d": {"one": "день", "few": "дня", "many": "дней"},
+        "w": {"one": "неделя", "few": "недели", "many": "недель"},
         "tu": {
-            "m": ("Последняя {n} {unit}", "Последние {n} {unit}"),
-            "h": ("Последний {n} {unit}", "Последние {n} {unit}"),
-            "d": ("Последний {n} {unit}", "Последние {n} {unit}"),
-            "w": ("Последняя {n} {unit}", "Последние {n} {unit}"),
+            "m": {"one": "Последняя {n} {unit}"},
+            "h": {"one": "Последний {n} {unit}"},
+            "d": {"one": "Последний {n} {unit}"},
+            "w": {"one": "Последняя {n} {unit}"},
         },
     },
     "uk": {
         "t": "Останні {n} {unit}",
-        "m": ("хвилина", "хвилин"),
-        "h": ("година", "годин"),
-        "d": ("день", "днів"),
-        "w": ("тиждень", "тижнів"),
+        "m": {"one": "хвилина", "few": "хвилини", "many": "хвилин"},
+        "h": {"one": "година", "few": "години", "many": "годин"},
+        "d": {"one": "день", "few": "дні", "many": "днів"},
+        "w": {"one": "тиждень", "few": "тижні", "many": "тижнів"},
         "tu": {
-            "m": ("Остання {n} {unit}", "Останні {n} {unit}"),
-            "h": ("Остання {n} {unit}", "Останні {n} {unit}"),
-            "d": ("Останній {n} {unit}", "Останні {n} {unit}"),
-            "w": ("Останній {n} {unit}", "Останні {n} {unit}"),
+            "m": {"one": "Остання {n} {unit}"},
+            "h": {"one": "Остання {n} {unit}"},
+            "d": {"one": "Останній {n} {unit}"},
+            "w": {"one": "Останній {n} {unit}"},
         },
     },
     "bg": {
@@ -270,28 +288,28 @@ CUSTOM: dict[str, dict] = {
     },
     "hr": {
         "t": "Zadnjih {n} {unit}",
-        "m": ("minuta", "minuta"),
-        "h": ("sat", "sati"),
-        "d": ("dan", "dana"),
-        "w": ("tjedan", "tjedana"),
+        "m": {"one": "minuta", "few": "minute", "other": "minuta"},
+        "h": {"one": "sat", "few": "sata", "other": "sati"},
+        "d": {"one": "dan", "few": "dana", "other": "dana"},
+        "w": {"one": "tjedan", "few": "tjedna", "other": "tjedana"},
         "tu": {
-            "m": ("Zadnja {n} {unit}", "Zadnjih {n} {unit}"),
-            "h": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
-            "d": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
-            "w": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
+            "m": {"one": "Zadnja {n} {unit}", "few": "Zadnje {n} {unit}"},
+            "h": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
+            "d": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
+            "w": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
         },
     },
     "ro": {
         "t": "Ultimele {n} {unit}",
-        "m": ("minut", "minute"),
-        "h": ("oră", "ore"),
-        "d": ("zi", "zile"),
-        "w": ("săptămână", "săptămâni"),
+        "m": {"one": "minut", "few": "minute", "other": "minute"},
+        "h": {"one": "oră", "few": "ore", "other": "ore"},
+        "d": {"one": "zi", "few": "zile", "other": "zile"},
+        "w": {"one": "săptămână", "few": "săptămâni", "other": "săptămâni"},
         "tu": {
-            "m": ("Ultimul {n} {unit}", "Ultimele {n} {unit}"),
-            "h": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
-            "d": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
-            "w": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
+            "m": {"one": "Ultimul {unit}", "other": "Ultimele {n} de {unit}"},
+            "h": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
+            "d": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
+            "w": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
         },
     },
     "hu": {
@@ -316,28 +334,28 @@ CUSTOM: dict[str, dict] = {
     },
     "lt": {
         "t": "Paskutinės {n} {unit}",
-        "m": ("minutė", "minutės"),
-        "h": ("valanda", "valandos"),
-        "d": ("diena", "dienos"),
-        "w": ("savaitė", "savaitės"),
+        "m": {"one": "minutė", "few": "minutės", "other": "minučių"},
+        "h": {"one": "valanda", "few": "valandos", "other": "valandų"},
+        "d": {"one": "diena", "few": "dienos", "other": "dienų"},
+        "w": {"one": "savaitė", "few": "savaitės", "other": "savaičių"},
         "tu": {
-            "m": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
-            "h": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
-            "d": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
-            "w": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
+            "m": {"one": "Paskutinė {n} {unit}"},
+            "h": {"one": "Paskutinė {n} {unit}"},
+            "d": {"one": "Paskutinė {n} {unit}"},
+            "w": {"one": "Paskutinė {n} {unit}"},
         },
     },
     "lv": {
         "t": "Pēdējās {n} {unit}",
-        "m": ("minūte", "minūtes"),
-        "h": ("stunda", "stundas"),
-        "d": ("diena", "dienas"),
-        "w": ("nedēļa", "nedēļas"),
+        "m": {"zero": "minūtes", "one": "minūte", "other": "minūtes"},
+        "h": {"zero": "stundas", "one": "stunda", "other": "stundas"},
+        "d": {"zero": "dienas", "one": "diena", "other": "dienas"},
+        "w": {"zero": "nedēļas", "one": "nedēļa", "other": "nedēļas"},
         "tu": {
-            "m": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
-            "h": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
-            "d": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
-            "w": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
+            "m": {"one": "Pēdējā {n} {unit}"},
+            "h": {"one": "Pēdējā {n} {unit}"},
+            "d": {"one": "Pēdējā {n} {unit}"},
+            "w": {"one": "Pēdējā {n} {unit}"},
         },
     },
     "tr": {
@@ -378,6 +396,11 @@ CUSTOM: dict[str, dict] = {
 }
 
 
+def _forms(v: tuple[str, str] | dict[str, str]) -> dict[str, str]:
+    """A (one, other) pair, or an explicit {CLDR category: text} map."""
+    return dict(v) if isinstance(v, dict) else {"one": v[0], "other": v[1]}
+
+
 def main() -> None:
     # Keys are LOWERCASED so helpers.frame_label_localized's
     # `language.lower()` lookup hits — HA's hass.config.language is
@@ -398,12 +421,10 @@ def main() -> None:
     custom: dict[str, dict] = {
         loc.lower(): {
             "template": data["t"],
-            "units": {u: {"one": data[u][0], "other": data[u][1]} for u in _UNITS},
+            "units": {u: _forms(data[u]) for u in _UNITS},
             # Optional per-unit template override (gender/number agreement of the
             # determiner, e.g. de "Letzter 1 Tag" vs "Letzte 1 Minute").
-            "tu": {
-                u: {"one": v[0], "other": v[1]} for u, v in data.get("tu", {}).items()
-            },
+            "tu": {u: _forms(v) for u, v in data.get("tu", {}).items()},
         }
         for loc, data in CUSTOM.items()
     }
