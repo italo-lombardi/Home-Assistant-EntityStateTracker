@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0]
+## [0.3.0] - 2026-11-30
 
 ### Added
 - **Custom rolling time frames** — define your own rolling windows (1 minute to 365 days) alongside the built-ins. Enable **Add custom rolling time frames** on the time-frames screen, then enter an amount + unit (e.g. `Last 12 hours`); **Add another** for several, amount 0 to finish. Each gets its own sensors and appears in the card after the predefined frames. A duration matching a built-in just enables that built-in instead of duplicating.
