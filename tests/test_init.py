@@ -157,6 +157,38 @@ async def test_unload_last_entry_removes_card_key(
     assert _CARD_INSTALLED_KEY not in hass.data[DOMAIN]
 
 
+async def test_unload_runs_coordinator_shutdown_once(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """F-61: the base coordinator registers shutdown itself; no second call."""
+    from custom_components.entity_state_tracker.coordinator import (
+        EntityStateTrackerCoordinator,
+    )
+
+    specific_config_entry.add_to_hass(hass)
+    shutdown = AsyncMock()
+    with (
+        patch.object(EntityStateTrackerCoordinator, "async_shutdown", shutdown),
+        patch(
+            "custom_components.entity_state_tracker._async_install_card",
+            new=AsyncMock(),
+        ),
+        patch.object(
+            hass.config_entries, "async_forward_entry_setups", new=AsyncMock()
+        ),
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            new=AsyncMock(return_value=True),
+        ),
+    ):
+        await hass.config_entries.async_setup(specific_config_entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.config_entries.async_unload(specific_config_entry.entry_id)
+
+    shutdown.assert_awaited_once()
+
+
 async def test_unload_last_entry_clears_recorder_off_issue(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:
