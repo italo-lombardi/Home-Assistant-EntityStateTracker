@@ -2693,14 +2693,17 @@ async def test_rolling_short_retention_ledger_fills_head(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """keep_days=5 < 7d: recorder covers [now-5d, now); the purged head
-    [now-7d, now-5d) falls to the ledger as WHOLE days below recorder_floor.
+    """keep_days=5 < 7d: the head the recorder purged falls to the ledger as
+    WHOLE days, and no stretch of the window is owned by neither source (F-02).
 
-    Asserts no double-count at the seam (the recorder_floor day's own bucket is
-    excluded — the recorder owns it), the far-edge window-start partial day is
-    also excluded (its whole bucket would over-count the sub-day slice the window
-    covers), and no crash.
+    Recorder retention starts 06-05 15:00 (mid-day). The floor snaps UP to the
+    next local midnight (06-06 00:00): the recorder owns [06-06 00:00, now) and
+    the ledger owns every whole day below 06-06 — including 06-05, whose
+    [00:00, 15:00) head the recorder no longer has. Only the window's own
+    far-edge partial day (06-03) is dropped, and the recorder-owned seam day
+    (06-06) is never double-counted.
     """
+    await hass.config.async_set_time_zone("UTC")
     now = _utc(2026, 6, 10, 15, 0)
     # Recorder returns "on" continuously across whatever it's asked for.
     patch_recorder([_FakeState("on", _utc(2026, 6, 5, 0, 0))])
@@ -2709,23 +2712,61 @@ async def test_rolling_short_retention_ledger_fills_head(
         await _first_refresh(hass, c)
         c._ledger.last_state = "on"
         c._ledger.last_changed_ts = _utc(2026, 6, 5, 0, 0).isoformat()
-        # 7d window_start = now-7d = 2026-06-03 15:00 (mid-day); recorder_floor =
-        # now-5d = 2026-06-05 15:00 → seam day 2026-06-05. The window-start day
-        # (06-03) is a PARTIAL far-edge day → excluded; the seam day (06-05) is
-        # recorder-owned → excluded; only the whole in-between day (06-04) sums.
         c._ledger.daily = {
-            "2026-06-03": {"off": {"secs": 3600.0, "count": 1}},  # far-edge — excluded
+            "2026-06-03": {"off": {"secs": 3600.0, "count": 1}},  # far-edge — dropped
             "2026-06-04": {"off": {"secs": 3600.0, "count": 1}},  # whole — summed
-            "2026-06-05": {"off": {"secs": 99999.0, "count": 9}},  # seam — excluded
+            "2026-06-05": {"off": {"secs": 7200.0, "count": 1}},  # head — summed
+            "2026-06-06": {"off": {"secs": 99999.0, "count": 9}},  # seam — recorder's
         }
         with _patch_retention(5):
             data = await c._async_update_data()
     fr = data.frames["7d"]
-    # off = only the single whole in-window day (06-04); the far-edge start day
-    # (06-03) and the seam day (06-05) are both excluded.
-    assert fr.breakdown_seconds.get("off", 0.0) == pytest.approx(3600.0)
+    assert fr.breakdown_seconds.get("off", 0.0) == pytest.approx(3600.0 + 7200.0)
+    # Recorder slice: 06-06 00:00 → 06-10 15:00 = 4.625 d, all "on".
+    assert fr.breakdown_seconds.get("on", 0.0) == pytest.approx(4.625 * 86400.0)
     assert sum(fr.breakdown_seconds.values()) <= fr.window_seconds + 1.0
     assert fr.unaccounted_seconds >= 0.0
+    await c.async_shutdown()
+
+
+async def test_rolling_floor_snap_rules(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-02 snap: only when retention-limited AND the floor day is not the
+    window's own far-edge day; never past ``now``."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 15, 0)
+    patch_recorder([_FakeState("on", _utc(2026, 6, 3, 0, 0))])
+    c = await _make_coordinator(hass, all_states_config_entry)
+    with _patch_retention(7):  # retention covers the window → untouched
+        assert c._rolling_floors(["7d"], now)["7d"] == now - dt.timedelta(days=7)
+    with _patch_retention(6):  # retention-limited, floor day 06-04 > start day
+        assert c._rolling_floors(["7d"], now)["7d"] == _utc(2026, 6, 5, 0, 0)
+    with _patch_retention(1):  # 25h window: floor day == far-edge day → no snap
+        assert c._rolling_floors(["25h"], now)["25h"] == now - dt.timedelta(days=1)
+    # Retention start already ON a midnight → that midnight is the floor.
+    with _patch_retention(5):
+        at_midnight = _utc(2026, 6, 10, 0, 0)
+        assert c._rolling_floors(["7d"], at_midnight)["7d"] == _utc(2026, 6, 5, 0, 0)
+    await c.async_shutdown()
+
+
+async def test_rolling_floor_snap_not_past_now_on_dst_long_day(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A 25h fall-back day can put the next local midnight AFTER now; the floor
+    then stays at retention_start rather than snapping into the future."""
+    await hass.config.async_set_time_zone("America/Los_Angeles")
+    patch_recorder([])
+    c = await _make_coordinator(hass, all_states_config_entry)
+    # 2026-11-01 is 25h in Los Angeles: 00:00 PDT = 07:00Z, next 00:00 PST = 08:00Z.
+    now = _utc(2026, 11, 2, 7, 30)  # 23:30 PST on 11-01
+    with _patch_retention(1):
+        assert c._rolling_floors(["7d"], now)["7d"] == now - dt.timedelta(days=1)
     await c.async_shutdown()
 
 

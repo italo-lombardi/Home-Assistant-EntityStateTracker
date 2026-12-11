@@ -400,18 +400,23 @@ the next paragraph.)
 `7d`, `30d`, `365d`, or any custom frame) runs `now − delta → now`, so its
 window ends at *now* and its **oldest day is partial** (its start is some
 time-of-day, not 00:00). The recorder is anchored at the later of the window
-start and the recorder's own
-retention start, and the ledger is told to fill only whole days strictly
-**below** that floor's local day. In the common case (the recorder keeps more
+start and the recorder's own retention start — and, when retention is what limits
+it, that start is **snapped up to the next local midnight** so the recorder owns
+whole local days only. The ledger is told to fill only whole days strictly
+**below** that floor's local day, which therefore includes the day retention
+started in. In the common case (the recorder keeps more
 than the window spans) the recorder covers the whole rolling window at real
 seconds, partial oldest day included, and the ledger adds nothing — so the seam
 is simply the recorder floor's local day, with the single partial oldest day
 owned by the recorder. When the window is longer than the recorder keeps (always
 for `365d`; for `30d` only if retention is shorter than 30 days), the purged head
-falls to the ledger as whole days, and the single partial oldest day is
-**dropped** from the ledger rather than summed as a whole 86400 bucket — a
-one-directional guard that can only under-count the far edge, never over-count it
-(the mirror of the `last_week` seam fix).
+falls to the ledger as whole days (the retention-start day among them, so no
+stretch of the window is left owned by neither source), and the window's own
+single partial oldest day is **dropped** from the ledger rather than summed as a
+whole 86400 bucket — a one-directional guard that can only under-count the far
+edge, never over-count it (the mirror of the `last_week` seam fix). Snapping
+means a window longer than retention (`30d`, `365d`, a long custom frame) reads
+up to about one day higher than before: that day was previously missing.
 
 **Block accumulation and the glitch filter (R6).** The recorder result is
 queried so its first row is the state in force at the window start, and

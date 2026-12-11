@@ -871,6 +871,15 @@ def _start_of_local_day(local_dt: dt.datetime, tz: dt.tzinfo) -> dt.datetime:
     )
 
 
+def next_local_midnight(t: dt.datetime, tz: dt.tzinfo) -> dt.datetime:
+    """First local midnight at or after ``t`` (UTC out). Wall-clock day step."""
+    local = t.astimezone(tz)
+    mid = _start_of_local_day(local, tz)
+    if mid < t:
+        mid = _start_of_local_day(local + dt.timedelta(days=1), tz)
+    return mid.astimezone(dt.UTC)
+
+
 def _rewind_local_days(
     midnight_local: dt.datetime, n: int, tz: dt.tzinfo
 ) -> dt.datetime:

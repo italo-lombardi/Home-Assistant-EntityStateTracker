@@ -67,6 +67,7 @@ from .engine import (
     accumulate_blocks,
     carry_forward_states,
     compute_frame,
+    next_local_midnight,
     prune_cutoff_iso,
     query_recorder,
     resolve_frame_bounds,
@@ -1123,10 +1124,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
           floor = window_start → the recorder covers the ENTIRE rolling window
           at real seconds (partial oldest day included exactly), ledger adds
           nothing.
-        * Edge case (keep_days < window): floor = retention_start → the recorder
-          covers ``[retention_start, now)``; the purged head falls to the ledger
-          as WHOLE local days below retention_start's day. Granularity loss is
-          bounded to the single oldest partial day and unavoidable (daily-sum
+        * Edge case (keep_days < window): floor = the first local midnight at or
+          after retention_start → the recorder covers ``[floor, now)``; the
+          purged head falls to the ledger as WHOLE local days below the floor's
+          day, which now INCLUDES the retention_start day (F-02). The only
+          unavoidable loss is the window's own far-edge partial day (daily-sum
           buckets carry no intra-day timeline).
 
         Detection is defensive: recorder off / no ``keep_days`` → retention_start
@@ -1139,7 +1141,23 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         floors: dict[str, dt.datetime] = {}
         for frame_key in rolling:
             start_utc, _ = resolve_frame_bounds(frame_key, now, self.tz)
-            floors[frame_key] = max(start_utc, retention_start)
+            floor = max(start_utc, retention_start)
+            if (
+                retention_start > start_utc
+                and retention_start.astimezone(self.tz).date()
+                > start_utc.astimezone(self.tz).date()
+            ):
+                # Retention-limited: the ledger can only add WHOLE days strictly
+                # below the floor's day, so a mid-day floor left the floor day's
+                # head [midnight, floor) in nobody's hands (F-02). Snap UP to the
+                # next local midnight so the ledger owns that whole day and the
+                # recorder owns [midnight, now). Skipped when the floor day is the
+                # window's own far-edge day (the ledger can't supply it) or the
+                # midnight is still in the future (DST 25h day).
+                snapped = next_local_midnight(retention_start, self.tz)
+                if snapped <= now:
+                    floor = snapped
+            floors[frame_key] = floor
         return floors
 
     def _recorder_retention_start(self, now: dt.datetime) -> dt.datetime:
