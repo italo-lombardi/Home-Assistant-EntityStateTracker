@@ -19,6 +19,7 @@ A correctness and robustness release: a full audit of the engine, restart handli
   - **A brand-new tracker now reports a coverage gap** for frames reaching further back than the data it holds, instead of claiming a full window.
   - A leading block cut by the window start is no longer discarded as a "glitch" when a minimum state duration is set; the per-state percentages still sum to exactly 100.00 when a tiny real gap would round them to 100.01 (a genuine over-count is still shown, not hidden); attribute-only updates (GPS, temperature, …) no longer touch the ledger or cost a recorder query.
   - A timezone change in Home Assistant settings now applies without reloading the integration (new days use the new zone; stored days keep the day they were recorded under).
+  - **Two different states whose names differ only by `_`/space or case** (for example `not_home` and a zone named "Not home") are no longer mixed up: a configured state is matched against every state the tracker knows, so all frames, the attributes and the *In a tracked state* sensor agree, and the startup self-heal no longer rewrites your configured state onto the other one.
 - **Automation triggers and events**
   - Dominant/compliance events fire only after the whole refresh has succeeded and are compared against the last settled result, so a failed or half-built tick can no longer fire a phantom edge or swallow a real one.
   - A calendar frame's remembered dominant is scoped to its own period, so a near-tie in a new day/week/month is no longer decided by the previous period's winner.
@@ -39,7 +40,7 @@ A correctness and robustness release: a full audit of the engine, restart handli
 
 ### Changed
 - **Card strings are translated and the card says when its sensors are unavailable** — every card string is translated into the Home Assistant user language, with correct plural forms for counts, and when every sensor of a tracker is unavailable the card now says so instead of claiming no sensors exist.
-- **Documentation** — `BEHAVIOR_REFERENCE.md` is now the tested single source of truth, living at the repo root; the README, examples and `info.md` were corrected against it (units, frame lists, recorder budget, minimum version) and its known limitations are written down (fold collisions between look-alike state names, unbounded per-day state keys in all-states mode).
+- **Documentation** — `BEHAVIOR_REFERENCE.md` is now the tested single source of truth, living at the repo root; the README, examples and `info.md` were corrected against it (units, frame lists, recorder budget, minimum version) and its known limitations are written down (a configured state never recorded yet reads as a look-alike state name, unbounded per-day state keys in all-states mode).
 
 ### Localization
 - New card and config strings translated in all 29 locales.

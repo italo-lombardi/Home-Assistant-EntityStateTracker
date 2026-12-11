@@ -245,8 +245,9 @@ entity ids are in §13.
 - **Currently-in-state** (specific mode, only when a tracked set is configured;
   one per tracker, frame-agnostic). `is_on` reads the **source entity's live
   state** straight from Home Assistant — not the ledger's last recorded state,
-  which can lag on boot — and compares it to the tracked set with case and
-  separator folding, so a live `City Centre` matches a configured `city_centre`.
+  which can lag on boot — and matches it to the tracked set exactly as the
+  frame sensors do (state-name matching, §4), so a live `City Centre` matches a
+  configured `city_centre`.
   It subscribes to the source's state changes and repaints on every edge, and
   publishes once at add time, so it is correct the instant the tracker loads
   (even across a restart with no transition) without waiting for the next
@@ -526,9 +527,21 @@ closed frame with no data, reports `None`. This hysteresis lives in the frame ma
 time an edge reaches the trigger emitter it is already debounced — no second
 debounce is applied there.
 
+**State-name matching.** A configured state resolves to the one real state it
+denotes: its exact (case-insensitive) recorded name first; else the single known
+state that folds to the same name (`_` versus space and case, so a configured
+`city_centre` finds the recorded `city centre`); else, when two or more do,
+nothing. It resolves against **every state the tracker knows** (the durable
+seen-set plus every stored day), not just the states present in one frame's
+window, so every frame, the duration, breakdown and count attributes, and the
+in-a-tracked-state binary sensor all read the same real state. The setup heal
+that rewrites a drifted config onto its recorded spelling skips a target another
+configured state already names, and never rewrites `home`/`not_home` on a person
+or device tracker (states it can report before it ever has).
+
 **Compliance.** The tracked-state share and the target-set share each resolve
-every configured state to the one real recorded key it denotes, sum exactly on
-those keys, round, and clamp to 0–100. The 100 cap guards against sub-second
+every configured state to the one real recorded key it denotes (state-name
+matching above), sum exactly on those keys, round, and clamp to 0–100. The 100 cap guards against sub-second
 seam/rounding noise rendering as a nonsensical "137% compliance"; it is not a
 substitute for the overflow diagnostic, which still surfaces a real over-count
 via `unaccounted_seconds` and a coordinator warning.
@@ -907,27 +920,13 @@ Repair issue is raised (§10).
 
 ### Known limitations
 
-**State names that fold together can be confused (fold collisions).** Config
-matching tolerates `_`-versus-space and case differences (a configured
-`not_home` finds the recorded `not home`). When two *different* real states fold
-to the same name, the match is only safe where the exact name is present:
-
-- Matching is resolved **per frame, against the state names present in that
-  window**. If a configured state's exact name is absent from a window and exactly
-  one fold-equal sibling is present, the configured state is read as that
-  sibling for that frame — so the same tracker can count a different real state
-  in different frames.
-- The self-heal that snaps a configured state onto its recorded spelling does
-  the same against the states seen so far: a configured state that has never been
-  recorded yet, with a fold-equal sibling already seen, is rewritten **permanently**
-  onto the sibling.
-- The live **in a tracked state** binary sensor compares by fold only, with no
-  exact-name preference, so on a collision it can read on while the percent and
-  duration sensors count that state as not tracked.
-
-These need two genuinely distinct states that differ only by case or `_`/space
-(an unusual entity). Avoid configuring such an entity by state name, or keep the
-exact spelling the entity reports.
+**A configured state that was never recorded can read as a fold-equal sibling.**
+Until a configured state's exact name has been recorded at least once, a single
+different known state that folds to the same name (a zone "Not home" for a
+configured `not_home`) is read as it, in every frame alike, because that is
+indistinguishable from the ordinary spelling drift the match exists for. Once the
+exact state is recorded it wins everywhere. The stored config is not rewritten
+in this case (state-name matching, §4).
 
 **All-states mode on a high-cardinality entity grows the ledger.** The per-day
 ledger stores one bucket per distinct state per local day, capped at 200 states

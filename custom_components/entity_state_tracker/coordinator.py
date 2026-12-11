@@ -32,7 +32,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_HOME, STATE_NOT_HOME
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -189,6 +189,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # One-time guard: True once _seen hit _SEEN_CAP, so the "cap reached"
         # warning logs once, not per subsequent new state (S4).
         self._seen_cap_hit = False
+        # Every state name the tracker knows (durable _seen + ledger keys),
+        # refreshed each tick: config states resolve against this ONE set, so a
+        # frame's result never depends on which keys its window happens to hold.
+        self.known_states: set[str] = set()
         # One-time guard: True once the recorder-retention warning has logged,
         # so the "keep_days unavailable" diagnostic fires once per coordinator,
         # not once per tick when the recorder is off (rolling-frame seam).
@@ -864,6 +868,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
           real recorded state. An unmatched value is left as-is (the entity may
           not have emitted it yet; the runtime fold still covers it, and a later
           boot re-snaps once it appears).
+        * Only a drift of the SAME state heals (G-09): a target another config
+          value already names is left alone (``on_hold`` + ``on hold``), and so is
+          ``home``/``not_home`` on a person/device tracker, a real state of its own
+          that may simply not be recorded yet.
         * In-memory ``self.tracked_states``/``self.target_states`` are updated for
           THIS boot so the current session uses the healed values immediately,
           independent of the entry rewrite's reload.
@@ -875,15 +883,32 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         real_states = sorted(self._seen)
         if not real_states:
             return
+        # States the source can report without having done so yet: never snap one
+        # of these onto a fold-equal sibling (``not_home`` onto a zone "Not home").
+        # ponytail: only the zone domains' built-ins; an enum's `options` would be
+        # the next source if another domain shows the same collision.
+        intrinsic = (
+            {STATE_HOME, STATE_NOT_HOME}
+            if self.entity_id.split(".")[0] in ("person", "device_tracker")
+            else set()
+        )
 
         def _snap(values: list[str] | None) -> tuple[list[str] | None, bool]:
             if not values:
                 return values, False
             out: list[str] = []
             changed = False
-            for v in values:
+            for i, v in enumerate(values):
                 real = match_state(v, real_states)
-                if real is not None and real != v:
+                # Heal only a drift of the SAME state: skip a target another config
+                # value already names, and a value that is a state of its own (G-09).
+                claimed = {o.strip().lower() for j, o in enumerate(values) if j != i}
+                if (
+                    real is not None
+                    and real != v
+                    and real not in claimed
+                    and v.strip().lower() not in intrinsic
+                ):
                     changed = True
                     out.append(real)
                 else:
@@ -1050,6 +1075,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             now.astimezone(self.tz).date(), dt.time(), tzinfo=self.tz
         ).astimezone(dt.UTC)
         data_start_iso = min(ledger.daily) if ledger.daily else None
+        self.known_states = self._seen | self._ledger_seen_states(ledger)
 
         # ONE recorder query per tick (P2). Every open frame's recent portion is
         # a sub-window of the widest span we need: the today-slice
@@ -1139,6 +1165,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                     mode=self.mode,
                     tracked_states=self.tracked_states,
                     target_states=self.target_states,
+                    known_states=self.known_states,
                     prior_dominant=prior_dominant,
                     ledger_upper_local_day=ledger_upper_local_day,
                     ledger_last_updated_day=ledger.last_updated_day,

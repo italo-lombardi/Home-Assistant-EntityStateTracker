@@ -2515,3 +2515,17 @@ def test_empty_ledger_reports_the_gap(
     )
     assert fr.has_gap is has_gap
     assert fr.window_coverage == pytest.approx(coverage)
+
+
+def test_subset_percent_resolves_against_known_states_not_the_window() -> None:
+    """G-08: the window holds only the zone "not home"; the exact config key
+    ``not_home`` is KNOWN (seen in another window), so it must not snap onto the
+    fold-sibling here. A pure separator drift still resolves."""
+    bd = {"not home": 3600.0, "home": 3600.0}
+    known = {"not_home", "not home", "home"}
+    assert E._subset_percent(bd, ["not_home"], 7200.0, known) == 0.0
+    # Without the known set the window's sibling is swept in (the old bug).
+    assert E._subset_percent(bd, ["not_home"], 7200.0) == pytest.approx(50.0)
+    assert E._subset_percent(
+        {"city centre": 3600.0}, ["city_centre"], 7200.0, {"city centre"}
+    ) == pytest.approx(50.0)

@@ -3868,6 +3868,60 @@ async def test_heal_leaves_unmatched_state_untouched(hass: HomeAssistant) -> Non
     assert entry.data[_CS] == ["never_seen_zone", "gym"]
 
 
+async def test_heal_skips_a_builtin_state_of_its_own(hass: HomeAssistant) -> None:
+    """G-09: ``not_home`` is a state a person reports without having done so yet;
+    a zone "Not home" already recorded is a DIFFERENT state, so the heal must not
+    rewrite the config onto it (a later real ``not_home`` would never count)."""
+    entry = _specific_entry_with(["not_home", "city_centre"])
+    c = await _make_coordinator(hass, entry)
+    c._seen = {"home", "not home", "city centre"}
+    c._heal_config_states()
+    assert c.tracked_states == ["not_home", "city centre"]
+
+
+async def test_heal_skips_a_target_another_config_value_names(
+    hass: HomeAssistant,
+) -> None:
+    """G-09: two config values fold equal (``on_hold`` and ``on hold``) and only
+    ``on hold`` is recorded so far; ``on_hold`` must not be merged onto it."""
+    from custom_components.entity_state_tracker.const import CONF_STATES as _CS
+
+    entry = _specific_entry_with(["on_hold", "on hold"], entity="sensor.job")
+    c = await _make_coordinator(hass, entry)
+    c._seen = {"on hold"}
+    with patch.object(hass.config_entries, "async_update_entry") as upd:
+        c._heal_config_states()
+    upd.assert_not_called()
+    assert c.tracked_states == ["on_hold", "on hold"]
+    assert entry.data[_CS] == ["on_hold", "on hold"]
+
+
+async def test_frames_resolve_against_known_states_not_the_window(
+    hass: HomeAssistant,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """G-08 end to end: today's window holds only the zone "not home", while the
+    tracker knows ``not_home`` as a distinct state; today's percent must not
+    count the zone's time as ``not_home``."""
+    now = _utc(2026, 6, 10, 12, 0)
+    entry = _specific_entry_with(["not_home"])
+    patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
+        _FakeState("not home", a[2])
+    ]
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, entry)
+        await _first_refresh(hass, c)
+        assert c.tracked_states == ["not_home"]  # G-09: not healed onto the zone
+        assert c.data.frames["today"].percent == pytest.approx(100.0)  # drift-only
+        # Known through the ledger only (e.g. past the _seen cap), not _seen.
+        c._ledger.daily["2026-06-01"] = {"not_home": {"secs": 60.0, "count": 1}}
+        await c.async_refresh()
+    assert "not_home" not in c._seen
+    assert "not_home" in c.known_states
+    assert c.data.frames["today"].percent == 0.0
+    await c.async_shutdown()
+
+
 async def test_heal_noop_when_no_recorded_states(hass: HomeAssistant) -> None:
     """Empty seen-set → heal is a no-op (nothing to snap against)."""
     entry = _specific_entry_with(["city_centre"])
