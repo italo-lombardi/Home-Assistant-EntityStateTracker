@@ -159,7 +159,7 @@ Per **enabled frame**, one **duration sensor**:
 
 | Aspect | Value |
 |--------|-------|
-| State | Seconds spent in the tracked states during the frame (`device_class: duration`, unit seconds, suggested display in hours, 1 dp) |
+| State | Seconds spent in the tracked states during the frame (`device_class: duration`, unit seconds, suggested display in hours, 2 dp) |
 | `state_class` | `measurement` |
 | Key attributes | `source_entity`, `frame`, `percent`, `compliance_percent` and `target_threshold` (when a target is set), `tracked_states`, `target_states`, `window_start`, `data_start`, `window_coverage`, `has_gap`, plus transition metrics (`counts`, `avg_duration_seconds`, `previous_state`, `last_entered`, `last_exited`), `duration_seconds`, `window_seconds`, `unaccounted_seconds`, and the humanized `duration_text` / `breakdown_text` (see [Humanized durations](#humanized-durations)) |
 
