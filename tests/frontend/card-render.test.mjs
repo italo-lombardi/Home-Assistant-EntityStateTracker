@@ -225,3 +225,55 @@ test("mouse: hover shows, leave hides; a pinned tip ignores hover", () => {
   assert.equal(c._tip.label, "On");
   assert.equal(c._tip.pinned, true);
 });
+
+// --- F-43: pointermove over one segment does not re-render ------------------
+
+function domCard() {
+  const c = tipCard();
+  const tooltip = {
+    style: "",
+    setAttribute(name, value) {
+      if (name === "style") this.style = value;
+    },
+  };
+  const wrap = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+  };
+  c.renderRoot = {
+    querySelector: (sel) =>
+      sel === ".est-tooltip" ? tooltip : sel === ".card-body-wrap" ? wrap : null,
+  };
+  return { c, tooltip };
+}
+
+const at = (x, y) => ({ pointerType: "mouse", clientX: x, clientY: y });
+
+test("pointermove on the same segment moves the tooltip without a render (F-43)", () => {
+  const { c, tooltip } = domCard();
+  c._hoverTip(at(10, 10), INFO); // first show: assigns _tip (renders)
+  const shown = c._tip;
+  c._hoverTip(at(50, 20), INFO); // move: same object, style written directly
+  assert.equal(c._tip, shown, "_tip must not be reassigned on a move");
+  assert.equal(shown.x, 50);
+  assert.equal(tooltip.style, "left:62px;top:32px;transform:translate(0, 0);");
+});
+
+test("moving onto another segment reassigns _tip (renders new content)", () => {
+  const { c } = domCard();
+  c._hoverTip(at(10, 10), INFO);
+  const shown = c._tip;
+  c._hoverTip(at(20, 10), { ...INFO, label: "Off" });
+  assert.notEqual(c._tip, shown);
+  assert.equal(c._tip.label, "Off");
+});
+
+test("tooltip flips left past the midline and up near the bottom", () => {
+  const { c, tooltip } = domCard();
+  c._hoverTip(at(10, 10), INFO);
+  c._hoverTip(at(300, 250), INFO);
+  assert.equal(
+    tooltip.style,
+    "left:288px;top:238px;transform:translate(-100%, -100%);"
+  );
+  assert.match(c._renderTip().__html, /left:288px;top:238px/);
+});

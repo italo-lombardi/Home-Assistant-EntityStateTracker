@@ -342,6 +342,27 @@ function fmtLastChanged(iso) {
   return `changed ${days} d ago`;
 }
 
+// Tooltip identity: one state appears in every frame row, so the label alone
+// does not identify a segment; label + seconds + share does.
+function tipKey(t) {
+  return `${t.label}|${t.secs}|${t.pct}`;
+}
+
+// Tooltip position: anchor to the pointer and flip on both axes near the card
+// edges so the tooltip is never clipped. Past the vertical midline it grows
+// LEFT (translateX -100%), in the bottom band it grows UP (translateY -100%).
+// CSS transforms do the sizing, so no width/height measurement is needed.
+function tipStyle(t) {
+  const w = t.w || 9999;
+  const flipX = t.x > w / 2;
+  const flipY = t.h != null && t.y + 96 > t.h;
+  const left = flipX ? t.x - 12 : t.x + 12;
+  const top = flipY ? t.y - 12 : t.y + 12;
+  const tx = flipX ? "-100%" : "0";
+  const ty = flipY ? "-100%" : "0";
+  return `left:${left}px;top:${top}px;transform:translate(${tx}, ${ty});`;
+}
+
 // Registry-based discovery (mirrors the Entity Guard card). Every entity of one
 // tracker lives on a service device with identifier (DOMAIN, entry_id); we key
 // off that device_id and each entity's translation_key, NEVER the entity_id
@@ -1387,6 +1408,16 @@ class EntityStateTrackerCard extends LitElement {
       : { left: 0, top: 0, width: 9999, height: 9999 };
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    // Same segment already shown (a pointermove): move the rendered tooltip in
+    // place. Mutating _tip without reassigning it skips Lit's re-render, so
+    // hovering costs one style write per move instead of a full card render.
+    const el = this.renderRoot?.querySelector(".est-tooltip");
+    const t = this._tip;
+    if (el && t && !t.pinned && tipKey(t) === tipKey(info)) {
+      Object.assign(t, { x, y, w: rect.width, h: rect.height });
+      el.setAttribute("style", tipStyle(t));
+      return;
+    }
     this._tip = { ...info, x, y, w: rect.width, h: rect.height };
   }
 
@@ -1410,11 +1441,10 @@ class EntityStateTrackerCard extends LitElement {
 
   // Tap/click pins: show + swallow the click so the row more-info doesn't also
   // open. A second tap on the SAME segment toggles it off. Segments are told
-  // apart by label + seconds + share, since one state appears in every frame.
+  // apart by tipKey, since one state appears in every frame row.
   _tapTip(e, info) {
     e.stopPropagation();
-    const key = (t) => `${t.label}|${t.secs}|${t.pct}`;
-    if (this._tip?.pinned && key(this._tip) === key(info)) {
+    if (this._tip?.pinned && tipKey(this._tip) === tipKey(info)) {
       this._hideTip();
       return;
     }
@@ -1425,20 +1455,9 @@ class EntityStateTrackerCard extends LitElement {
   _renderTip() {
     const t = this._tip;
     if (!t) return nothing;
-    // Anchor to the pointer and flip on both axes near the card edges so the
-    // tooltip is never clipped: past the vertical midline it grows LEFT
-    // (translateX -100%), in the bottom band it grows UP (translateY -100%).
-    // CSS transforms do the sizing, so no width/height measurement is needed.
-    const w = t.w || 9999;
-    const flipX = t.x > w / 2;
-    const flipY = t.h != null && t.y + 96 > t.h;
-    const left = flipX ? t.x - 12 : t.x + 12;
-    const top = flipY ? t.y - 12 : t.y + 12;
-    const tx = flipX ? "-100%" : "0";
-    const ty = flipY ? "-100%" : "0";
     return html`<div
       class="est-tooltip"
-      style="left:${left}px;top:${top}px;transform:translate(${tx}, ${ty});"
+      style="${tipStyle(t)}"
       role="tooltip"
     >
       <div class="est-tooltip-head">
@@ -1464,8 +1483,10 @@ class EntityStateTrackerCard extends LitElement {
     const devId = this.hass?.entities?.[s.entity_id]?.device_id;
     if (!devId) return null;
     const entities = this.hass.entities || {};
-    // ponytail: O(rows×entities) scan per render; index by device_id if the card
-    // ever renders on huge installs. Repaints are user-scale, so it's free today.
+    // ponytail: O(rows×entities) scan per render. A render runs when one of the
+    // card's watched entities changes (shouldUpdate) or a tooltip opens, moves
+    // to another segment or closes; pointermove over one segment does not
+    // render. Index entities by device_id if this shows up on huge installs.
     for (const id of Object.keys(entities)) {
       if (!id.startsWith("binary_sensor.")) continue;
       if (entities[id].device_id !== devId) continue;
