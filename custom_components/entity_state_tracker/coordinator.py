@@ -299,10 +299,40 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         canceller again, raising ``ValueError: list.remove(x): x not in list``
         and aborting the unload, which strands the reloaded entities.
         """
+        # Reconcile and subscribe in ONE synchronous section: no await between
+        # them, so no state change can land in the gap and be lost.
         self._seed_open_visit()
+        self._reconcile_live_state()
         self._unsub_state = async_track_state_change_event(
             self.hass, [self.entity_id], self._handle_state_change
         )
+
+    @callback
+    def _reconcile_live_state(self) -> None:
+        """Catch a restored ledger up with the state the entity is in NOW (F-03).
+
+        The subscription only sees changes from here on, so a transition during
+        downtime or boot never reaches ``_handle_state_change``. Without this the
+        restored anchor stays on the stale state: the overlay then paints the
+        stale state over the correct recorded rows, and the next live transition
+        folds the whole gap into the stale state.
+
+        Same state → untouched. Different → fold ``[stale ts, max(stale ts,
+        live.last_changed))`` to the stale state and re-anchor at the live state,
+        through :meth:`_apply_transition` (so ``_seen``/first-seen/stamps behave as
+        for an event). No live state (entity absent) → today's behaviour. Flaps
+        between the stale anchor and ``live.last_changed`` are invisible here.
+        """
+        ledger = self._ledger
+        live = self.hass.states.get(self.entity_id)
+        if ledger is None or live is None or ledger.last_state is None:
+            return
+        name = live.state.lower()
+        if name == ledger.last_state:
+            return
+        prev_ts = _parse_ts(ledger.last_changed_ts)
+        now = live.last_changed if prev_ts is None else max(prev_ts, live.last_changed)
+        self._apply_transition(ledger, name, now)
 
     @callback
     def _seed_open_visit(self) -> None:
@@ -384,30 +414,36 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         now = new_state.last_changed
         if now.tzinfo is None:  # pragma: no cover - HA always sets tz
             now = now.replace(tzinfo=dt.UTC)
+        self._apply_transition(ledger, new_state.state.lower(), now)
+
+    @callback
+    def _apply_transition(
+        self, ledger: TrackerLedger, new_name: str, now: dt.datetime
+    ) -> None:
+        """Fold the previous visit up to ``now`` and re-anchor at ``new_name``.
+
+        The ONE transition path: the live event handler and the subscribe-time
+        reconcile (:meth:`_reconcile_live_state`) both land here, so a state seen
+        first at subscribe gets the same ``_seen`` / first-seen / stamp handling
+        as one seen from an event.
+        """
 
         # Fold the interval [last_changed_ts, now) spent in last_state into the
         # ledger, split at local midnights; count once on the start day (§6.2).
         prev_state = ledger.last_state
         prev_ts = _parse_ts(ledger.last_changed_ts)
-        # ponytail: NO monotonic clamp here. A clamp (now = max(now, prev_ts))
-        # looks right for an NTP step-back, but the startup seed anchors
-        # last_changed_ts at utcnow() (see _async_subscribe_at_start) while the
-        # FIRST transition's new_state.last_changed legitimately predates it (the
-        # state was already held when we subscribed) — so now < prev_ts is NORMAL
-        # on the first fold, and clamping would zero that real visit (regression
-        # caught by smoke EC35: the healed-state visit vanished). The true
-        # step-back exposure (dropped reversed interval + anchor regress) is
-        # bounded and self-heals on the next forward transition; fixing it needs a
-        # guard that distinguishes the startup seed from a genuine regression, not
-        # a blanket clamp. Deferred — upgrade if a clock-step undercount is ever
-        # reported.
+        # ponytail: NO monotonic clamp on the live path. An NTP step-back makes
+        # now < prev_ts: the reversed interval is dropped and the anchor regresses,
+        # a bounded undercount that self-heals on the next forward transition. A
+        # blanket clamp was tried and regressed smoke EC35 (PR #64), before the
+        # subscribe-time reconcile existed; revisit it once EC35 is stable. The
+        # reconcile path clamps for itself (max(prev_ts, live.last_changed)).
         now_iso = now.isoformat()
         if prev_state is not None and prev_ts is not None:
             self._fold_visit(ledger, prev_state, prev_ts, now)
             # The state we just left is now the "previous" state.
             self._previous_state = prev_state
 
-        new_name = new_state.state.lower()
         first_seen = new_name not in self._seen
         # Cap _seen so a unique-state-per-transition entity can't grow it (and
         # spam notifications) without bound — past the cap, stop tracking and

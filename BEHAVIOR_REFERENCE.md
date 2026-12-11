@@ -751,6 +751,21 @@ ledger: it is recomputed fresh from the recorder every tick. An open visit's
 pre-boundary tail is carried into closed days at read time only (§4), so the
 eventual real fold can't double-count it.
 
+**Catching up at start.** The live subscription is wired once Home Assistant has
+*started* (not at core start), and only sees changes from then on. At that
+moment, in the same step as the subscription (nothing can land between them), the
+restored open visit is reconciled with the entity's current state. If they match,
+nothing is touched. If they differ, the time from the stored anchor up to the live
+state's own `last_changed` is credited to the stored (stale) state, and the anchor
+moves to the live state — through the same path as a live transition, so a state
+first seen here is recorded as seen and, in all-states mode, announced like any
+other new state. An entity that is absent at start keeps the stored anchor. State
+changes made *between* the stored anchor and the live state's `last_changed`
+(flaps while Home Assistant was down or booting, before it was *started*) are not
+visible to this step: that whole span is credited to the stale state, and any
+intermediate states are lost from the closed-day ledger (the recorder still has
+them, so open-day frames read them correctly until the day closes).
+
 **Flush discipline.** The held ledger is the same object the store caches and
 mutates, so live folds mutate in memory and only an explicit flush writes to
 disk. The flush is a no-op unless the ledger is dirty (except the save on HA

@@ -33,7 +33,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 
 from custom_components.entity_state_tracker import coordinator as coord_mod
 from custom_components.entity_state_tracker.const import (
@@ -2626,6 +2626,211 @@ async def test_seed_open_visit_skips_when_no_live_state(
 
     assert c._ledger.last_state is None
     assert c._dirty is False
+    await c.async_shutdown()
+
+
+# --------------------------------------------------------------------------- #
+# Subscribe-time reconcile of a restored anchor with the live state (F-03)
+# --------------------------------------------------------------------------- #
+
+_DOOR = "binary_sensor.front_door"
+
+
+async def _restored(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    state: str,
+    ts: dt.datetime | None,
+) -> EntityStateTrackerCoordinator:
+    """A primed coordinator whose ledger was RESTORED as ``state`` since ``ts``."""
+    await hass.config.async_set_time_zone("UTC")
+    c = await _prime(hass, entry, _utc(2026, 6, 10, 12, 0), patch_recorder)
+    _unsub_live(c)
+    c._ledger.last_state = state
+    c._ledger.last_changed_ts = ts.isoformat() if ts else None
+    c._seen.add(state)  # a restored anchor's state is in the durable seen-set
+    c._dirty = False
+    return c
+
+
+async def test_reconcile_restored_heat_live_off_folds_and_reanchors(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-03: restored 'heat' since 06:00, live is 'off' since 10:00 → the gap is
+    credited to 'heat' and the anchor moves to the live state."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    events = async_capture_events(hass, EVENT_NEW_STATE)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+
+    c._reconcile_live_state()
+
+    led = c._ledger
+    assert led.last_state == "off"
+    assert led.last_changed_ts == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert led.daily["2026-06-10"]["heat"] == {"secs": 4 * 3600.0, "count": 1}
+    assert led.last_exited["heat"] == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert led.last_entered["off"] == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert c._previous_state == "heat"
+    assert c._dirty is True
+    # Seen first at subscribe: same first-seen path as an event.
+    await hass.async_block_till_done()
+    assert [e.data["state"] for e in events] == ["off"]
+    await c.async_shutdown()
+
+
+async def test_reconcile_matching_state_leaves_anchor_untouched(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Same state (case-insensitive) → no fold, anchor and stamps unchanged."""
+    ts = _utc(2026, 6, 10, 6, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", ts)
+    daily_before = {d: dict(b) for d, b in c._ledger.daily.items()}
+    hass.states.async_set(_DOOR, "HEAT", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "heat"
+    assert c._ledger.last_changed_ts == ts.isoformat()
+    assert c._ledger.daily == daily_before
+    assert c._dirty is False
+    await c.async_shutdown()
+
+
+async def test_reconcile_without_live_state_is_a_noop(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """hass.states.get() is None (entity absent at start) → today's behaviour."""
+    ts = _utc(2026, 6, 10, 6, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", ts)
+    assert hass.states.get(_DOOR) is None
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "heat"
+    assert c._ledger.last_changed_ts == ts.isoformat()
+    assert c._dirty is False
+    await c.async_shutdown()
+
+
+async def test_reconcile_unavailable_is_a_state_like_any_other(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Live 'unavailable' at start goes through the same transition path."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    hass.states.async_set(
+        _DOOR, "unavailable", timestamp=_utc(2026, 6, 10, 9, 0).timestamp()
+    )
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "unavailable"
+    assert "unavailable" in c._seen
+    assert c._ledger.daily["2026-06-10"]["heat"]["secs"] == 3 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_reconcile_never_folds_backwards(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Live last_changed OLDER than the anchor: clamp to the anchor — nothing is
+    folded and the anchor does not move back. A missing anchor adopts the live
+    state's own last_changed."""
+    anchor = _utc(2026, 6, 10, 11, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", anchor)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 8, 0).timestamp())
+    c._reconcile_live_state()
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == anchor.isoformat()
+    assert "heat" not in c._ledger.daily.get("2026-06-10", {})
+    await c.async_shutdown()
+
+
+async def test_reconcile_without_anchor_adopts_live_last_changed(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", None)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 8, 0).timestamp())
+    c._reconcile_live_state()
+    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 8, 0).isoformat()
+    assert "2026-06-10" not in c._ledger.daily
+    await c.async_shutdown()
+
+
+async def test_subscribe_at_start_reconciles_before_subscribing(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The at-start callback reconciles, THEN subscribes, with nothing between."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+    order: list[str] = []
+    real = c._reconcile_live_state
+
+    def _spy() -> None:
+        order.append("reconcile")
+        real()
+
+    def _track(*_a: Any, **_k: Any):
+        order.append("subscribe")
+        return lambda: None
+
+    with (
+        patch.object(c, "_reconcile_live_state", _spy),
+        patch.object(coord_mod, "async_track_state_change_event", _track),
+    ):
+        c._async_subscribe_at_start(hass)
+
+    assert order == ["reconcile", "subscribe"]
+    assert c._ledger.last_state == "off"
+    await c.async_shutdown()
+
+
+async def test_reconcile_end_to_end_today_shows_the_real_visit(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The EC35 shape: restored 'heat' anchor, recorder knows heat→off at 10:00.
+    Without the reconcile the overlay paints 'heat' over the 'off' rows and
+    today reads 6h heat / 0 off."""
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    patch_recorder(
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 6, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 10, 0)),
+        ]
+    )
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+    with patch.object(coord_mod, "async_track_state_change_event"):
+        c._async_subscribe_at_start(hass)
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        data = await c._async_update_data()
+    today = data.frames["today"].breakdown_seconds
+    assert today["heat"] == pytest.approx(4 * 3600.0)
+    assert today["off"] == pytest.approx(2 * 3600.0)
     await c.async_shutdown()
 
 
