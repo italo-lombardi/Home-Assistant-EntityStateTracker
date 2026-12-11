@@ -1,6 +1,6 @@
 """Sensor platform for Entity State Tracker.
 
-Two shapes, chosen by ``coordinator.mode`` (§5):
+Two shapes, chosen by ``coordinator.mode`` (§3):
 
 * **specific-states** — one :class:`DurationSensor` per enabled frame (tracked
   seconds, ``MEASUREMENT``). Its ``percent`` and — when a target set is
@@ -13,7 +13,7 @@ Two shapes, chosen by ``coordinator.mode`` (§5):
   the dominant (max-duration) state; the per-state dicts live in attributes and
   are stripped from the recorder (``_unrecorded_attributes``) because they churn
   every tick and our ledger is the history store, not HA long-term statistics
-  (§5.3).
+  (§3).
 
 All entities use ``_attr_has_entity_name`` + a per-metric ``translation_key``,
 with the frame surfaced via ``translation_placeholders`` so one string set
@@ -117,7 +117,7 @@ async def async_setup_entry(
             # Promote percent (and compliance, when a target set is configured)
             # to their own sensors so numeric_state triggers, long-term
             # Statistics and history graphs can bind to them — they exist only as
-            # attributes on the duration sensor otherwise (§5.1). Specific mode
+            # attributes on the duration sensor otherwise (§3). Specific mode
             # only: all-states has no single percent.
             entities.append(PercentSensor(coordinator, frame))
             if coordinator.target_states:
@@ -136,7 +136,7 @@ async def async_setup_entry(
 
 
 def _device_info(coordinator: EntityStateTrackerCoordinator) -> DeviceInfo:
-    """Return the shared service device for every entity of one tracker (§5)."""
+    """Return the shared service device for every entity of one tracker (§13)."""
     label = coordinator.entry.title or coordinator.entity_id
     return DeviceInfo(
         identifiers={(DOMAIN, coordinator.entry.entry_id)},
@@ -229,7 +229,7 @@ def _transition_metrics(
     coordinator: EntityStateTrackerCoordinator,
     states: list[str] | None,
 ) -> dict[str, Any]:
-    """Return the §7 transition metrics for ``states`` (all rows when ``None``).
+    """Return the §3 transition metrics for ``states`` (all rows when ``None``).
 
     ``last_entered`` / ``last_exited`` are tracker-global (frame-independent),
     so they are emitted whole from the coordinator data rather than sliced to
@@ -270,7 +270,7 @@ def _transition_metrics(
 
 
 class DurationSensor(_FrameSensor):
-    """Seconds spent in the tracked states over one frame (specific mode, §5.1)."""
+    """Seconds spent in the tracked states over one frame (specific mode, §3)."""
 
     _metric = TRANSLATION_KEY_DURATION
     _translation_key = TRANSLATION_KEY_DURATION
@@ -283,11 +283,11 @@ class DurationSensor(_FrameSensor):
     # tool. Pure display hint — never changes the stored value or statistics.
     _attr_suggested_display_precision = 2
     # MEASUREMENT on every frame — our ledger + card are the history store, not
-    # HA long-term statistics, so TOTAL/last_reset buys nothing (§5.1).
+    # HA long-term statistics, so TOTAL/last_reset buys nothing (§3).
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     # Strip the volatile attributes from the recorder (mirrors BreakdownSensor,
-    # §5.3): the transition metrics + percent/compliance/coverage churn on
+    # §3): the transition metrics + percent/compliance/coverage churn on
     # essentially every transition on the today frame, so recording them writes
     # a state_attributes row per changed tick and defeats hash-dedup. percent /
     # compliance_percent stay queryable here as attributes (via templates), just
@@ -310,7 +310,7 @@ class DurationSensor(_FrameSensor):
             "duration_seconds",
             "duration_text",
             # Per-state breakdown churns every tick like the all-states
-            # BreakdownSensor's dicts — strip from the recorder (§5.3).
+            # BreakdownSensor's dicts — strip from the recorder (§3).
             "breakdown_seconds",
             "breakdown_pct",
             "breakdown_text",
@@ -374,7 +374,7 @@ class DurationSensor(_FrameSensor):
             # from the tracked-only breakdown_seconds below (one slice per tracked
             # state), plus "other" (non-tracked time) and "no-data"/"in-progress"
             # derived from window_seconds - in-state - unaccounted, instead of
-            # deriving a "rest" from percent (§5.1/§5.2).
+            # deriving a "rest" from percent (§3).
             "window_seconds": result.window_seconds,
             "unaccounted_seconds": result.unaccounted_seconds,
         }
@@ -423,7 +423,7 @@ class DurationSensor(_FrameSensor):
 
 
 class _PercentFrameSensor(_FrameSensor):
-    """Base for the standalone percent-scale sensors (§5.1).
+    """Base for the standalone percent-scale sensors (§3).
 
     Percent and compliance share one descriptor contract — a ``%`` measurement
     on the 0–100 scale. They are marked ``DIAGNOSTIC`` (fleet convention — the
@@ -449,7 +449,7 @@ class _PercentFrameSensor(_FrameSensor):
         """Return the frame's percent (0–100, 1 dp), ``None`` before first data.
 
         Rounded to 1 dp so idle coordinator ticks hash-dedup and don't spam the
-        recorder as a growing-denominator frame drifts the ratio each tick (§5).
+        recorder as a growing-denominator frame drifts the ratio each tick (§3).
         """
         result = self._result
         if result is None:
@@ -459,7 +459,7 @@ class _PercentFrameSensor(_FrameSensor):
 
 
 class PercentSensor(_PercentFrameSensor):
-    """Share of one frame spent in the tracked states, as a % entity (§5.1)."""
+    """Share of one frame spent in the tracked states, as a % entity (§3)."""
 
     _metric = TRANSLATION_KEY_PERCENT
     _translation_key = TRANSLATION_KEY_PERCENT
@@ -470,7 +470,7 @@ class PercentSensor(_PercentFrameSensor):
 
 
 class ComplianceSensor(_PercentFrameSensor):
-    """Share of one frame spent in the target set, as a % entity (§5.1).
+    """Share of one frame spent in the target set, as a % entity (§3).
 
     Created only when a target set is configured (same gate as the duration
     sensor's ``compliance_percent`` attribute).
@@ -485,14 +485,14 @@ class ComplianceSensor(_PercentFrameSensor):
 
 
 class BreakdownSensor(_FrameSensor):
-    """Per-state breakdown for one frame (all-states mode, §5.2).
+    """Per-state breakdown for one frame (all-states mode, §3).
 
     State is the dominant (max-duration) state — coordinator applies hysteresis
     so near-ties don't flip it every tick. Every per-state dict lives in
     attributes and is stripped from the recorder: they change ~every minute, so
     recording them would defeat the recorder's hash-dedup and write ~525k
     ``state_attributes`` rows/entity/yr. The ledger holds the history instead;
-    live UI/templates still read the attributes (§5.3).
+    live UI/templates still read the attributes (§3).
     """
 
     _metric = TRANSLATION_KEY_BREAKDOWN
@@ -564,7 +564,7 @@ class BreakdownSensor(_FrameSensor):
             "previous_state": self.coordinator.data.previous_state
             if self.coordinator.data is not None
             else None,
-            # Tracker-global {state: iso_ts} — same on every frame's sensor (§7).
+            # Tracker-global {state: iso_ts} — same on every frame's sensor (§3).
             "last_entered": dict(self.coordinator.data.last_entered)
             if self.coordinator.data is not None
             else {},

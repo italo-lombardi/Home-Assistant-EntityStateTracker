@@ -1329,7 +1329,7 @@ def ec13_coverage_gap():
     holds a *closed* day whose oldest key falls inside the window; a fresh
     tracker's ledger is empty (today's slice comes from the recorder), so
     data_start is unknown and coverage is correctly reported as 1.0 / no-gap
-    (the engine does not fabricate a gap from missing history — §8 _coverage()).
+    (the engine does not fabricate a gap from missing history — §7 _coverage()).
     We therefore assert the invariant that actually holds live: the fields exist,
     coverage ∈ [0,1], has_gap is boolean, and has_gap ⟺ (data_start known AND
     coverage < 1).

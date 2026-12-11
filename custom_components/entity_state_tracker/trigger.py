@@ -1,4 +1,4 @@
-"""Named automation triggers for Entity State Tracker (§5.4).
+"""Named automation triggers for Entity State Tracker (§11).
 
 Surfaces the integration's bus events as UI-discoverable automation triggers so
 a user picks "Dominant state changed" / "Compliant turned on" / … in the

@@ -1,4 +1,4 @@
-"""Diagnostics support for Entity State Tracker (§9).
+"""Diagnostics support for Entity State Tracker (§11).
 
 Dumps the config entry, a per-frame summary of the coordinator's last computed
 output, aggregate ledger stats (day span + per-state second/count totals), and

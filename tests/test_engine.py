@@ -1,4 +1,4 @@
-"""Correctness guards for :mod:`engine` — the shared spine (§12 R1-R10).
+"""Correctness guards for :mod:`engine` — the shared spine (R1-R10).
 
 Pure-function tests: freezegun is unnecessary because every ``engine`` function
 takes ``now``/``tz`` explicitly, so time is injected as plain arguments. The

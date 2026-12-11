@@ -4,7 +4,7 @@ The convergence point: it wires the pure :mod:`engine` frame math to the
 persisted :mod:`storage` ledger and the live state-change stream, and emits a
 :class:`~.models.TrackerData` every tick that the sensors read.
 
-Data flow (§6.6, §8):
+Data flow (§8):
 
 * **Setup** — load the ledger, ``get_or_create_tracker`` (once, before any
   fold), backfill closed days since ``last_updated_day`` from the recorder
@@ -20,7 +20,7 @@ Data flow (§6.6, §8):
   in-memory ledger to disk (in-memory is truth; disk writes are debounced —
   §8). A final flush fires on ``EVENT_HOMEASSISTANT_STOP`` and on shutdown.
 
-Recorder-off (§15): :func:`engine.query_recorder` returns ``None`` when the
+Recorder-off (§9): :func:`engine.query_recorder` returns ``None`` when the
 recorder is disabled; we then compute live-only (ledger + in-memory today) and
 raise a Repair issue once.
 """
@@ -124,7 +124,7 @@ _CALENDAR_EDGE_FRAMES = frozenset(k for k, kind in FRAMES.items() if kind == "ca
 # that emits a unique state per transition (e.g. a timestamp as its state) would
 # otherwise grow ``_seen`` without bound AND fire a persistent notification per
 # distinct state. Past the cap we stop tracking/announcing new states and log
-# once — new-state announce is a UX nicety, not a correctness feature (§5.2).
+# once — new-state announce is a UX nicety, not a correctness feature (§6).
 _SEEN_CAP = 10_000
 
 
@@ -212,7 +212,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self._edge_prior: dict[str, FrameResult] = {}
         # (state, start_day_iso) of the most recent SURVIVING live fold — the
         # "preceding block" a sub-``min_state_duration`` glitch merges into, so
-        # the live fold matches ``accumulate_blocks``' glitch rule (§6.5). None
+        # the live fold matches ``accumulate_blocks``' glitch rule (§4). None
         # until the first surviving fold; unused when min_state_duration == 0.
         self._last_fold: tuple[str, str] | None = None
         # First-ever setup only (F-05): the instant today's head was backfilled up
@@ -252,7 +252,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         # Subscribe INSIDE async_at_start so the live stream is wired only after
         # startup — backfill above owns everything up to now; startup transitions
-        # then flow through the push path (§6.6). Register both cancellers.
+        # then flow through the push path (§8). Register both cancellers.
         self.entry.async_on_unload(
             async_at_start(self.hass, self._async_subscribe_at_start)
         )
@@ -276,7 +276,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # load inside get_or_create replaces the cache object).
         self._ledger = data.trackers.get(self._entry_id, self._ledger)
         # Seed the durable seen-set from whatever history the ledger carries now,
-        # BEFORE any prune, so states already recorded never re-announce (§5.2).
+        # BEFORE any prune, so states already recorded never re-announce (§6).
         self._seen = self._ledger_seen_states(self._ledger)
 
         self._reconcile_min_state_duration(self._ledger)
@@ -411,7 +411,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
     @callback
     def _handle_state_change(self, event: Event) -> None:
-        """Fold the previous state's elapsed time on each transition (§6.6)."""
+        """Fold the previous state's elapsed time on each transition (§8)."""
         ledger = self._ledger
         if ledger is None:  # pragma: no cover - subscription starts after load
             return
@@ -444,7 +444,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         """
 
         # Fold the interval [last_changed_ts, now) spent in last_state into the
-        # ledger, split at local midnights; count once on the start day (§6.2).
+        # ledger, split at local midnights; count once on the start day (§4).
         prev_state = ledger.last_state
         prev_ts = _parse_ts(ledger.last_changed_ts)
         # ponytail: NO monotonic clamp on the live path. An NTP step-back makes
@@ -475,7 +475,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             first_seen = False
         else:
             self._seen.add(new_name)
-        # Stamp entry of B and exit of A (§7) — but only for states the cap still
+        # Stamp entry of B and exit of A (§3) — but only for states the cap still
         # tracks (present in _seen). Stamping unconditionally would let the same
         # unique-state-per-transition entity _SEEN_CAP guards against grow these
         # persisted dicts without bound, defeating the cap. A state past the cap
@@ -483,7 +483,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # only its entry is recorded.
         # ponytail: no recorder-backfill for last_entered/exited — these are
         # best-effort from the first post-start transition, same class as the
-        # §8 carry-forward heuristic. Days before the first live transition
+        # §4 carry-forward heuristic. Days before the first live transition
         # carry no per-state entry/exit stamp.
         if new_name in self._seen:
             ledger.last_entered[new_name] = now_iso
@@ -511,7 +511,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         Applies the same glitch rule as :func:`engine.accumulate_blocks` so a
         closed day written live matches one a recorder backfill would produce
-        (§6.5, guards R6). A visit shorter than ``min_state_duration`` is a
+        (§4, guards R6). A visit shorter than ``min_state_duration`` is a
         glitch: its whole duration merges into the PRECEDING surviving visit's
         state (no new ``count``); a leading glitch with no predecessor is
         dropped outright as unattributable. When ``min_state_duration == 0``
@@ -570,7 +570,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             day_bucket = ledger.daily.setdefault(day_iso, {})
             row = day_bucket.setdefault(state, {"secs": 0.0, "count": 0})
             row["secs"] = float(row["secs"]) + secs
-            # Count the visit once, on the day it began (§6.2) — unless this
+            # Count the visit once, on the day it began (§4) — unless this
             # visit coalesces into the preceding same-state visit, or its true
             # start day was already backfilled (head is a continuation).
             if i == 0 and not coalesce and not head_is_continuation:
@@ -595,7 +595,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
     @callback
     def _announce_new_state(self, state: str) -> None:
-        """Log + fire the event for a new state (§5.2).
+        """Log + fire the event for a new state (§2).
 
         Fires the ``entity_state_tracker_new_state`` event so automations can
         react; deliberately does NOT raise a persistent notification (user
@@ -620,7 +620,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         *,
         window_settled: bool = True,
     ) -> list[tuple[str, dict[str, Any]]]:
-        """Return the ``(event, payload)`` edges backing the named triggers (§5.4).
+        """Return the ``(event, payload)`` edges backing the named triggers (§6).
 
         Pure: nothing is fired here. ``_async_update_data`` collects every
         frame's edges and fires them only after the whole tick has computed and
@@ -898,7 +898,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 day_end.astimezone(dt.UTC),
             )
             if states is None:
-                # Recorder off: no backfill possible (§15). Stop; live-only path
+                # Recorder off: no backfill possible (§9). Stop; live-only path
                 # will take over in _async_update_data.
                 return
             blocks = accumulate_blocks(
@@ -941,7 +941,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             now.astimezone(self.tz).date(), dt.time(), tzinfo=self.tz
         ).astimezone(dt.UTC)
         states = await query_recorder(self.hass, self.entity_id, day_start, now)
-        if states is None:  # recorder off — nothing to bake (§15)
+        if states is None:  # recorder off — nothing to bake (§9)
             return
         states = carry_forward_states(states)
         blocks = accumulate_blocks(states, day_start, now, self.min_state_duration, now)
@@ -954,7 +954,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
     # --- Frame computation ------------------------------------------------
 
     async def _async_update_data(self) -> TrackerData:
-        """Compute every enabled frame from ledger + recorder (§6.4)."""
+        """Compute every enabled frame from ledger + recorder (§4)."""
         ledger = self._ledger
         if ledger is None:  # pragma: no cover - first_refresh sets it
             ledger = await self.store.get_or_create_tracker(
@@ -994,7 +994,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         def _blocks(start_utc: dt.datetime) -> dict[str, dict[str, float]]:
             """Accumulate [start_utc, now) from the shared states list."""
-            if states is None:  # recorder off — live-meta fallback (§15)
+            if states is None:  # recorder off — live-meta fallback (§9)
                 return self._live_today_blocks(ledger, start_utc, now, now)
             return accumulate_blocks(
                 states, start_utc, now, self.min_state_duration, now
@@ -1026,7 +1026,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 # Calendar frames, and rolling frames when the recorder is off:
                 # reuse the shared today-slice for windows that reach today (the
                 # recorder-off rolling fallback degrades to ledger whole-days +
-                # the live open block, the pre-existing safe path, §15); a closed
+                # the live open block, the pre-existing safe path, §9); a closed
                 # frame's recent window is empty.
                 recent_blocks = today_blocks if today_midnight_utc < end_utc else {}
 
@@ -1171,7 +1171,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             last_state=ledger.last_state,
             previous_state=self._previous_state,
             # Flat {state: iso_ts} snapshots from the ledger — tracker-global,
-            # so every frame's sensor exposes the same dicts (§7). Copied so a
+            # so every frame's sensor exposes the same dicts (§3). Copied so a
             # later live fold can't mutate the emitted TrackerData in place.
             last_entered=dict(ledger.last_entered),
             last_exited=dict(ledger.last_exited),
@@ -1186,7 +1186,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         """Recorder states for ``[start_utc, now)``, carry-forwarded + overlaid.
 
         Returns the normalised states list the tick's frames all accumulate from
-        (one query per tick, P2), or ``None`` when the recorder is off (§15) so
+        (one query per tick, P2), or ``None`` when the recorder is off (§9) so
         the caller falls back to the live-meta block. ``_overlay_open_visit``
         clamps its cutoff at ``max(open_ts, start_utc)`` so it is correct for ANY
         start_utc — a mid-day rolling recorder_floor as well as today-midnight.
@@ -1378,7 +1378,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         end_utc: dt.datetime,
         now: dt.datetime,
     ) -> dict[str, dict[str, float]]:
-        """Recorder-off fallback: the open state's slice from live meta (§15).
+        """Recorder-off fallback: the open state's slice from live meta (§9).
 
         With no recorder we cannot reconstruct today's transitions; the best we
         have is the current state carried from ``last_changed_ts`` to now.
@@ -1401,7 +1401,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
     @callback
     def _raise_recorder_off_issue(self) -> None:
-        """Raise the recorder-disabled Repair issue at most once (§15)."""
+        """Raise the recorder-disabled Repair issue at most once (§10)."""
         flags = self.hass.data.setdefault(DOMAIN, {})
         if flags.get(_RECORDER_OFF_ISSUE):
             return
@@ -1417,7 +1417,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
     @callback
     def _clear_recorder_off_issue(self) -> None:
-        """Delete the recorder-disabled Repair once the recorder recovers (§15).
+        """Delete the recorder-disabled Repair once the recorder recovers (§10).
 
         The raise-side guard flag suppresses re-raising while the recorder stays
         down; without a matching clear the Repair would linger forever after the

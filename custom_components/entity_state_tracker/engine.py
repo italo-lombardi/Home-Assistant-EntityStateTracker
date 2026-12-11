@@ -5,20 +5,20 @@ is threaded in solely for the recorder query and the local time zone; every
 other input is an explicit argument so each function is unit-testable in
 isolation (the R1/R3/R4/R6/R7/R8/R9/R10 guards hit these directly).
 
-Design invariants (see ENTITYSTATETRACKER_PLAN.md §6):
+Design invariants (see BEHAVIOR_REFERENCE.md §4):
 
 * **One boundary source.** :func:`resolve_frame_bounds` is the *only* place a
   frame window is turned into ``(start_utc, end_utc)``. The fold-split and the
   today-slice-start both resolve through it, which is what closes the
-  UTC-vs-local seam (§6.3, guards R3).
+  UTC-vs-local seam (§4, guards R3).
 * **Real elapsed seconds everywhere.** Durations are wall-clock deltas between
   ``datetime`` instants, never ``86400`` or a count of calendar days, so a
-  23h/25h DST day is accounted for correctly (§6.3, guards R1).
+  23h/25h DST day is accounted for correctly (§4, guards R1).
 * **``unavailable``/``unknown``/``none`` are ordinary state names.** No
-  coalescing, no "offline" bucket — a single wall-clock denominator (§5.2).
+  coalescing, no "offline" bucket — a single wall-clock denominator (§4).
 * **Glitch filter merges into the PRECEDING block.** A contiguous block shorter
   than ``min_state_duration`` is absorbed by the state that preceded it and is
-  dropped from *both* ``secs`` and ``count`` (§6.5, guards R6).
+  dropped from *both* ``secs`` and ``count`` (§4, guards R6).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from .models import FrameResult
 _LOGGER = logging.getLogger(__name__)
 
 # Prune margin (days) added below the oldest enabled-frame start before the
-# LEDGER_MAX_DAYS cap applies (§6.2).
+# LEDGER_MAX_DAYS cap applies (§4).
 _PRUNE_MARGIN_DAYS = 2
 
 # Tolerance (seconds) below which a breakdown that exceeds the window is treated
@@ -161,7 +161,7 @@ def split_visit_across_days(
     Returns ``[(local_day_iso, secs), ...]`` where each ``secs`` is the *real*
     elapsed wall-clock time attributed to that local day (DST-safe — a fold that
     straddles a spring-forward yields 23h for that day, not 24h). The caller
-    attributes ``count`` once, on the *start* day only (§6.2).
+    attributes ``count`` once, on the *start* day only (§4).
 
     An empty or reversed interval yields ``[]``.
     """
@@ -198,7 +198,7 @@ def accumulate_blocks(
     ``include_start_time_state=True`` — its first element is the state in force
     at ``window_start``. Returns ``{state: {"secs": float, "count": int}}``.
 
-    Rules (§6.5, guards R6):
+    Rules (§4, guards R6):
 
     * Each maximal run of one state name is a block; ``secs`` is its real
       elapsed duration clamped to ``[window_start, min(window_end, now)]``.
@@ -218,7 +218,7 @@ def accumulate_blocks(
     ``states_list[0].last_changed <= window_start`` the recorder's synthetic
     ``include_start_time_state`` row describes a visit that *began before this
     window*: it is a continuation, already counted in the ledger day it began
-    (§6.2, guards R1). It contributes ``secs`` but ``count == 0``, so the
+    (§4, guards R1). It contributes ``secs`` but ``count == 0``, so the
     ledger-day-before + today-slice seam does not double-count one continuous
     visit that straddles midnight. This mirrors the live-fold path, which counts
     a visit once on its start day only.
@@ -304,7 +304,7 @@ def accumulate_blocks(
 
 
 def carry_forward_states(states_list: StatesList) -> StatesList:
-    """Normalise a recorder result for HA-down-gap carry-forward (§8, guards R4).
+    """Normalise a recorder result for HA-down-gap carry-forward (§4, guards R4).
 
     Across an HA-down gap the recorder holds no rows, so the last-known state is
     implicitly carried forward — matching ``history_stats`` and the recorder's
@@ -343,7 +343,7 @@ async def query_recorder(
     Uses ``state_changes_during_period(include_start_time_state=True,
     no_attributes=True)`` on the recorder executor. Returns the entity's state
     list (possibly empty), or ``None`` when the recorder is unavailable so the
-    caller can fall back to live-only accumulation (§15).
+    caller can fall back to live-only accumulation (§9).
 
     Recorder-absent detection (verified against HA core): ``get_instance`` reads
     ``hass.data[DATA_INSTANCE]`` through an ``lru_cache`` and *raises* ``KeyError``
@@ -481,9 +481,9 @@ def compute_frame(
     and derived metrics.
 
     Percent denominator is ``(end_utc − start_utc)`` in real seconds, never
-    ``86400`` (§6.3, guards R1). ``dominant`` flips from ``prior_dominant`` only
+    ``86400`` (§4, guards R1). ``dominant`` flips from ``prior_dominant`` only
     when a new leader exceeds it by more than ``DOMINANT_HYSTERESIS_PCT`` of the
-    window (§6.6, guards R10). ``avg_duration`` is ``round(secs / count, 1)``
+    window (§4, guards R10). ``avg_duration`` is ``round(secs / count, 1)``
     (``None`` at ``count == 0``). ``breakdown_pct`` is 2-dp with a nonzero-slice sentinel
     (a state holding real time never renders as ``0.0`` — see :func:`_pct`); it
     additionally carries an ``"unaccounted"`` key (the remainder as a percent,
@@ -749,7 +749,7 @@ def _pick_dominant(
 
     Only flip away from ``prior_dominant`` when the new leader exceeds the prior
     dominant's seconds by more than ``DOMINANT_HYSTERESIS_PCT`` of the window
-    (§6.6, guards R10). Near-ties therefore keep the incumbent and don't flap.
+    (§4, guards R10). Near-ties therefore keep the incumbent and don't flap.
     """
     if not breakdown_seconds:
         return None
@@ -807,7 +807,7 @@ def _coverage(
     When the window reaches further back than the oldest data we hold, the
     window is only partially covered: ``data_start`` is surfaced (so the card
     can render "since <date>"), ``window_coverage`` is the covered fraction, and
-    ``has_gap`` is set (§8, guards R7). ``data_start`` is returned as an ISO
+    ``has_gap`` is set (§7, guards R7). ``data_start`` is returned as an ISO
     timestamp in local time.
     """
     data_start_local = _parse_local_day_start(ledger_data_start_iso, tz)
@@ -835,7 +835,7 @@ def prune_cutoff_iso(
     The cutoff is the earliest enabled-frame start (via the same
     :func:`resolve_frame_bounds` helper — no second boundary source) minus
     ``_PRUNE_MARGIN_DAYS``, floored at ``LEDGER_MAX_DAYS`` back from now so an
-    always-on ``year`` frame near a leap-year boundary keeps Jan 1 (§6.2, guards
+    always-on ``year`` frame near a leap-year boundary keeps Jan 1 (§4, guards
     R9). Days with a key strictly less than the returned value are stale.
     """
     local_now = now.astimezone(tz)

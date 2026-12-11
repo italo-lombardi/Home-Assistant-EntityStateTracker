@@ -1,4 +1,4 @@
-"""Tests for Entity State Tracker data models (§6.2)."""
+"""Tests for Entity State Tracker data models (§8)."""
 
 from __future__ import annotations
 

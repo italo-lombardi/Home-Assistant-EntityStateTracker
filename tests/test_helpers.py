@@ -1,4 +1,4 @@
-"""Tests for the pure helpers (§5.3, §16.2)."""
+"""Tests for the pure helpers (§3)."""
 
 from __future__ import annotations
 
