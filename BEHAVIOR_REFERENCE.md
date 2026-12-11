@@ -765,7 +765,7 @@ visit counts are best-effort and heal forward):
   visit is never counted and its seconds are split between the two states;
 - the recorder commits a few seconds late, so a transition in the last seconds
   before the head is baked can be missing from it: those seconds stay booked to
-  the previous state.
+  the previous state;
 - if a setup retry or a crash interrupts a `min_state_duration` rebuild after
   the marker has advanced (the restored open visit is already anchored), the
   retry bakes no head, so today's stretch before that restart is missing from
@@ -913,13 +913,15 @@ These need two genuinely distinct states that differ only by case or `_`/space
 exact spelling the entity reports.
 
 **All-states mode on a high-cardinality entity grows the ledger.** The per-day
-ledger stores one bucket per distinct state per local day, with no cap on the
-number of states per day (the 10,000 cap in §6 bounds only the `new_state`
-seen-set). Tracking an entity that reports free-form or numeric values
-(for example a sensor with a fresh reading each minute) in all-states mode makes
-each day's bucket large, and the whole document is rewritten on each dirty
-flush, for up to 400 days. Track such entities in specific-states mode, or do
-not track them.
+ledger stores one bucket per distinct state per local day, capped at 200 states
+per day (the 10,000 cap in §6 bounds only the `new_state` seen-set). Tracking
+an entity that reports free-form or numeric values (for example a sensor with a
+fresh reading each minute) in all-states mode still makes each day's bucket
+large, and the whole document is rewritten on each dirty flush, for up to 400
+days. Past the cap, a state not yet in that day's bucket is not stored for that
+day, so its time reads as unaccounted once the day closes (a backfilled day
+keeps its 200 longest states); frames over today's open day are unaffected.
+Track such entities in specific-states mode, or do not track them.
 
 ---
 
@@ -1142,6 +1144,7 @@ contract test checks each value.
 | `const.DOMINANT_HYSTERESIS_PCT` | 1.0 | % of window | dominant hysteresis margin (§4) |
 | `coordinator.FRAME_FAIL_ESCALATE` | 10 | refreshes | consecutive frame failures before `frame_compute_failed` (§10) |
 | `coordinator._SEEN_CAP` | 10000 | states | `new_state` seen-set cap (§6) |
+| `const.LEDGER_DAY_STATE_CAP` | 200 | states | distinct states stored per ledger day (§9 known limitations) |
 | `engine._PRUNE_MARGIN_DAYS` | 2 | days | prune margin before the earliest frame start (§4) |
 | `const.LEDGER_MAX_DAYS` | 400 | days | prune ceiling (§4) |
 | `const.CUSTOM_FRAME_MAX_DAYS` | 365 | days | longest custom frame (§1) |

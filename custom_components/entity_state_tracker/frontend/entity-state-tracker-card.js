@@ -2347,27 +2347,53 @@ function stateColor(state) {
 // -----------------------------------------------------------------------------
 // Formatting helpers
 // -----------------------------------------------------------------------------
+// A number with ``digits`` decimals in the HA language ("1,5" in de); plain
+// toFixed if Intl rejects the tag. Exported for unit tests.
+export function fmtNum(value, digits, hass) {
+  try {
+    return new Intl.NumberFormat(haLanguage(hass), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  } catch (e) {
+    return Number(value).toFixed(digits);
+  }
+}
+
 // The unit is picked from the ROUNDED value, so 3599 s reads "1.0 h", not
 // "60 min", and 86399 s reads "1.0 d", not "24.0 h". Exported for unit tests.
 export function fmtDuration(seconds, hass) {
   if (seconds == null || isNaN(seconds)) return "—";
   const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return t(hass, "duration_s", { n: s });
+  if (s < 60) return t(hass, "duration_s", { n: fmtNum(s, 0, hass) });
   const m = s / 60;
-  const mins = m.toFixed(m < 10 ? 1 : 0);
-  if (Number(mins) < 60) return t(hass, "duration_min", { n: mins });
-  const hours = (m / 60).toFixed(1);
-  if (Number(hours) < 24) return t(hass, "duration_h", { n: hours });
-  return t(hass, "duration_d", { n: (s / 86400).toFixed(1) });
+  const mDigits = m < 10 ? 1 : 0;
+  if (Number(m.toFixed(mDigits)) < 60)
+    return t(hass, "duration_min", { n: fmtNum(m, mDigits, hass) });
+  const h = m / 60;
+  if (Number(h.toFixed(1)) < 24)
+    return t(hass, "duration_h", { n: fmtNum(h, 1, hass) });
+  return t(hass, "duration_d", { n: fmtNum(s / 86400, 1, hass) });
 }
 
-function fmtPct(pct) {
+// Percent in the HA language's own style ("12.3%", "12,3 %"). Exported for tests.
+export function fmtPct(pct, hass) {
   if (pct == null || isNaN(pct)) return "—";
   const n = Math.max(0, Math.min(100, Number(pct)));
   // A nonzero-but-tiny slice must not read "0.0%" (mirrors the backend sentinel);
   // display-only string, the numeric attribute stays numeric.
-  if (n > 0 && n < 0.1) return "<0.1%";
-  return `${n.toFixed(1)}%`;
+  const tiny = n > 0 && n < 0.1;
+  let out;
+  try {
+    out = new Intl.NumberFormat(haLanguage(hass), {
+      style: "percent",
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format((tiny ? 0.1 : n) / 100);
+  } catch (e) {
+    out = `${(tiny ? 0.1 : n).toFixed(1)}%`;
+  }
+  return tiny ? `<${out}` : out;
 }
 
 // "1 visit" / "N visits", in the locale's plural form.
@@ -2401,6 +2427,15 @@ export function fmtDate(iso, timeZone, locale) {
 // Compact "changed 2 h ago" / "since 14:32"-style suffix for the source
 // entity's last_changed. Same-day → clock time ("since 14:32"); older → a
 // coarse relative age ("changed 3 d ago"). Locale clock, no external deps.
+function fmtClock(d, hass) {
+  const opts = { hour: "2-digit", minute: "2-digit" };
+  try {
+    return d.toLocaleTimeString(haLanguage(hass), opts);
+  } catch (e) {
+    return d.toLocaleTimeString(undefined, opts); // invalid language tag
+  }
+}
+
 function fmtLastChanged(iso, hass) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -2411,10 +2446,7 @@ function fmtLastChanged(iso, hass) {
   const sameDay = new Date().toDateString() === d.toDateString();
   if (sameDay) {
     return t(hass, "since_time", {
-      time: d.toLocaleTimeString(haLanguage(hass), {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      time: fmtClock(d, hass),
     });
   }
   const mins = Math.floor(diffMs / 60000);
@@ -3577,7 +3609,7 @@ class EntityStateTrackerCard extends LitElement {
         <span class="est-tooltip-label">${tip.label}</span>
       </div>
       <div class="est-tooltip-metric">
-        ${fmtDuration(tip.secs, hass)} · ${fmtPct(tip.pct)}
+        ${fmtDuration(tip.secs, hass)} · ${fmtPct(tip.pct, hass)}
       </div>
       ${tip.count != null
         ? html`<div class="est-tooltip-sub">
@@ -3695,7 +3727,7 @@ class EntityStateTrackerCard extends LitElement {
               : nothing}</span
           >
           <span class="value"
-            >${fmtDuration(durSecs, this.hass)} · ${fmtPct(pct)}${incomplete &&
+            >${fmtDuration(durSecs, this.hass)} · ${fmtPct(pct, this.hass)}${incomplete &&
             a.data_start
               ? this._dataSince(a)
               : nothing}</span
@@ -3754,7 +3786,7 @@ class EntityStateTrackerCard extends LitElement {
     const text = t(
       this.hass,
       hasTarget ? (met ? "compliance_met" : "compliance_unmet") : "compliance_score",
-      { pct: fmtPct(a.compliance_percent) }
+      { pct: fmtPct(a.compliance_percent, this.hass) }
     );
     const clickable = compliantId
       ? {
@@ -4165,7 +4197,7 @@ class EntityStateTrackerCard extends LitElement {
           label: s.derived
             ? s.state
             : this._formatTrackedState(a.source_entity, s.state),
-          value: html`${fmtDuration(s.secs, this.hass)} · ${fmtPct(s.pct)}`,
+          value: html`${fmtDuration(s.secs, this.hass)} · ${fmtPct(s.pct, this.hass)}`,
         })),
         gauge === nothing
       )}
@@ -4357,7 +4389,7 @@ class EntityStateTrackerCard extends LitElement {
       </td>
       <td class="cell-primary">${fmtDuration(secs, this.hass)}</td>
       <td class="value-cell cell-secondary" style="--cell-bar:${bar}">
-        ${fmtPct(pct)}
+        ${fmtPct(pct, this.hass)}
       </td>
       ${hasCompliance
         ? html`<td class="cell-secondary">
@@ -4368,8 +4400,8 @@ class EntityStateTrackerCard extends LitElement {
                       ? "var(--success-color, #4caf50)"
                       : "var(--error-color, #f44336)"}"
                     >${Number(compliance) >= Number(threshold) ? "✓" : "✗"}</span
-                  >${fmtPct(compliance)}`
-              : fmtPct(compliance)}
+                  >${fmtPct(compliance, this.hass)}`
+              : fmtPct(compliance, this.hass)}
           </td>`
         : nothing}
     </tr>`;
@@ -4429,7 +4461,7 @@ class EntityStateTrackerCard extends LitElement {
         </td>
         <td class="cell-primary">${fmtDuration(secs, this.hass)}</td>
         <td class="value-cell cell-secondary" style="--cell-bar:${bar}">
-          ${fmtPct(pct)}
+          ${fmtPct(pct, this.hass)}
         </td>
         ${hasCompliance ? html`<td></td>` : nothing}
       </tr>`;
