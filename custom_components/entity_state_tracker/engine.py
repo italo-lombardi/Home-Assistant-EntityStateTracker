@@ -29,7 +29,7 @@ import logging
 from homeassistant.core import HomeAssistant, State
 
 from .const import DOMINANT_HYSTERESIS_PCT, FRAMES, LEDGER_MAX_DAYS
-from .helpers import parse_custom_frame, resolve_wanted
+from .helpers import is_rolling_frame, parse_custom_frame, resolve_wanted
 from .models import FrameResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -511,23 +511,20 @@ def compute_frame(
     frame_upper_local_day = end_utc.astimezone(tz).date().isoformat()
     upper_local_day = ledger_upper_local_day or frame_upper_local_day
 
-    # Far-edge guard: a true-rolling frame (24h/7d/30d/365d) starts MID-DAY, so
-    # its window_start_local_day is a PARTIAL day. If the recorder reaches that
-    # day it owns the slice (upper == window_start day → already excluded). But
-    # when the window exceeds recorder retention (365d always; 30d if keep_days <
-    # 30) the floor sits inside the window and that mid-day start day would be
-    # summed as a WHOLE 86400 ledger bucket — a one-directional far-edge
-    # over-count (mirror of the last_week seam). Detect a non-midnight start and
-    # drop its partial day from the ledger (bounded UNDER, never over).
+    # Far-edge guard: a true-rolling frame (24h/7d/30d/365d/custom) starts
+    # MID-DAY, so its window_start_local_day is a PARTIAL day. If the recorder
+    # reaches that day it owns the slice (upper == window_start day → already
+    # excluded). But when the window exceeds recorder retention (365d always; 30d
+    # if keep_days < 30) the floor sits inside the window and that mid-day start
+    # day would be summed as a WHOLE 86400 ledger bucket — a one-directional
+    # far-edge over-count (mirror of the last_week seam). Drop its partial day
+    # from the ledger (bounded UNDER, never over). Gated on the frame KIND, not
+    # on the start's wall-clock: calendar frames always start on their day's
+    # first instant, and in a zone whose clocks skip 00:00 that instant reads
+    # 01:00 (F-07). A rolling start that IS the day's first instant is whole.
     start_local = start_utc.astimezone(tz)
-    rolling_partial_start = (
-        start_local.hour,
-        start_local.minute,
-        start_local.second,
-    ) != (
-        0,
-        0,
-        0,
+    rolling_partial_start = is_rolling_frame(frame_key) and start_utc != (
+        _start_of_local_day(start_local, tz)
     )
 
     combined: BlockMap = {}

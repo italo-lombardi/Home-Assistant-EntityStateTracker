@@ -2433,3 +2433,54 @@ def test_invariant_guard_clamps_overflow_to_zero() -> None:
     assert fr.unaccounted_seconds == 0.0
     # The breakdown itself is untouched (clamp only affects unaccounted).
     assert fr.breakdown_seconds["on"] == pytest.approx(200000.0)
+
+
+@pytest.mark.parametrize(
+    ("zone", "now_args", "yesterday_key"),
+    [
+        # Clocks jump 00:00 → 01:00 on the transition day, so that day's local
+        # "midnight" does not exist and its first instant reads 01:00.
+        ("Atlantic/Azores", (2026, 3, 30, 12, 0), "2026-03-29"),
+        ("America/Santiago", (2026, 9, 7, 12, 0), "2026-09-06"),
+    ],
+)
+def test_calendar_frame_on_skipped_midnight_day_keeps_its_ledger_day(
+    zone: str, now_args: tuple[int, ...], yesterday_key: str
+) -> None:
+    """F-07: a calendar frame is not "rolling" just because its first instant
+    reads 01:00; its single ledger day must still be summed, not dropped."""
+    tz = ZoneInfo(zone)
+    now = dt.datetime(*now_args, tzinfo=tz)
+    fr = E.compute_frame(
+        "yesterday",
+        now,
+        tz,
+        {},
+        {yesterday_key: {"on": {"secs": 3600.0, "count": 1}}},
+        None,
+        mode="all_states",
+        tracked_states=None,
+        target_states=None,
+        prior_dominant=None,
+    )
+    assert fr.breakdown_seconds == {"on": 3600.0}
+    assert fr.dominant == "on"
+
+
+def test_rolling_frame_start_on_day_first_instant_is_whole_day() -> None:
+    """A rolling start that IS the local day's first instant keeps that day; a
+    mid-day start drops it (far-edge guard)."""
+    ledger = {"2026-06-03": {"off": {"secs": 100.0, "count": 1}}}
+    kw = {
+        "mode": "all_states",
+        "tracked_states": None,
+        "target_states": None,
+        "prior_dominant": None,
+        "ledger_upper_local_day": "2026-06-04",
+    }
+    midnight = dt.datetime(2026, 6, 4, 0, 0, tzinfo=UTC)  # 24h → start 06-03 00:00
+    whole = E.compute_frame("24h", midnight, UTC, {}, ledger, None, **kw)
+    assert whole.breakdown_seconds == {"off": 100.0}
+    midday = dt.datetime(2026, 6, 4, 12, 0, tzinfo=UTC)  # 24h → start 06-03 12:00
+    partial = E.compute_frame("24h", midday, UTC, {}, ledger, None, **kw)
+    assert partial.breakdown_seconds == {}

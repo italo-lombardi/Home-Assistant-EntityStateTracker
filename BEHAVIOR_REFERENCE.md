@@ -379,7 +379,11 @@ spring-forward `today` has a window of 82800 seconds and a 25-hour fall-back
 `today` has 90000 — and a state held continuously still reads ~100% across
 either. When a calendar frame rewinds to a prior local midnight it subtracts the
 days from a local midnight and then re-snaps to local midnight, so the start
-always lands on 00:00 local even across a transition. A visit that straddles a
+always lands on the first instant of its local day even across a transition. In
+the few zones whose clocks skip 00:00 itself (for example `Atlantic/Azores` and
+`America/Santiago`) that first instant reads 01:00 on the transition day; it is
+still a whole day, and only frame kind — never the start's wall-clock time —
+decides whether a frame's start day is a partial one. A visit that straddles a
 DST change is split at local midnights and attributes the real elapsed seconds to
 each day — 23 hours for the short day, not 24.
 
@@ -399,7 +403,7 @@ the next paragraph.)
 **Rolling frames start mid-day — the far-edge guard.** A rolling frame (`24h`,
 `7d`, `30d`, `365d`, or any custom frame) runs `now − delta → now`, so its
 window ends at *now* and its **oldest day is partial** (its start is some
-time-of-day, not 00:00). The recorder is anchored at the later of the window
+time-of-day, not the day's first instant). The recorder is anchored at the later of the window
 start and the recorder's own retention start — and, when retention is what limits
 it, that start is **snapped up to the next local midnight** so the recorder owns
 whole local days only. The ledger is told to fill only whole days strictly
