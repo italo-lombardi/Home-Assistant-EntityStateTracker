@@ -56,6 +56,7 @@ _ZONE_STATE_DOMAINS = ("person", "device_tracker")
 # to the recorder-derived set — the current live state and the always-offered
 # ``unavailable``/``unknown`` are added on top. custom_value=True still lets the
 # user type any state omitted by the cap.
+_SEEN_PREFILL_ROWS = 5000  # recorder rows scanned per prefill (F-32)
 _SEEN_PREFILL_CAP = 50
 
 # Transient config-flow keys (stripped before async_create_entry).
@@ -397,10 +398,18 @@ async def _async_seen_states(hass: HomeAssistant, entity_id: str) -> list[str]:
     start = now - timedelta(days=10)
 
     def _distinct() -> list[str]:
+        # F-32: newest rows first, bounded — a per-second sensor would otherwise
+        # materialise ~860k States per form render. Reversed back to oldest-first.
         changes = history.state_changes_during_period(
-            hass, start, now, entity_id, no_attributes=True
+            hass,
+            start,
+            now,
+            entity_id,
+            no_attributes=True,
+            descending=True,
+            limit=_SEEN_PREFILL_ROWS,
         )
-        return [s.state.lower() for s in changes.get(entity_id, [])]
+        return [s.state.lower() for s in reversed(changes.get(entity_id, []))]
 
     recorder: list[str] = []
     try:
