@@ -509,3 +509,16 @@ async def test_attached_trigger_blank_scope_fires_for_any(hass: HomeAssistant) -
     assert len(fired) == 2  # neither entry nor frame filtered
 
     unsub()
+
+
+def test_frame_selector_accepts_custom_keys() -> None:
+    """F-09: the editor's frame dropdown must allow a typed custom-frame key."""
+    import pathlib
+
+    import yaml
+
+    path = pathlib.Path(trigger_mod.__file__).with_name("triggers.yaml")
+    doc = yaml.safe_load(path.read_text())
+    for name in ("dominant_changed", "compliant_on", "compliant_off"):
+        sel = doc[name]["fields"]["frame"]["selector"]["select"]
+        assert sel["custom_value"] is True, name

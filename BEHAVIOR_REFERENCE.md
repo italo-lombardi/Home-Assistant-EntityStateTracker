@@ -855,8 +855,9 @@ fields sit at the top level (`trigger.frame`, not `trigger.event.data.frame`).
 - `config_entry_id` must be one of this integration's entries; anything else is
   rejected when the automation is validated.
 - `frame` is a free string, not validated. The editor offers a dropdown of the
-  eleven built-in frames. To scope to a custom frame, set its key (e.g. `12h`)
-  in YAML. The dropdown also offers the closed frames, which never fire (§2).
+  eleven built-in frames and also accepts a typed value, so a custom frame is
+  scoped by typing its key (e.g. `12h`). The dropdown also offers the closed
+  frames, which never fire (§2); they stay listed.
 - A plain `event` trigger on the event type works too; its fields are then
   under `trigger.event.data`.
 

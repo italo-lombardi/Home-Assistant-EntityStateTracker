@@ -16,6 +16,7 @@
     selector:
       select:
         translation_key: frame
+        custom_value: true
         options:
           - today
           - yesterday
