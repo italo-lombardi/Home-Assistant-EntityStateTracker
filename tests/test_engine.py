@@ -779,13 +779,38 @@ def test_r6_leading_glitch_dropped() -> None:
     # First block is a sub-threshold glitch with no predecessor → dropped.
     start = _utc(2026, 1, 15, 0, 0)
     now = _utc(2026, 1, 15, 1, 0)
+    # (First row strictly AFTER window_start: a row AT window_start is the
+    # recorder's start row = a continuation, which is never a glitch — F-06.)
     states = [
-        FakeState("off", start),  # 3s glitch, no predecessor
-        FakeState("on", start + dt.timedelta(seconds=3)),
+        FakeState("off", start + dt.timedelta(seconds=1)),  # 3s glitch, no predecessor
+        FakeState("on", start + dt.timedelta(seconds=4)),
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
     assert blocks["on"]["count"] == 1
+
+
+def test_f06_leading_continuation_is_never_a_glitch() -> None:
+    # `on` began 8h before the window; only 120s of it falls inside before `off`.
+    # With min_state_duration=300 the clamped 120s slice must NOT be dropped as a
+    # leading glitch — the visit is long, and the live fold keeps it (F-06).
+    start = _utc(2026, 1, 15, 0, 0)
+    now = _utc(2026, 1, 15, 1, 0)
+    states = [
+        FakeState("on", start),  # recorder start row (continuation)
+        FakeState("off", start + dt.timedelta(seconds=120)),
+    ]
+    blocks = E.accumulate_blocks(states, start, now, 300.0, now)
+    assert blocks["on"] == {"secs": 120.0, "count": 0}
+    assert blocks["off"] == {"secs": 3480.0, "count": 1}
+    # A glitch AFTER the continuation merges into it (predecessor exists).
+    states = [
+        FakeState("on", start),
+        FakeState("off", start + dt.timedelta(seconds=120)),  # 2s glitch (< 300)
+        FakeState("on", start + dt.timedelta(seconds=122)),
+    ]
+    blocks = E.accumulate_blocks(states, start, now, 300.0, now)
+    assert blocks == {"on": {"secs": 3600.0, "count": 0}}
 
 
 def test_r6_glitch_between_different_states_no_coalesce() -> None:

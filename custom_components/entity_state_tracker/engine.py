@@ -205,7 +205,9 @@ def accumulate_blocks(
     * A block shorter than ``min_state_duration`` is a *glitch*: its time is
       re-attributed to the **preceding** block's state (carry-forward) and it
       is dropped from both ``secs`` and ``count``. A leading glitch (no
-      predecessor) is dropped outright — its time is unattributable.
+      predecessor) is dropped outright — its time is unattributable. The leading
+      *continuation* block (a visit that began before the window) is exempt: its
+      clamped slice is not the visit's length, so it is never a glitch.
     * The trailing open block extends to ``min(window_end, now)``.
     * ``Σ(secs)`` equals the covered wall-clock of the window (modulo any
       unattributable leading-glitch time).
@@ -271,7 +273,12 @@ def accumulate_blocks(
     filtered: list[tuple[str, float, bool]] = []
     for name, b_start, b_end, counts in raw:
         secs = (b_end - b_start).total_seconds()
-        is_glitch = min_state_duration > 0 and secs < min_state_duration
+        # The leading continuation (``counts`` False) is never a glitch: its
+        # in-window slice is clamped to the window and says nothing about the
+        # visit's real length (it began earlier). The live fold judges the whole
+        # visit, so judging the clamped slice here dropped real time and made
+        # recorder- and ledger-built buckets disagree (F-06).
+        is_glitch = counts and min_state_duration > 0 and secs < min_state_duration
         if is_glitch and filtered:
             # Merge glitch time into the preceding surviving block.
             prev_name, prev_secs, prev_counts = filtered[-1]

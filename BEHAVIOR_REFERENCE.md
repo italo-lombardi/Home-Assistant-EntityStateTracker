@@ -354,8 +354,12 @@ block shorter than it is treated as a **glitch**: a glitch with a predecessor
 has its seconds merged into the **preceding** surviving block and is dropped from
 both the seconds and the entry count; a leading glitch with no predecessor is
 dropped outright as unattributable; and if the block after an absorbed glitch
-shares the predecessor's state, it coalesces into one visit rather than two. With
-the default of 0, nothing is a glitch and every block survives.
+shares the predecessor's state, it coalesces into one visit rather than two. The
+leading block at the window start is a *continuation* of a visit that began
+earlier (see below) and is **never** a glitch — its in-window slice is clamped to
+the window, so its length says nothing about the visit; only blocks that begin
+inside the window are judged. With the default of 0, nothing is a glitch and
+every block survives.
 
 **Counting a straddling visit once.** The entry **count** for each state is the
 number of qualifying entries into it within the window — **except** the leading
