@@ -3232,3 +3232,148 @@ async def test_baseline_tick_exactly_at_settle_age_counts_as_settled(
     assert c.data.frames["today"].dominant == "on"
     assert [e.data["dominant"] for e in seen] == ["on"]
     await c.async_shutdown()
+
+
+async def _yesterday_tick(
+    hass: HomeAssistant,
+    c: EntityStateTrackerCoordinator,
+    patch_recorder: Callable[[Any], None],
+    day: str,
+    buckets: dict[str, dict[str, float]],
+    now: dt.datetime,
+) -> TrackerData:
+    """One real tick of ``yesterday`` with ``day``'s closed ledger bucket set."""
+    c._ledger.daily = {day: {k: {"secs": v, "count": 1} for k, v in buckets.items()}}
+    c._ledger.last_updated_day = day
+    patch_recorder([])
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        return await c._async_update_data()
+
+
+async def test_hysteresis_does_not_carry_across_a_calendar_roll(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22: `yesterday` rolls to a DISJOINT day; the previous day's dominant is
+    not an incumbent. A near-tie (on leads by 0.7% < the 1% margin) must report
+    the TRUE leader, exactly like a freshly reloaded instance would."""
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    n11 = n10 + dt.timedelta(days=1)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday"], n10
+    )
+    r1 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 60000.0, "on": 26400.0}, n10
+    )
+    assert r1.frames["yesterday"].dominant == "off"
+    c.data = r1
+    # Next day: near-tie, on ahead by 600 s of 86400 (0.69%).
+    r2 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-10", {"on": 43500.0, "off": 42900.0}, n11
+    )
+    assert r2.frames["yesterday"].dominant == "on"
+    await c.async_shutdown()
+
+
+async def test_hysteresis_still_carries_within_the_same_calendar_window(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22 anti-over-reach: inside ONE window the incumbent is still defended
+    (near-tie keeps the incumbent) — only a roll resets it."""
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday"], n10
+    )
+    r1 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 43200.0, "on": 43200.0}, n10
+    )
+    c.data = r1
+    incumbent = r1.frames["yesterday"].dominant
+    other = "on" if incumbent == "off" else "off"
+    r2 = await _yesterday_tick(
+        hass,
+        c,
+        patch_recorder,
+        "2026-06-09",
+        {incumbent: 42900.0, other: 43500.0},  # challenger leads by 0.69% < 1%
+        n10 + dt.timedelta(minutes=1),
+    )
+    assert r2.frames["yesterday"].dominant == incumbent
+    await c.async_shutdown()
+
+
+async def test_restart_reseeds_incumbent_only_for_the_same_calendar_window(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22 persistence: ``last_dominant_window`` scopes the restart re-seed.
+
+    Same window recorded -> incumbent defended; different window, or a legacy
+    store with no window at all -> stale, the raw leader wins (once).
+    """
+    n11 = _local_midnight_utc(hass, 2026, 6, 11) + dt.timedelta(hours=12)
+    ws = "2026-06-10T00:00:00" + dt_util.as_local(n11).isoformat()[-6:]
+    near_tie = {"on": 43500.0, "off": 42900.0}  # on leads by 0.69% < 1%
+    outcomes = {}
+    for label, windows in (
+        ("same", {"yesterday": ws}),
+        ("other", {"yesterday": "2026-06-09T00:00:00" + ws[-6:]}),
+        ("legacy", {}),
+    ):
+        c, _ = await _edge_coord(
+            hass, all_states_config_entry, patch_recorder, ["yesterday"], n11
+        )
+        c.data = None  # restart boundary: no in-memory prior
+        c._ledger.last_dominant = {"yesterday": "off"}
+        c._ledger.last_dominant_window = dict(windows)
+        r = await _yesterday_tick(hass, c, patch_recorder, "2026-06-10", near_tie, n11)
+        outcomes[label] = r.frames["yesterday"].dominant
+        assert r.frames["yesterday"].window_start == ws
+        await c.async_shutdown()
+    assert outcomes == {"same": "off", "other": "on", "legacy": "on"}
+
+
+async def test_dominant_and_its_window_are_persisted_through_a_fresh_store(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-49: a CHANGED dominant (and its window) must be marked dirty and reach
+    disk — read through a brand-new store instance, not the cached one."""
+    from custom_components.entity_state_tracker.storage import EntityStateTrackerStore
+
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday", "7d"], n10
+    )
+    await c._async_flush()  # settle priming writes
+    assert c._dirty is False
+    c._ledger.last_dominant = {}
+    c._ledger.last_dominant_window = {}
+    r = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 60000.0, "on": 26400.0}, n10
+    )
+    fresh = EntityStateTrackerStore(hass, c._entry_id)
+    on_disk = (await fresh.load()).trackers[c._entry_id]
+    assert on_disk.last_dominant["yesterday"] == "off"
+    assert (
+        on_disk.last_dominant_window["yesterday"] == r.frames["yesterday"].window_start
+    )
+    assert "7d" not in on_disk.last_dominant_window  # rolling: no window recorded
+    await c.async_shutdown()
+
+
+async def test_legacy_store_without_dominant_window_loads_clean() -> None:
+    """F-22: a store written before ``last_dominant_window`` loads with {}."""
+    from custom_components.entity_state_tracker.models import TrackerLedger
+
+    legacy = TrackerLedger.from_dict(
+        {"entity_id": "e.x", "mode": "all_states", "last_dominant": {"today": "on"}}
+    )
+    assert legacy.last_dominant == {"today": "on"}
+    assert legacy.last_dominant_window == {}
+    assert TrackerLedger.from_dict(legacy.to_dict()).last_dominant_window == {}

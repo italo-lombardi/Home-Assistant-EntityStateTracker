@@ -521,7 +521,20 @@ restart. On the first tick after a restart there is no in-memory prior, so the
 incumbent is re-seeded from the ledger. Without that re-seed the first tick would
 pick the raw max-seconds leader, silently flipping a near-tie that hysteresis had
 pinned — and because there is no prior, that flip would fire **no edge** (see
-Invariant A below), so it would be an invisible, permanent flip. After each
+Invariant A below), so it would be an invisible, permanent flip.
+
+For a **calendar** frame the incumbent only carries *within the same window*.
+When `yesterday` (or a new day/week/month) rolls to a disjoint period, the
+previous period's dominant is not an incumbent to defend — carrying it made a
+near-tie report the old period's loser as the new period's dominant, and made the
+result depend on whether the instance had been reloaded. The new window starts
+without an incumbent and takes its true leader. The window an incumbent belongs
+to is persisted with it, so a restart across a roll re-seeds nothing stale; a
+stored calendar dominant with no recorded window (a store written before this
+was tracked) is treated as stale once. Rolling frames slide continuously and
+always carry their incumbent.
+
+After each
 successful frame compute the reported dominant is written back; a `None` dominant
 (a window with no data) deletes any stale stored value so a later boot cannot
 resurrect it, and a stored dominant for a frame that is no longer enabled is
@@ -668,7 +681,8 @@ number of entries into it (a midnight-spanning visit counted once, on the day it
 began). State keys are stored lowercased. Alongside the ledger it persists the
 tracked/target config, the last state and its timestamp, the last fully-built
 day, the per-state `last_entered` / `last_exited` stamps, the per-frame
-`last_dominant` incumbents (§5), and the minimum state-duration the closed
+`last_dominant` incumbents (§5) (plus, for calendar frames, the window each
+belongs to), and the minimum state-duration the closed
 buckets were last built with.
 
 **What is not persisted.** The entire computed output — every `FrameResult`, all

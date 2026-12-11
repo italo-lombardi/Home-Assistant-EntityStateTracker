@@ -919,6 +919,8 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         for frame_key in self.enabled_frames:
             start_utc, end_utc = resolve_frame_bounds(frame_key, now, self.tz)
             window_settled = (now - start_utc) >= DOMINANT_SETTLE
+            window_id = start_utc.astimezone(self.tz).isoformat()
+            calendar = frame_key in _CALENDAR_EDGE_FRAMES
             ledger_upper_local_day: str | None = None
             if is_rolling_frame(frame_key) and states is not None:
                 # Recorder covers [recorder_floor, now) at real seconds; the
@@ -937,12 +939,24 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 recent_blocks = today_blocks if today_midnight_utc < end_utc else {}
 
             prior_dominant = prior[frame_key].dominant if frame_key in prior else None
+            incumbent_window = (
+                prior[frame_key].window_start if frame_key in prior else None
+            )
             # First tick after a restart/reload: self.data is None, so there is no
             # in-memory prior. Re-seed the hysteresis incumbent from the persisted
             # ledger so a near-tie dominant that _pick_dominant had pinned does not
             # silently flip to the raw leader across the restart boundary (R10).
             if frame_key not in prior:
                 prior_dominant = ledger.last_dominant.get(frame_key)
+                incumbent_window = ledger.last_dominant_window.get(frame_key)
+            # A calendar frame that has rolled to a new window (yesterday, a new
+            # week/month/day) is a DISJOINT period: the previous period's dominant
+            # is not an incumbent to defend, and carrying it made a near-tie report
+            # the old loser as this period's dominant (F-22). Rolling frames slide
+            # continuously, so their incumbent always carries. A persisted dominant
+            # with no recorded window (legacy store) is treated as stale once.
+            if calendar and incumbent_window != window_id:
+                prior_dominant = None
             try:
                 result = compute_frame(
                     frame_key,
@@ -990,11 +1004,22 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             # Only a real state name is a valid incumbent; a None dominant (count 0)
             # clears any stale entry so the next boot does not resurrect it.
             if result.dominant is not None:
-                if ledger.last_dominant.get(frame_key) != result.dominant:
+                # Calendar frames also persist WHICH window the incumbent belongs
+                # to, so a restart across a roll doesn't seed a stale period (F-22).
+                window = window_id if calendar else None
+                if (
+                    ledger.last_dominant.get(frame_key) != result.dominant
+                    or ledger.last_dominant_window.get(frame_key) != window
+                ):
                     ledger.last_dominant[frame_key] = result.dominant
+                    if window is None:
+                        ledger.last_dominant_window.pop(frame_key, None)
+                    else:
+                        ledger.last_dominant_window[frame_key] = window
                     self._dirty = True
             elif frame_key in ledger.last_dominant:
                 del ledger.last_dominant[frame_key]
+                ledger.last_dominant_window.pop(frame_key, None)
                 self._dirty = True
             edges.extend(
                 self._frame_edges(
@@ -1021,6 +1046,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # pre-disable dominant as its hysteresis seed.
         for stale in [f for f in ledger.last_dominant if f not in self.enabled_frames]:
             del ledger.last_dominant[stale]
+            ledger.last_dominant_window.pop(stale, None)
             self._dirty = True
 
         # Prune stale buckets IN-MEMORY and let the single flush persist (one
