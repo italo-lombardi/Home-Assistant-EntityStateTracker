@@ -301,7 +301,9 @@ async def test_first_setup_backfills_today_head_without_the_watermark(
     }
     assert led.last_updated_day == "2026-06-09"
     assert c._head_end == now
-    assert c._head_tail == "off"
+    # The open visit is re-anchored on what the recorder had in force at head end.
+    assert led.last_state == "off"
+    assert led.last_changed_ts == now.isoformat()
     await c.async_shutdown()
 
 
@@ -358,36 +360,135 @@ async def test_seed_anchors_at_head_end_not_at_the_later_subscribe_time(
     await c.async_shutdown()
 
 
-@pytest.mark.parametrize(
-    ("last_state", "watermark"),
-    [("heat", None), (None, "2026-06-09")],
-    ids=["restored-anchor-rebuild", "watermark"],
-)
-async def test_head_not_backfilled_when_not_first_ever(
+async def _backfill_with_recorder(
     hass: HomeAssistant,
-    specific_config_entry: MockConfigEntry,
+    entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
+    *,
     last_state: str | None,
     watermark: str | None,
-) -> None:
-    """A watermark, or a restored open visit (a min_state_duration rebuild clears
-    the watermark but keeps the anchor), means this is not a first-ever setup."""
+    rows: list[Any],
+) -> tuple[EntityStateTrackerCoordinator, list[dt.datetime]]:
     await hass.config.async_set_time_zone("UTC")
     now = _utc(2026, 6, 10, 12, 0)
-    c = await _ledger_coordinator(hass, specific_config_entry)
+    c = await _ledger_coordinator(hass, entry)
     c._ledger.last_state = last_state
+    c._ledger.last_changed_ts = (
+        _utc(2026, 6, 10, 9, 0).isoformat() if last_state else None
+    )
     c._ledger.last_updated_day = watermark
     queried: list[dt.datetime] = []
 
     def _capture(_h, _e, start, _end):
         queried.append(start)
-        return []
+        return rows if start == _utc(2026, 6, 10, 0, 0) else []
 
     patch_recorder.mock.side_effect = _capture  # type: ignore[attr-defined]
     with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
         await c._async_backfill()
+    return c, queried
+
+
+async def test_head_not_backfilled_when_a_live_visit_is_already_folding(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A watermark AND a restored open visit: live folds own today — no head."""
+    c, queried = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state="heat",
+        watermark="2026-06-09",
+        rows=[],
+    )
     assert _utc(2026, 6, 10, 0, 0) not in queried
     assert c._head_end is None
+    await c.async_shutdown()
+
+
+async def test_min_state_duration_rebuild_bakes_todays_head(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A rebuild's daily.clear() wiped today's bucket too; visits that closed
+    earlier today must be baked back, and the open visit re-anchored at the head's
+    end (no overlap with the live fold that follows)."""
+    rows = [
+        _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+        _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+    ]
+    c, _ = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state="off",
+        watermark=None,  # reset by the rebuild
+        rows=rows,
+    )
+    led = c._ledger
+    assert led.daily["2026-06-10"]["heat"] == {"secs": 9 * 3600.0, "count": 0}
+    assert led.daily["2026-06-10"]["off"] == {"secs": 3 * 3600.0, "count": 1}
+    assert led.last_updated_day == "2026-06-09"
+    assert led.last_state == "off"
+    assert led.last_changed_ts == _utc(2026, 6, 10, 12, 0).isoformat()  # not 09:00
+    await c.async_shutdown()
+
+
+async def test_setup_retry_before_the_head_still_bakes_it(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A ConfigEntryNotReady retry leaves a watermark but no seeded open visit
+    (``last_state`` None): the head is still owed, and replace-not-add makes a
+    second bake harmless."""
+    rows = [_FakeState("heat", _utc(2026, 6, 10, 0, 0))]
+    c, queried = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state=None,
+        watermark="2026-06-08",
+        rows=rows,
+    )
+    assert _utc(2026, 6, 10, 0, 0) in queried
+    assert c._ledger.daily["2026-06-10"]["heat"]["secs"] == 12 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_state_changed_between_head_and_subscribe_is_folded_to_the_old_state(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Slow boot: the head ends in 'heat' at 12:00, the entity went 'off' at 12:30,
+    and the at-start subscribe happens at 13:00. [12:00, 12:30) belongs to 'heat'
+    (the state in force), not to the new state."""
+    await hass.config.async_set_time_zone("UTC")
+    rows = [_FakeState("heat", _utc(2026, 6, 10, 0, 0))]
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        rows if start == _utc(2026, 6, 10, 0, 0) else []
+    )
+    hass.states.async_set(
+        _CLIMATE, "off", timestamp=_utc(2026, 6, 10, 12, 30).timestamp()
+    )
+    with patch.object(
+        coord_mod.dt_util, "utcnow", return_value=_utc(2026, 6, 10, 12, 0)
+    ):
+        c = await _make_coordinator(hass, specific_config_entry)
+        c._unsub_state = None
+        await c._async_load_and_backfill()
+    assert c._ledger.last_state == "heat"  # from the head, not the live state
+    c._async_subscribe_at_start(hass)
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 12, 30).isoformat()
+    assert c._ledger.daily["2026-06-10"]["heat"] == {
+        "secs": 12.5 * 3600.0,
+        "count": 0,  # held in from before midnight; the fold continues the head
+    }
     await c.async_shutdown()
 
 
@@ -499,7 +600,9 @@ async def test_backfill_one_save_per_day(
     await c.store.get_or_create_tracker(
         c._entry_id, c.entity_id, c.mode, c.tracked_states, c.target_states
     )
-    await c.store.set_meta(c._entry_id, last_updated_day="2026-06-07")
+    await c.store.set_meta(
+        c._entry_id, last_updated_day="2026-06-07", last_state="heat"
+    )
     c._ledger = (await c.store.load()).trackers[c._entry_id]
     patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
         _FakeState("heat", a[2])
