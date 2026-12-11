@@ -704,7 +704,11 @@ tracked/target config, the last state and its timestamp, the last fully-built
 day, the per-state `last_entered` / `last_exited` stamps, the per-frame
 `last_dominant` incumbents (§5) (plus, for calendar frames, the window each
 belongs to), and the minimum state-duration the closed
-buckets were last built with.
+buckets were last built with. The document also carries `entity_id`, `mode`, the
+tracked states and the target states as **write-once snapshots**: they record
+what the tracker was first created with, are never updated afterwards and are
+never read back. The live configuration (the config entry, §14) is the only
+source of truth for them, so after an options change they can differ from it.
 
 **What is not persisted.** The entire computed output — every `FrameResult`, all
 breakdowns, percents, and dominants — is rebuilt every tick from ledger plus
