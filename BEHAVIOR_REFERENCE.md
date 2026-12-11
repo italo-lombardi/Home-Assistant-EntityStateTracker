@@ -693,7 +693,9 @@ persisted** — so a restart may re-announce a long-dormant state. A notificatio
 automation built off `new_state` will therefore re-fire for a state it already
 announced before the restart; dedupe in the automation if that is unwanted. The set is
 capped at 10,000 distinct states; past the cap, new-state tracking and
-announcing stop and a single warning is logged. The event fires the bus event
+announcing stop and a single warning is logged. A state first seen while
+Home Assistant was down is announced during startup, possibly before your
+automations are listening, so that one event can be missed. The event fires the bus event
 only — it deliberately raises no persistent notification; build one in an
 automation off the event if you want it.
 
@@ -807,12 +809,12 @@ only the state at start would see no change and book the whole span to the stale
 state. So the span from the anchor to now is **rebuilt from the recorder**, at
 setup (before the first refresh) and again at Home Assistant start: every real
 state change the recorder holds after the anchor goes through the same path as a
-live transition (`_apply_transition`) — the elapsed time is credited to the state
+live transition — the elapsed time is credited to the state
 it was spent in, split at local midnights and counted once on the day each visit
 began, the `min_state_duration` glitch rule applies, a state first seen is
 recorded as seen and, in all-states mode, announced — and the anchor lands on the
 last recorded change. Rows are read from the anchor on, so the head baked up to
-`_head_end` is never re-read, and days the backfill already rebuilt are never
+the head's end is never re-read, and days the backfill already rebuilt are never
 added twice. A trailing `unavailable` row is HA's shutdown marker, not a visit, and
 is ignored while the entity is still absent or unavailable (the steady entity
 carries forward, §4); once the entity is live again that row is a real gap and is
