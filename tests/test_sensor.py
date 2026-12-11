@@ -204,7 +204,7 @@ async def test_setup_device_name_falls_back_to_entity_id(hass) -> None:
     )
     added = await _collect(coord, hass, "e5")
     duration = next(e for e in added if isinstance(e, DurationSensor))
-    assert "climate.living_room" in duration.device_info["name"]
+    assert "climate.living_room" in duration.device_info.name
 
 
 def test_device_info_name_identical_across_platforms() -> None:

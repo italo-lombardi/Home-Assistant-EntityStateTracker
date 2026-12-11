@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import slugify
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.entity_state_tracker.binary_sensor import (
     CompliantBinarySensor,
@@ -121,9 +121,7 @@ async def test_currently_in_state_attributes(
         "binary_sensor.entity_state_tracker_"
         f"{slugify(specific_config_entry.title)}_in_a_tracked_state"
     )
-    assert sensor.device_info["identifiers"] == {
-        (DOMAIN, specific_config_entry.entry_id)
-    }
+    assert sensor.device_info.identifiers == {(DOMAIN, specific_config_entry.entry_id)}
 
 
 async def test_currently_in_state_on_when_tracked(
@@ -269,7 +267,7 @@ async def test_compliant_attributes(
         "binary_sensor.entity_state_tracker_"
         f"{slugify(compliance_config_entry.title)}_compliant_today"
     )
-    assert sensor.device_info["identifiers"] == {
+    assert sensor.device_info.identifiers == {
         (DOMAIN, compliance_config_entry.entry_id)
     }
     assert sensor._frame_key == "today"

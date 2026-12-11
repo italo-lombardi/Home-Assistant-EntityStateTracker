@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.entity_state_tracker.const import (
     CONF_ENABLE_COMPLIANCE,
@@ -22,14 +22,6 @@ from custom_components.entity_state_tracker.const import (
     MODE_ALL,
     MODE_SPECIFIC,
 )
-
-pytest_plugins = "pytest_homeassistant_custom_component"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Enable custom integrations for all tests."""
-    yield
 
 
 def _frames_flags(*enabled: str) -> dict[str, bool]:

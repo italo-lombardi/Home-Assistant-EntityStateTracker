@@ -1,5 +1,6 @@
-pytest>=9.0
-pytest-asyncio>=1.4.0
-pytest-homeassistant-custom-component>=0.13.375
+# pytest-homeassistant (official, replaces the dead
+# pytest-homeassistant-custom-component) pins homeassistant to the same
+# version and brings pytest / pytest-asyncio / freezegun itself.
+# Do NOT co-install pytest-homeassistant-custom-component (overlapping fixtures).
+pytest-homeassistant==2026.12.2
 pytest-cov>=7.1.0
-freezegun>=1.5.5
