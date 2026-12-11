@@ -12,9 +12,10 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, PLATFORMS
-from .coordinator import EntityStateTrackerCoordinator
+from .coordinator import _RECORDER_OFF_ISSUE, EntityStateTrackerCoordinator
 from .storage import EntityStateTrackerStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -295,7 +296,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if e.state is ConfigEntryState.LOADED and e.entry_id != entry.entry_id
     ]
     if not remaining:
-        hass.data.get(DOMAIN, {}).pop(_CARD_INSTALLED_KEY, None)
+        domain_data = hass.data.get(DOMAIN, {})
+        domain_data.pop(_CARD_INSTALLED_KEY, None)
+        # The domain-wide recorder_off issue is cleared only by a live tick; with
+        # no tracker left nothing ever would (G-01). A reload re-raises it.
+        domain_data.pop(_RECORDER_OFF_ISSUE, None)
+        ir.async_delete_issue(hass, DOMAIN, _RECORDER_OFF_ISSUE)
 
     return unload_ok
 

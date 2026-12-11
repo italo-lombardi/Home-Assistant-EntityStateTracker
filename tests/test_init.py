@@ -157,6 +157,45 @@ async def test_unload_last_entry_removes_card_key(
     assert _CARD_INSTALLED_KEY not in hass.data[DOMAIN]
 
 
+async def test_unload_last_entry_clears_recorder_off_issue(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """G-01: the domain-wide recorder_off issue + flag go with the last tracker."""
+    from homeassistant.helpers import issue_registry as ir
+
+    specific_config_entry.add_to_hass(hass)
+    specific_config_entry.mock_state(hass, ConfigEntryState.LOADED)
+    other = MockConfigEntry(domain=DOMAIN, entry_id="other_tracker")
+    other.add_to_hass(hass)
+    other.mock_state(hass, ConfigEntryState.LOADED)
+    hass.data.setdefault(DOMAIN, {})
+
+    hass.data[DOMAIN]["recorder_off"] = True
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        "recorder_off",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="recorder_off",
+    )
+    registry = ir.async_get(hass)
+
+    with patch.object(
+        hass.config_entries, "async_unload_platforms", new=AsyncMock(return_value=True)
+    ):
+        # Another tracker still loaded: the issue stays.
+        await async_unload_entry(hass, other)
+        assert registry.async_get_issue(DOMAIN, "recorder_off") is not None
+        assert hass.data[DOMAIN]["recorder_off"] is True
+        other.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+        await async_unload_entry(hass, specific_config_entry)
+
+    assert registry.async_get_issue(DOMAIN, "recorder_off") is None
+    assert "recorder_off" not in hass.data[DOMAIN]
+
+
 async def test_unload_entry_clears_frame_fail_issue(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:
