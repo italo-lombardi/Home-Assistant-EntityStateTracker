@@ -735,7 +735,15 @@ each day's bucket outright. A day's bucket and the last-built marker are written
 in **one** save, so the marker can never be persisted without its day, and a crash
 mid-backfill re-runs the same days rather than double-counting them — each bucket
 equals ground truth exactly once. A day with no recorded activity writes no
-bucket but still advances the marker. If the store cannot be read or the recorder
+bucket but still advances the marker. On the **first-ever** setup (no marker and
+no restored open visit) backfill also bakes **today's head**, local midnight up
+to that moment, into today's bucket, so the install day is complete once it
+closes (`yesterday`, `week` and `month` would otherwise miss everything before
+the install). That write does **not** move the marker, and the open-visit seed
+anchors at the instant the head stopped, so the head and the live folds that
+follow never overlap; the first live fold continues the head's last visit
+instead of counting a second entry. A reload, or a rebuild after a
+`min_state_duration` change, is not a first-ever setup and bakes no head. If the store cannot be read or the recorder
 query fails during setup (database locked or migrating at boot), setup raises
 "not ready" and Home Assistant retries it with backoff; backfill resumes from the
 marker. During live

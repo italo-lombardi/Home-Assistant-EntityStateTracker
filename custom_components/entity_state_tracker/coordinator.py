@@ -215,6 +215,12 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # the live fold matches ``accumulate_blocks``' glitch rule (§6.5). None
         # until the first surviving fold; unused when min_state_duration == 0.
         self._last_fold: tuple[str, str] | None = None
+        # First-ever setup only (F-05): the instant today's head was backfilled up
+        # to, and the state that head ended in. The open-visit seed anchors at
+        # that same instant so [midnight, anchor) is owned by the head and
+        # [anchor, ...) by live folds — no gap, no overlap.
+        self._head_end: dt.datetime | None = None
+        self._head_tail: str | None = None
         self._unsub_state: CALLBACK_TYPE | None = None
         self._debouncer = Debouncer(
             hass,
@@ -344,10 +350,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         time the entity held its state from start until that transition (H1).
 
         Seed ``last_state`` from HA's current state and anchor
-        ``last_changed_ts`` at *now*: today's recent slice is reconstructed from
-        the recorder, so anchoring at now (not the state's older ``last_changed``)
-        avoids double-counting recorder-covered time while still giving the first
-        live fold a real start. Only seeds when unset — never clobbers a restored
+        ``last_changed_ts`` at *now* (on a first-ever setup: at the instant today's
+        head was backfilled up to, F-05): today's recent slice is reconstructed
+        from the recorder, so anchoring there (not the state's older
+        ``last_changed``) avoids double-counting recorder-covered time while still
+        giving the first live fold a real start. Only seeds when unset — never clobbers a restored
         ledger.
         """
         ledger = self._ledger
@@ -357,7 +364,15 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         if state is None:
             return
         ledger.last_state = state.state.lower()
-        ledger.last_changed_ts = dt_util.utcnow().isoformat()
+        anchor = self._head_end or dt_util.utcnow()
+        ledger.last_changed_ts = anchor.isoformat()
+        if self._head_tail == ledger.last_state:
+            # The head already counted this visit's entry: the first live fold
+            # continues it rather than opening a second count.
+            self._last_fold = (
+                ledger.last_state,
+                anchor.astimezone(self.tz).date().isoformat(),
+            )
         self._dirty = True
 
     async def async_shutdown(self) -> None:
@@ -861,6 +876,9 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # Backfill from the day after the last fully-recorded day, else from the
         # oldest queryable point (prune cutoff) so a first run seeds recent days.
         last_day = _parse_day(ledger.last_updated_day)
+        # Truly fresh: no watermark AND no restored open visit. (A min_state_duration
+        # rebuild also clears the watermark but keeps its anchor — not fresh.)
+        fresh = last_day is None and ledger.last_state is None
         start_day = (
             last_day + dt.timedelta(days=1)
             if last_day is not None
@@ -904,6 +922,34 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             else:
                 await self.store.set_meta(self._entry_id, last_updated_day=day_iso)
             day += dt.timedelta(days=1)
+
+        if fresh:
+            await self._async_backfill_today_head()
+
+    async def _async_backfill_today_head(self) -> None:
+        """First-ever setup: bake today's head ``[local midnight, now)`` (F-05).
+
+        Backfill stops before today and the open-visit seed anchors at now, so
+        without this the install day's closed bucket holds only live folds from
+        install on, and ``yesterday``/``week``/``month`` read short with no gap
+        flag once the day closes. The bucket is written WITHOUT advancing
+        ``last_updated_day`` (live folds own days after it), and the seed anchors
+        at the same instant, so the head and the live folds never overlap.
+        """
+        now = dt_util.utcnow()
+        day_start = dt.datetime.combine(
+            now.astimezone(self.tz).date(), dt.time(), tzinfo=self.tz
+        ).astimezone(dt.UTC)
+        states = await query_recorder(self.hass, self.entity_id, day_start, now)
+        if states is None:  # recorder off — nothing to bake (§15)
+            return
+        states = carry_forward_states(states)
+        blocks = accumulate_blocks(states, day_start, now, self.min_state_duration, now)
+        if blocks:
+            day_iso = now.astimezone(self.tz).date().isoformat()
+            await self.store.replace_day(self._entry_id, day_iso, blocks)
+            self._head_tail = states[-1].state.lower()
+        self._head_end = now
 
     # --- Frame computation ------------------------------------------------
 

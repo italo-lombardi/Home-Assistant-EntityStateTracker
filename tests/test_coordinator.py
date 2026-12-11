@@ -257,7 +257,157 @@ async def test_first_refresh_backfills_closed_days(
     # last_updated_day advanced to the last closed day (yesterday) after flush.
     assert ledger.last_updated_day == "2026-06-09"
     assert ledger.daily
-    assert all(day < "2026-06-10" for day in ledger.daily)
+    # Closed days, plus today's install-time head (F-05), which does NOT move
+    # the watermark.
+    assert all(day <= "2026-06-10" for day in ledger.daily)
+    assert "2026-06-10" in ledger.daily
+    await c.async_shutdown()
+
+
+_CLIMATE = "climate.living_room"
+
+
+def _today_head_recorder(patch_recorder: Callable[[Any], None], rows: list[Any]):
+    """Recorder: ``rows`` for the install-day window, nothing for closed days."""
+    midnight = _utc(2026, 6, 10, 0, 0)
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        rows if start == midnight else []
+    )
+
+
+async def test_first_setup_backfills_today_head_without_the_watermark(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-05: first-ever setup bakes [midnight, now) into today's bucket so the
+    install day is complete once it closes; the watermark stays on yesterday."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    _today_head_recorder(
+        patch_recorder,
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+        ],
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    led = c._ledger
+    assert led.daily["2026-06-10"] == {
+        "heat": {"secs": 9 * 3600.0, "count": 0},  # held in from before midnight
+        "off": {"secs": 3 * 3600.0, "count": 1},
+    }
+    assert led.last_updated_day == "2026-06-09"
+    assert c._head_end == now
+    assert c._head_tail == "off"
+    await c.async_shutdown()
+
+
+async def test_install_day_head_and_live_folds_never_overlap(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The seed anchors where the head stopped; the first live fold continues the
+    head's last visit (no second count) and adds only [anchor, t)."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    _today_head_recorder(
+        patch_recorder,
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+        ],
+    )
+    hass.states.async_set(
+        _CLIMATE, "off", timestamp=_utc(2026, 6, 10, 9, 0).timestamp()
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == now.isoformat()
+    c._handle_state_change(_state_event(_CLIMATE, "heat", _utc(2026, 6, 10, 13, 0)))
+    bucket = c._ledger.daily["2026-06-10"]
+    # 9h→12h from the head + 12h→13h live = 4h, ONE entry into 'off'.
+    assert bucket["off"] == {"secs": 4 * 3600.0, "count": 1}
+    assert bucket["heat"]["secs"] == 9 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_seed_anchors_at_head_end_not_at_the_later_subscribe_time(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Time passes between the head query and the at-start seed; the anchor must
+    be the head's end, or [head_end, seed) belongs to nobody."""
+    await hass.config.async_set_time_zone("UTC")
+    ticks = iter(_utc(2026, 6, 10, 12, m) for m in range(59))
+    _today_head_recorder(patch_recorder, [_FakeState("heat", _utc(2026, 6, 10, 0, 0))])
+    hass.states.async_set(
+        _CLIMATE, "heat", timestamp=_utc(2026, 6, 10, 1, 0).timestamp()
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", side_effect=lambda: next(ticks)):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._head_end is not None
+    assert c._ledger.last_changed_ts == c._head_end.isoformat()
+    await c.async_shutdown()
+
+
+@pytest.mark.parametrize(
+    ("last_state", "watermark"),
+    [("heat", None), (None, "2026-06-09")],
+    ids=["restored-anchor-rebuild", "watermark"],
+)
+async def test_head_not_backfilled_when_not_first_ever(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    last_state: str | None,
+    watermark: str | None,
+) -> None:
+    """A watermark, or a restored open visit (a min_state_duration rebuild clears
+    the watermark but keeps the anchor), means this is not a first-ever setup."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _ledger_coordinator(hass, specific_config_entry)
+    c._ledger.last_state = last_state
+    c._ledger.last_updated_day = watermark
+    queried: list[dt.datetime] = []
+
+    def _capture(_h, _e, start, _end):
+        queried.append(start)
+        return []
+
+    patch_recorder.mock.side_effect = _capture  # type: ignore[attr-defined]
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        await c._async_backfill()
+    assert _utc(2026, 6, 10, 0, 0) not in queried
+    assert c._head_end is None
+    await c.async_shutdown()
+
+
+async def test_head_skipped_when_recorder_goes_away(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Recorder unavailable for the head query → no bucket, no anchor override."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    midnight = _utc(2026, 6, 10, 0, 0)
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        None if start == midnight else []
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._head_end is None
+    assert "2026-06-10" not in c._ledger.daily
     await c.async_shutdown()
 
 
