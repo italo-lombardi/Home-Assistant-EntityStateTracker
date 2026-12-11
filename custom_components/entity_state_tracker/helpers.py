@@ -524,22 +524,23 @@ if __name__ == "__main__":  # pragma: no cover
     # Prefix-doubling guard: a label already carrying the integration name must not
     # double it in the device name or the entity_id slug (the reported bug).
     assert (
-        _strip_integration_prefix("Entity State Tracker - Italo - All") == "Italo - All"
+        _strip_integration_prefix("Entity State Tracker - Person A - All")
+        == "Person A - All"
     )
     assert _strip_integration_prefix("entity state tracker — Foo") == "Foo"
     assert _strip_integration_prefix("Living Room") == "Living Room"
     assert _strip_integration_prefix("Entity State Tracker") == "Entity State Tracker"
     assert (
-        tracker_device_name("Entity State Tracker - Italo - All States")
-        == "Entity State Tracker — Italo - All States"
+        tracker_device_name("Entity State Tracker - Person A - All States")
+        == "Entity State Tracker — Person A - All States"
     )
     assert (
         frame_entity_id(
-            "Entity State Tracker - Italo - All States",
+            "Entity State Tracker - Person A - All States",
             "7d",
             TRANSLATION_KEY_DURATION,
         )
-        == "sensor.entity_state_tracker_italo_all_states_duration_last_7_days"
+        == "sensor.entity_state_tracker_person_a_all_states_duration_last_7_days"
     )
     assert frame_label("24h") == "Last 24 hours"
     assert frame_label("today") == "Today"
