@@ -1013,11 +1013,11 @@ class EntityStateTrackerCard extends LitElement {
   constructor() {
     super();
     this._config = {};
-    // Dismiss a pinned (tapped) tooltip when the user taps anywhere else.
-    // Bound once so add/removeEventListener pair up.
-    this._onDocPointer = (e) => {
-      if (!this._tip || !this._tip.pinned) return;
-      if (!e.composedPath().includes(this)) this._hideTip();
+    // Dismiss a pinned (tapped) tooltip when the user taps anywhere else,
+    // inside the card or out. A tap on a segment never gets here: _tapTip
+    // stops its propagation. Bound once so add/removeEventListener pair up.
+    this._onDocPointer = () => {
+      if (this._tip && this._tip.pinned) this._hideTip();
     };
   }
 
@@ -1375,8 +1375,8 @@ class EntityStateTrackerCard extends LitElement {
   //
   // Mobile: pointer events fire for mouse AND pen; touch has no hover, so a
   // segment TAP pins the tooltip and stops the row's more-info click from also
-  // firing. A document click outside dismisses it. Desktop hover just tracks the
-  // pointer and clears on leave.
+  // firing. Any other click or tap, inside the card or out, dismisses it.
+  // Desktop hover just tracks the pointer and clears on leave.
   // ---------------------------------------------------------------------------
   _showTip(e, info) {
     // Position relative to the card so the tooltip stays put on scroll and is
@@ -1394,11 +1394,27 @@ class EntityStateTrackerCard extends LitElement {
     if (this._tip) this._tip = null;
   }
 
-  // Tap pins on touch: show + swallow the click so the row more-info doesn't also
-  // open. On a subsequent tap of the SAME segment, toggle off.
+  // Hover handlers. Touch has no hover: a tap fires pointerenter → pointerleave
+  // → click, and letting enter/leave touch the tip would reset the pin before
+  // the click could toggle it. So touch is handled by _tapTip alone, and a
+  // pinned tip ignores hover until it is dismissed.
+  _hoverTip(e, info) {
+    if (e.pointerType === "touch" || this._tip?.pinned) return;
+    this._showTip(e, info);
+  }
+
+  _leaveTip(e) {
+    if (e.pointerType === "touch" || this._tip?.pinned) return;
+    this._hideTip();
+  }
+
+  // Tap/click pins: show + swallow the click so the row more-info doesn't also
+  // open. A second tap on the SAME segment toggles it off. Segments are told
+  // apart by label + seconds + share, since one state appears in every frame.
   _tapTip(e, info) {
     e.stopPropagation();
-    if (this._tip && this._tip.label === info.label && this._tip.pinned) {
+    const key = (t) => `${t.label}|${t.secs}|${t.pct}`;
+    if (this._tip?.pinned && key(this._tip) === key(info)) {
       this._hideTip();
       return;
     }
@@ -1564,9 +1580,9 @@ class EntityStateTrackerCard extends LitElement {
               return html`<div
                 class="bar-seg ${incomplete && !seg.derived ? "incomplete" : ""}"
                 style="width:${w}%;background:${seg.color};"
-                @pointerenter=${(e) => this._showTip(e, info)}
-                @pointermove=${(e) => this._showTip(e, info)}
-                @pointerleave=${() => this._hideTip()}
+                @pointerenter=${(e) => this._hoverTip(e, info)}
+                @pointermove=${(e) => this._hoverTip(e, info)}
+                @pointerleave=${(e) => this._leaveTip(e)}
                 @click=${(e) => this._tapTip(e, info)}
               ></div>`;
             })}
@@ -2026,13 +2042,13 @@ class EntityStateTrackerCard extends LitElement {
       if (p.tip) {
         hasTip = true;
         path.style.cursor = "pointer";
-        path.addEventListener("pointerenter", (e) => this._showTip(e, p.tip));
-        path.addEventListener("pointermove", (e) => this._showTip(e, p.tip));
+        path.addEventListener("pointerenter", (e) => this._hoverTip(e, p.tip));
+        path.addEventListener("pointermove", (e) => this._hoverTip(e, p.tip));
         path.addEventListener("click", (e) => this._tapTip(e, p.tip));
       }
       el.appendChild(path);
     }
-    if (hasTip) el.addEventListener("pointerleave", () => this._hideTip());
+    if (hasTip) el.addEventListener("pointerleave", (e) => this._leaveTip(e));
     // Optional center label (gauge): a big value + small glyph in the hole.
     if (center) {
       const val = document.createElementNS(NS, "text");

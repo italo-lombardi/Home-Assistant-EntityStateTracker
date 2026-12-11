@@ -160,3 +160,68 @@ test("render: all sensors unavailable no longer shows stale numbers (F-14)", () 
   assert.doesNotMatch(out, /1\.0 h/);
   assert.match(out, /No Entity State Tracker sensors found/);
 });
+
+// --- F-42: touch tap-to-pin toggles -----------------------------------------
+
+// A card whose _showTip doesn't need a DOM (renderRoot is absent in node, so it
+// falls back to a large default box).
+function tipCard() {
+  return card(makeHass());
+}
+const INFO = { label: "On", secs: 60, pct: 50, color: "#000" };
+const ev = (pointerType) => ({
+  pointerType,
+  clientX: 10,
+  clientY: 10,
+  stopPropagation() {},
+});
+
+// The real touch sequence: pointerenter → pointerleave → click.
+function touchTap(c, info = INFO) {
+  c._hoverTip(ev("touch"), info);
+  c._leaveTip(ev("touch"));
+  c._tapTip(ev("touch"), info);
+}
+
+test("touch: first tap pins, second tap on the same segment unpins (F-42)", () => {
+  const c = tipCard();
+  touchTap(c);
+  assert.equal(c._tip?.pinned, true);
+  touchTap(c);
+  assert.equal(c._tip, null);
+});
+
+test("touch: tapping a different segment moves the pin", () => {
+  const c = tipCard();
+  touchTap(c);
+  touchTap(c, { ...INFO, label: "Off", secs: 30 });
+  assert.equal(c._tip.label, "Off");
+  assert.equal(c._tip.pinned, true);
+});
+
+test("touch: same state in another frame row is a different segment", () => {
+  const c = tipCard();
+  touchTap(c);
+  touchTap(c, { ...INFO, secs: 3600, pct: 20 });
+  assert.equal(c._tip?.pinned, true);
+});
+
+test("tap anywhere else dismisses a pinned tip (F-42)", () => {
+  const c = tipCard();
+  touchTap(c);
+  c._onDocPointer();
+  assert.equal(c._tip, null);
+});
+
+test("mouse: hover shows, leave hides; a pinned tip ignores hover", () => {
+  const c = tipCard();
+  c._hoverTip(ev("mouse"), INFO);
+  assert.equal(c._tip.label, "On");
+  c._leaveTip(ev("mouse"));
+  assert.equal(c._tip, null);
+  c._tapTip(ev("mouse"), INFO);
+  c._hoverTip(ev("mouse"), { ...INFO, label: "Off" });
+  c._leaveTip(ev("mouse"));
+  assert.equal(c._tip.label, "On");
+  assert.equal(c._tip.pinned, true);
+});
