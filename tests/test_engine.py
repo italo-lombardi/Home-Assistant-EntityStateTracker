@@ -26,7 +26,13 @@ DST_FALL = dt.datetime(2026, 11, 1, 12, 0, tzinfo=NY)
 
 
 class FakeState:
-    """Minimal stand-in for ``homeassistant.core.State`` (only fields used)."""
+    """Minimal stand-in for ``homeassistant.core.State`` (only fields used).
+
+    Shape caveat (P-01): the REAL recorder's include-start-time row has
+    ``last_changed == window_start`` — never older. A first row with an older
+    ``last_changed`` is still a continuation here, but does not mirror what the
+    recorder returns; ``tests/test_engine_recorder.py`` pins the real shape.
+    """
 
     def __init__(self, state: str, last_changed: dt.datetime) -> None:
         self.state = state
@@ -547,7 +553,9 @@ def test_accumulate_row_starting_after_measure_end_breaks() -> None:
         FakeState("off", _utc(2026, 1, 15, 2)),  # begins after measure_end → break
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks == {"on": {"secs": 3600.0, "count": 1}}
+    # A row AT window_start is the recorder's include-start-time row: a
+    # continuation (count 0), never a fresh entry (P-01).
+    assert blocks == {"on": {"secs": 3600.0, "count": 0}}
 
 
 def test_accumulate_zero_length_row_skipped() -> None:
@@ -572,7 +580,9 @@ def test_accumulate_consecutive_same_state_merged() -> None:
         FakeState("off", _utc(2026, 1, 15, 2)),
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks["on"] == {"secs": 7200.0, "count": 1}
+    # The leading `on` sits AT window_start (continuation → count 0); the merged
+    # duplicate row is the same visit, not a second entry.
+    assert blocks["on"] == {"secs": 7200.0, "count": 0}
     assert blocks["off"] == {"secs": 3600.0, "count": 1}
 
 
@@ -594,14 +604,18 @@ def test_e1_leading_in_force_block_has_no_count() -> None:
     assert blocks["on"]["count"] == 0
 
 
-def test_e1_entry_at_window_start_is_counted() -> None:
-    # First row's last_changed == window_start → a genuine entry at the edge,
-    # counted (not a pre-window continuation).
+def test_e1_row_at_window_start_is_a_continuation() -> None:
+    # The real recorder's include-start-time row carries last_changed ==
+    # window_start (P-01), so a first row AT window_start is a continuation and
+    # is NOT counted. A genuine entry is strictly after the window start.
     start = _utc(2026, 1, 15, 0)
     now = _utc(2026, 1, 15, 6)
-    states = [FakeState("on", start)]
-    blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks["on"]["count"] == 1
+    at_start = E.accumulate_blocks([FakeState("on", start)], start, now, 0.0, now)
+    assert at_start["on"]["count"] == 0
+    just_after = E.accumulate_blocks(
+        [FakeState("on", start + dt.timedelta(seconds=1))], start, now, 0.0, now
+    )
+    assert just_after["on"]["count"] == 1
 
 
 def test_e1_second_state_after_continuation_is_counted() -> None:
@@ -703,7 +717,10 @@ def test_r6_glitch_dropped_from_secs_and_count() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks  # dropped entirely
-    assert blocks["on"] == {"secs": 3600.0, "count": 1}  # one contiguous visit
+    # One contiguous visit: the leading `on` (at window_start = continuation,
+    # count 0) absorbs the glitch and the `on` after it — had the glitch split
+    # them, the second `on` would have counted 1.
+    assert blocks["on"] == {"secs": 3600.0, "count": 0}
 
 
 def test_r6_no_filter_keeps_glitch() -> None:
@@ -716,7 +733,9 @@ def test_r6_no_filter_keeps_glitch() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
     assert blocks["off"] == {"secs": 2.0, "count": 1}
-    assert blocks["on"] == {"secs": 3598.0, "count": 2}
+    # Leading `on` at window_start is a continuation (0); the `on` after the
+    # un-filtered 2s `off` is a genuine second entry (1).
+    assert blocks["on"] == {"secs": 3598.0, "count": 1}
 
 
 def test_r6_glitch_boundary_exactly_at_threshold_is_kept() -> None:
@@ -733,8 +752,9 @@ def test_r6_glitch_boundary_exactly_at_threshold_is_kept() -> None:
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     # off lasted exactly 5s == threshold → KEPT (not merged into on).
     assert blocks["off"] == {"secs": 5.0, "count": 1}
-    # on is two separate visits — the exact-threshold off really separated them.
-    assert blocks["on"]["count"] == 2
+    # on is two separate visits — the exact-threshold off really separated them
+    # (leading one is the window_start continuation → 0; the second counts → 1).
+    assert blocks["on"]["count"] == 1
 
 
 def test_r6_glitch_just_under_threshold_is_dropped() -> None:
@@ -750,7 +770,9 @@ def test_r6_glitch_just_under_threshold_is_dropped() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
-    assert blocks["on"]["count"] == 1  # one contiguous visit
+    # One contiguous visit (the window_start continuation, count 0) — a split
+    # would have counted the second `on` as 1.
+    assert blocks["on"]["count"] == 0
 
 
 def test_r6_leading_glitch_dropped() -> None:
@@ -777,7 +799,7 @@ def test_r6_glitch_between_different_states_no_coalesce() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
-    assert blocks["on"]["count"] == 1
+    assert blocks["on"]["count"] == 0  # window_start continuation
     assert blocks["cool"]["count"] == 1
 
 

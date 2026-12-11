@@ -359,10 +359,15 @@ the default of 0, nothing is a glitch and every block survives.
 
 **Counting a straddling visit once.** The entry **count** for each state is the
 number of qualifying entries into it within the window — **except** the leading
-in-force block when its own last-changed time predates the window. That leading
-block is a continuation of a visit that began earlier; it contributes seconds
-but a count of zero, so a visit straddling midnight is not counted twice across
-the ledger-day / today-slice seam. It was already counted on its true start day.
+in-force block when its last-changed time is **at or before** the window start.
+The recorder's include-start-time row (the state in force when the window opens)
+is stamped with the window start itself, so "at" matters: that leading block is a
+continuation of a visit that began earlier; it contributes seconds but a count of
+zero, so a visit held across several windows (a backfilled day, the today slice,
+a rolling window start) is counted once — on the window it began in — and not
+again at the seam. A visit that began before the tracker had any history (fresh
+install, state already held) is a continuation in every window and is never
+counted; counts heal forward only.
 
 **Carry-forward across an HA-down gap (R4).** While HA is down the recorder holds
 no rows, so the last-known state is carried forward across the gap (matching

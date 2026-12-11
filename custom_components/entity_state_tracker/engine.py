@@ -213,7 +213,7 @@ def accumulate_blocks(
     ``count`` is the number of *qualifying* entries into each state within the
     window (a block that survives the glitch filter increments its state's
     count by one) — EXCEPT the leading in-force block. When
-    ``states_list[0].last_changed < window_start`` the recorder's synthetic
+    ``states_list[0].last_changed <= window_start`` the recorder's synthetic
     ``include_start_time_state`` row describes a visit that *began before this
     window*: it is a continuation, already counted in the ledger day it began
     (§6.2, guards R1). It contributes ``secs`` but ``count == 0``, so the
@@ -226,11 +226,19 @@ def accumulate_blocks(
     if measure_end <= window_start or not states_list:
         return result
 
-    # The recorder's first row is the state in force AT window_start; if its
-    # own ``last_changed`` predates the window, the leading block is a
-    # continuation of a pre-window visit and must not be counted as a fresh
-    # entry (it's already counted on its true start day).
-    leading_is_continuation = states_list[0].last_changed < window_start
+    # The recorder's first row is the state in force AT window_start; if it
+    # began at or before the window start the leading block is a continuation of
+    # a pre-window visit and must not be counted as a fresh entry (it's already
+    # counted on its true start day). ``<=`` not ``<``: the real recorder's
+    # synthetic include-start-time row carries ``last_changed == window_start``
+    # (its timestamps are literal 0 → LazyState falls back to the query start),
+    # so a strict ``<`` never matched and every window re-counted a held visit
+    # (P-01). A real row can't sit exactly at window_start (the recorder filters
+    # ``last_updated > start``), so ``<=`` loses no genuine entry.
+    # ponytail: a visit that began before the ledger/recorder history existed
+    # (fresh install, entity already held) is a continuation in every window and
+    # is never counted — no day owns its start. Counts heal forward only.
+    leading_is_continuation = states_list[0].last_changed <= window_start
 
     # Build (state, block_start, block_end, counts) quads clamped to the window,
     # collapsing consecutive same-state rows into one contiguous block. The

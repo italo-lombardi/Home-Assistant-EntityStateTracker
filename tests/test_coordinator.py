@@ -297,8 +297,10 @@ async def test_backfill_replace_not_add_on_crash_restart(
     await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
     c._ledger = (await c.store.load()).trackers[c._entry_id]
 
+    # A genuine entry 1h into the day (a row AT the window start would be the
+    # recorder's start row = a continuation, count 0).
     patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
-        _FakeState("heat", a[2])
+        _FakeState("heat", a[2] + dt.timedelta(hours=1))
     ]
 
     with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
@@ -443,8 +445,10 @@ async def test_backfill_carry_forward_across_gap(
     await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
     c._ledger = (await c.store.load()).trackers[c._entry_id]
 
-    # One carried "heat" row stamped at the day-start window bound; no further
-    # transitions across 06-09 → the whole day is heat.
+    # One carried "heat" row stamped at the day-start window bound (exactly the
+    # real recorder's include-start-time row); no further transitions across
+    # 06-09 → the whole day is heat, but it is a CONTINUATION (count 0): the
+    # visit began on an earlier day and was counted there (P-01).
     def _one_row(_hass, _eid, start, _end):
         return [_FakeState("heat", start)]
 
@@ -454,7 +458,7 @@ async def test_backfill_carry_forward_across_gap(
 
     ledger = (await c.store.load()).trackers[c._entry_id]
     assert ledger.daily["2026-06-09"]["heat"]["secs"] == pytest.approx(86400.0)
-    assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
+    assert ledger.daily["2026-06-09"]["heat"]["count"] == 0
 
 
 # --------------------------------------------------------------------------- #
@@ -1519,7 +1523,10 @@ async def test_live_fold_glitch_matches_backfill(
         _FakeState("on", t_on2),
         _FakeState("off", t_off_final),
     ]
-    expected = coord_mod.accumulate_blocks(rows, t_on1, t_off_final, 60.0, now)
+    # Window opens an hour BEFORE the first row so `on @ 10:00` is a genuine
+    # entry (a first row at window_start would be a continuation, count 0).
+    window_start = t_on1 - dt.timedelta(hours=1)
+    expected = coord_mod.accumulate_blocks(rows, window_start, t_off_final, 60.0, now)
 
     live = ledger.daily["2026-06-10"]
     # The glitch "off" never earns its own secs/count; "on" absorbs it.
