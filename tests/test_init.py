@@ -581,6 +581,30 @@ async def test_disable_orphaned_reenables_on_frame_return(hass: HomeAssistant) -
     assert registry.async_get(ent.entity_id).disabled_by is None
 
 
+async def test_disable_orphaned_respects_pref_disable_new_entities(
+    hass: HomeAssistant,
+) -> None:
+    """G-04: HA's own pref-disabled new entities are not re-enabled."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.entity_state_tracker.helpers import unique_id
+
+    entry = MockConfigEntry(domain=DOMAIN, pref_disable_new_entities=True)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    uid = unique_id(entry.entry_id, "month", "duration")
+    # HA core registers it disabled_by=INTEGRATION because of the preference.
+    ent = registry.async_get_or_create("sensor", DOMAIN, uid, config_entry=entry)
+    assert ent.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+
+    disable_orphaned_entities(hass, entry, "sensor", {uid})
+
+    assert (
+        registry.async_get(ent.entity_id).disabled_by
+        == er.RegistryEntryDisabler.INTEGRATION
+    )
+
+
 async def test_disable_orphaned_noop_on_unchanged(hass: HomeAssistant) -> None:
     """When the valid set equals the registered set, nothing is disabled."""
     from homeassistant.helpers import entity_registry as er

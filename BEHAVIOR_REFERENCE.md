@@ -1012,7 +1012,7 @@ backfill, and starts edge detection from scratch (§6 Invariant A), and the
 
 | Change | Effect |
 |---|---|
-| Turn a built-in frame on | Its entities are created, or re-enabled if this integration disabled them earlier. Re-enabling makes HA schedule one more entry reload about 30 s later; the entity comes back after that reload. The window fills in from the ledger and recorder (§7). |
+| Turn a built-in frame on | Its entities are created, or re-enabled if this integration disabled them earlier. Re-enabling makes HA schedule one more entry reload about 30 s later; the entity comes back after that reload. If the entry's **Enable newly added entities** system option is off, nothing is re-enabled: HA marks its own new entities disabled the same way, and that choice wins. The window fills in from the ledger and recorder (§7). |
 | Turn a frame off, or remove a custom frame | Its entities are **disabled** (`disabled_by: integration`), never removed, so their recorder history and long-term statistics survive. An entity you disabled yourself is left alone. Any `frame_compute_failed` issue for the frame clears. |
 | Add custom frames | A looping step: each submit adds one amount + unit. Tick "add another" to add more; submitting without it, or with an empty amount, saves. A key that exactly equals a built-in key turns on that built-in instead (fold rule, §1). |
 | Edit tracked states (specific mode) | Applies retroactively to every frame, because the ledger stores every state and the tracked set is only a read-time filter. Entered values are snapped to the source's real recorded state names. |

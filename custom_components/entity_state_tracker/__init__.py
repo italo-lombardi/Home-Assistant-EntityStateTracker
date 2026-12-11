@@ -112,7 +112,14 @@ def disable_orphaned_entities(
             registry.async_update_entity(
                 reg_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
             )
-        elif is_valid and reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+        elif (
+            is_valid
+            and reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+            # HA disables new entities with the same INTEGRATION disabler when
+            # the entry's "Enable newly added entities" option is off; we can't
+            # tell those from our orphans, so the user's choice wins (G-04).
+            and not entry.pref_disable_new_entities
+        ):
             # Frame re-enabled and we were the one who disabled it → restore.
             # NOTE: clearing disabled_by on an entity of an unload-capable entry
             # makes HA schedule a one-shot config-entry reload ~30s later
