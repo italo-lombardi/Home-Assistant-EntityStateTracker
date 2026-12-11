@@ -1354,9 +1354,16 @@ def ec13_coverage_gap():
 
 
 def ec14_dominant_hysteresis():
-    """EC14: two near-tied states → dominant doesn't flip on sub-margin noise."""
+    """EC14: a sub-margin raw lead does not flip the dominant (R10 hysteresis).
+
+    A custom 1h rolling frame makes the margin reachable live (1% of 3600s =
+    36s; on ``today`` it is ~864s). beta is held until it is the RAW leader by
+    ~10s, under the margin, so the dominant must stay alpha. With hysteresis
+    removed it flips to beta, so this check can fail (G-12). The precondition
+    check proves the near-tie was actually reached.
+    """
     print(
-        "\n=== EC14: dominant hysteresis — near-tie doesn't flip on noise ===",
+        "\n=== EC14: dominant hysteresis — sub-margin raw lead doesn't flip ===",
         flush=True,
     )
     eid = make_entity("hyst", "alpha")
@@ -1365,30 +1372,40 @@ def ec14_dominant_hysteresis():
         "all_states",
         frames={"today": True},
         min_state_duration=0,
+        custom_magnitude=1,
+        custom_unit="h",
     )
-    reg = wait_entities(entry, min_count=1)
-    today_bd = eid_for(entry, "today", M_BREAKDOWN, reg)
-    # Accrue alpha as dominant.
+    reg = wait_entities(entry, min_count=2)
+    bd_eid = eid_for(entry, "1h", M_BREAKDOWN, reg)
     ss(eid, "alpha")
-    time.sleep(12)  # keep alpha ahead
-    ss(eid, "beta")
-    dom0 = wait_for(lambda: gs(today_bd).get("state"), "alpha")
+    time.sleep(5)
+    dom0 = wait_for(lambda: gs(bd_eid).get("state"), "alpha")
     chk(
         "EC14 alpha is dominant initially",
         dom0,
         "alpha",
-        f"state={gs(today_bd).get('state')!r}",
+        f"state={gs(bd_eid).get('state')!r}",
     )
-    # Give beta a tiny sliver — below the 1% hysteresis margin — dominant must stay alpha.
+
+    def _secs():
+        return gs(bd_eid).get("attributes", {}).get("breakdown_seconds", {})
+
+    alpha_secs = float(_secs().get("alpha", 0))
     ss(eid, "beta")
-    time.sleep(1)  # sub-margin sliver relative to alpha's 12s
-    ss(eid, "alpha")
-    time.sleep(8)
-    dom1 = gs(today_bd).get("state")
-    bd = gs(today_bd).get("attributes", {}).get("breakdown_seconds", {})
+    time.sleep(alpha_secs + 10)  # beta leads by ~10s < 36s margin
+    api("POST", "/api/services/homeassistant/update_entity", {"entity_id": bd_eid})
+    time.sleep(2)
+    bd = _secs()
+    lead = float(bd.get("beta", 0)) - float(bd.get("alpha", 0))
     chk(
-        "EC14 dominant stays alpha through sub-margin beta sliver",
-        dom1,
+        "EC14 beta is the raw leader by less than the margin (near-tie reached)",
+        0 < lead < 36,
+        True,
+        f"breakdown={bd}",
+    )
+    chk(
+        "EC14 dominant stays alpha while beta's lead is sub-margin",
+        gs(bd_eid).get("state"),
         "alpha",
         f"breakdown={bd}",
     )
