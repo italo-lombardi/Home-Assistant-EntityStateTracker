@@ -1717,7 +1717,15 @@ def _launch_ha(old_pids: frozenset[int] | set[int] = frozenset()) -> bool:
         try:
             st, _ = api_status("GET", "/api/")
             pids = _ha_pids()
-            if st == 200 and pids and not (pids & set(old_pids)):
+            # ...and core must be RUNNING, not STARTING: a tracker created while
+            # core starts subscribes only at start and misses the state changes
+            # the next EC makes right away (the EC35/EC49 restart-band flake).
+            if (
+                st == 200
+                and pids
+                and not (pids & set(old_pids))
+                and api("GET", "/api/config").get("state") == "RUNNING"
+            ):
                 return True
         except Exception:
             pass
