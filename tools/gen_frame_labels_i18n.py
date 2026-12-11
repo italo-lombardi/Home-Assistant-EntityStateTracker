@@ -100,10 +100,10 @@ CUSTOM: dict[str, dict] = {
         "d": ("jour", "jours"),
         "w": ("semaine", "semaines"),
         "tu": {
-            "m": ("Dernière {n} {unit}", "{n} dernières {unit}"),
-            "h": ("Dernière {n} {unit}", "{n} dernières {unit}"),
-            "d": ("Dernier {n} {unit}", "{n} derniers {unit}"),
-            "w": ("Dernière {n} {unit}", "{n} dernières {unit}"),
+            "m": ("Dernière {unit}", "{n} dernières {unit}"),
+            "h": ("Dernière {unit}", "{n} dernières {unit}"),
+            "d": ("Dernier {unit}", "{n} derniers {unit}"),
+            "w": ("Dernière {unit}", "{n} dernières {unit}"),
         },
     },
     "es": {

@@ -1002,7 +1002,8 @@ Built by the **integration** and so in the **Home Assistant server language**
   label; custom frames use the locale's "last N unit" template with the unit
   word (and, where the language needs it, the determiner) for N's CLDR plural
   category — the same categories the card's `Intl.PluralRules` gives, so
-  Slavic/Baltic few/many forms and Romanian "de" for 20+ are correct. Lookup goes exact language → base language (`pt-BR` → `pt`) →
+  Slavic/Baltic few/many forms and Romanian "de" for 20+ are correct. Lookup
+  goes exact language → base language (`pt-BR` → `pt`) →
   for Chinese the script pack (`zh-TW`/`zh-HK`/`zh-MO`/`zh-Hant…` → `zh-Hant`,
   any other `zh` → `zh-Hans`) → English;
 - values the integration fills into the frontend-rendered text above: the frame

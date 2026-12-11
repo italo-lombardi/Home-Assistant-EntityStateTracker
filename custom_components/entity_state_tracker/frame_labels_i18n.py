@@ -433,10 +433,10 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "w": {"one": "semaine", "other": "semaines"},
         },
         "tu": {
-            "m": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
-            "h": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
-            "d": {"one": "Dernier {n} {unit}", "other": "{n} derniers {unit}"},
-            "w": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
+            "m": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
+            "h": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
+            "d": {"one": "Dernier {unit}", "other": "{n} derniers {unit}"},
+            "w": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
         },
     },
     "es": {
