@@ -749,9 +749,24 @@ the rebuild after a `min_state_duration` change (which clears every bucket,
 today's included). That write does **not** move the marker. The open visit is
 re-anchored on what the recorder says was in force at the head's end — that
 state, anchored at that instant — so the head and the live folds that follow
-never overlap, and the first live fold continues the head's last visit instead of
-counting a second entry. If the entity has changed state since (a slow boot), the
-catch-up in the next paragraph credits the gap to the state that was in force.
+never overlap, and — within the same run — the first live fold continues the
+head's last visit instead of counting a second entry. If the entity has changed
+state since (a slow boot), the catch-up in the next paragraph credits the gap to
+the state that was in force. Known best-effort limits of the head (accepted;
+visit counts are best-effort and heal forward):
+
+- the "already counted" link to the head's last visit is not persisted, so if
+  Home Assistant restarts after the head is baked but before that state's next
+  transition, the fold after the restart counts that visit's entry again — at
+  most one extra visit on the install or rebuild day;
+- with a `min_state_duration` set, an open last visit that is still shorter
+  than the threshold when the head is baked is merged into the previous state
+  without a count, and its live continuation then coalesces with it, so that
+  visit is never counted and its seconds are split between the two states;
+- the recorder commits a few seconds late, so a transition in the last seconds
+  before the head is baked can be missing from it: those seconds stay booked to
+  the previous state.
+
 A plain reload, with a marker and an anchor already in place, bakes no head. If the store cannot be read or the recorder
 query fails during setup (database locked or migrating at boot), setup raises
 "not ready" and Home Assistant retries it with backoff; backfill resumes from the
@@ -986,7 +1001,8 @@ Built by the **integration** and so in the **Home Assistant server language**
   which the card shows as the frame name. Built-in frames use each locale's
   label; custom frames use the locale's "last N unit" template with singular or
   plural unit. Lookup goes exact language → base language (`pt-BR` → `pt`) →
-  English;
+  for Chinese the script pack (`zh-TW`/`zh-HK`/`zh-MO`/`zh-Hant…` → `zh-Hant`,
+  any other `zh` → `zh-Hans`) → English;
 - values the integration fills into the frontend-rendered text above: the frame
   labels in the remove-custom-frames list, the custom-frame step's summary and
   its per-submit notice sentence, and the Repair `{frame}` placeholder (the
