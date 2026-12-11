@@ -8,7 +8,7 @@
  * CARD_STRINGS below and renders in the user's HA language (t()).
  */
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 
 // Every user-visible string the card renders. `{name}` = interpolated value.
 // Count-bearing strings are plural families `<base>_<category>`, one key per
