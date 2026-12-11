@@ -120,6 +120,7 @@ async def test_diagnostics_full_dump(
     assert ledger["per_state_seconds"]["heat"] == 5400.0
     assert ledger["per_state_count"]["heat"] == 3
     assert ledger["per_state_count"]["off"] == 3
+    assert ledger["last_dominant_window"] == {}
 
     assert "disk_read_count" in result["store"]
 
@@ -168,3 +169,48 @@ async def test_diagnostics_empty_ledger_days(
     assert ledger["oldest_day"] is None
     assert ledger["newest_day"] is None
     assert ledger["per_state_seconds"] == {}
+
+
+async def test_diagnostics_redacts_zone_source(
+    hass: HomeAssistant, compliance_config_data: dict
+) -> None:
+    """F-19: a person/device_tracker dump hides the location history."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Person A",
+        data={**compliance_config_data, "entity": "person.person_a"},
+        entry_id="est_person_entry",
+    )
+    coordinator = _make_coordinator(hass, entry)
+    coordinator._ledger = TrackerLedger(
+        entity_id="person.person_a",
+        mode="specific_states",
+        daily={"2026-08-29": {"zone_a": {"secs": 1800.0, "count": 1}}},
+        last_state="zone_a",
+        last_changed_ts="2026-08-29T10:00:00+00:00",
+        last_dominant={"today": "zone_a"},
+        last_dominant_window={"today": "2026-08-29T00:00:00+00:00"},
+    )
+    coordinator.data = TrackerData(
+        frames={
+            "today": FrameResult(
+                window_seconds=86400.0,
+                breakdown_seconds={"zone_a": 1800.0},
+                percent=50.0,
+                dominant="zone_a",
+            )
+        },
+        last_state="zone_a",
+    )
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert "zone_a" not in str(result)
+    assert "Person A" not in str(result)
+    assert "2026-08-29T10:00:00" not in str(result)
+    assert "2026-08-29T00:00:00" not in str(result)
+    # Non-location structure is kept for debugging.
+    assert result["coordinator"]["entity_id"] == "person.person_a"
+    assert result["frames"]["today"]["percent"] == 50.0
+    assert result["ledger"]["day_count"] == 1

@@ -909,10 +909,12 @@ mode, tracked and target states, threshold, `min_state_duration`, enabled
 frames, `last_update_success`); per frame, the last computed window seconds,
 percent, compliance percent, dominant, coverage, gap, `data_start`, per-state
 `breakdown_seconds` and `unaccounted_seconds`; the ledger's day span with
-per-state total seconds and visit counts; and the store's disk-read count.
-Nothing is redacted. For a `person` or `device_tracker` source the state names
-are zone names, so the dump shows where that person is, since when, and how
-long they spent in each zone. Review it before attaching it to a public issue.
+per-state total seconds and visit counts, the current state and since when,
+and the persisted dominant per frame; and the store's disk-read count. For a
+`person` or `device_tracker` source the state names are zone names, so every
+field holding a state name, a per-state figure, or the current state's start
+time is redacted, as is the entry title; the rest is kept. Other sources are
+not redacted.
 If the tracker is not loaded the download returns only an error message.
 
 **Logbook.** The integration adds no logbook entries. Its events do not appear
