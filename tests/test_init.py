@@ -301,6 +301,27 @@ async def test_purge_orphaned_storage_deletes_unknown_file(
     assert not orphan.exists()
 
 
+async def test_purge_orphaned_storage_keeps_quarantine_and_backup_files(
+    hass: HomeAssistant, tmp_path
+) -> None:
+    """HA's .corrupt.<ts> quarantine and a user .bak copy are never purged (F-01)."""
+    storage_dir = tmp_path / ".storage"
+    storage_dir.mkdir()
+    kept = [
+        storage_dir / "entity_state_tracker.deadbeef.corrupt.2026-12-08T20:15:14+00:00",
+        storage_dir / "entity_state_tracker.deadbeef.bak",
+    ]
+    orphan = storage_dir / "entity_state_tracker.deadbeef"
+    for p in (*kept, orphan):
+        p.write_text("{}")
+
+    with patch.object(hass.config, "path", return_value=str(storage_dir)):
+        await _async_purge_orphaned_storage(hass)
+
+    assert all(p.exists() for p in kept)
+    assert not orphan.exists()
+
+
 async def test_purge_orphaned_storage_keeps_active_entry_file(
     hass: HomeAssistant, tmp_path, specific_config_entry: MockConfigEntry
 ) -> None:

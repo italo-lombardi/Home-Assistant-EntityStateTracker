@@ -122,10 +122,16 @@ async def _async_purge_orphaned_storage(hass: HomeAssistant) -> None:
     def _scan() -> list[Path]:
         if not storage_dir.is_dir():
             return []
+        # A further "." in the suffix means it is not a bare ledger file: HA's
+        # Store quarantines a corrupt one as "<key>.corrupt.<isotime>" (and the
+        # repair issue points the user at it), or the user kept a ".bak" copy.
+        # Entry ids never contain ".", so never delete those (F-01).
         return [
             p
             for p in storage_dir.iterdir()
-            if p.name.startswith(prefix) and p.name[len(prefix) :] not in known_ids
+            if p.name.startswith(prefix)
+            and "." not in (suffix := p.name[len(prefix) :])
+            and suffix not in known_ids
         ]
 
     orphans = await hass.async_add_executor_job(_scan)
