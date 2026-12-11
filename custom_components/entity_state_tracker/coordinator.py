@@ -73,7 +73,13 @@ from .engine import (
     resolve_frame_bounds,
     split_visit_across_days,
 )
-from .helpers import is_custom_frame, is_rolling_frame, match_state, parse_custom_frame
+from .helpers import (
+    frame_label_localized,
+    is_custom_frame,
+    is_rolling_frame,
+    match_state,
+    parse_custom_frame,
+)
 from .models import FrameResult, TrackerData, TrackerLedger, frame_compliant
 from .storage import EntityStateTrackerStore
 
@@ -1352,7 +1358,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             translation_key="frame_compute_failed",
             translation_placeholders={
                 "entity": self.entity_id,
-                "frame": frame_key,
+                "frame": frame_label_localized(frame_key, self.hass.config.language),
                 "count": str(streak),
             },
         )

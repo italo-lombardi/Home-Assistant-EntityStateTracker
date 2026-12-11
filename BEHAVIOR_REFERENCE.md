@@ -831,7 +831,7 @@ raises its issue again.
 
 | Repair | Severity | Scope | Raised when | Clears when |
 |---|---|---|---|---|
-| `frame_compute_failed` | error | one per tracker and frame (issue id `frame_fail_<entry_id>_<frame>`) | one frame's compute raised a data anomaly on 10 consecutive refreshes (§9). The frame keeps its last value meanwhile. The text names the source entity, the frame **key** (e.g. `7d`, not a label) and the count. | that frame's next successful compute, the frame is disabled, or the tracker is unloaded or deleted |
+| `frame_compute_failed` | error | one per tracker and frame (issue id `frame_fail_<entry_id>_<frame>`) | one frame's compute raised a data anomaly on 10 consecutive refreshes (§9). The frame keeps its last value meanwhile. The text names the source entity, the frame by its label in the Home Assistant server language (the issue id keeps the stable frame key) and the count. | that frame's next successful compute, the frame is disabled, or the tracker is unloaded or deleted |
 | `recorder_off` | warning | one for the whole integration, shared by every tracker | a recorder query returns nothing because the recorder is disabled or absent (§9). Raised once while the outage lasts. | the next successful recorder query by any tracker. Unloading or deleting trackers does not clear it. |
 
 The integration raises no persistent notifications.

@@ -906,6 +906,34 @@ async def test_frame_failure_with_no_prior_is_skipped(
     await c.async_shutdown()
 
 
+async def test_frame_fail_issue_names_the_frame_by_localized_label(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """G-03: the Repair text shows the frame in the server language, while the
+    issue id keeps the stable frame key."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.entity_state_tracker.const import DOMAIN
+    from custom_components.entity_state_tracker.helpers import (
+        frame_label_localized,
+    )
+
+    hass.config.language = "de"
+    patch_recorder([_FakeState("heat", _utc(2026, 6, 10, 0, 0))])
+    c = await _make_coordinator(hass, specific_config_entry)
+    c._raise_frame_fail_issue("24h", 10)
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"frame_fail_{specific_config_entry.entry_id}_24h"
+    )
+    assert issue is not None
+    label = frame_label_localized("24h", "de")
+    assert label != "24h"
+    assert issue.translation_placeholders["frame"] == label
+    await c.async_shutdown()
+
+
 async def test_persistent_frame_failure_raises_and_clears_repair_issue(
     hass: HomeAssistant,
     specific_config_entry: MockConfigEntry,
