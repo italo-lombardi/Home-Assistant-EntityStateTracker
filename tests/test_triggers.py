@@ -511,6 +511,17 @@ async def test_attached_trigger_blank_scope_fires_for_any(hass: HomeAssistant) -
     unsub()
 
 
+async def test_validate_config_blank_entry_id_means_unscoped(
+    hass: HomeAssistant,
+) -> None:
+    """P-17: a blank config_entry_id (editor cleared the field) is "no scope", not
+    a dead reference to reject."""
+    out = await trigger_mod._NewStateTrigger.async_validate_config(
+        hass, {CONF_OPTIONS: {CONF_CONFIG_ENTRY_ID: ""}}
+    )
+    assert out[CONF_OPTIONS][CONF_CONFIG_ENTRY_ID] == ""
+
+
 def test_frame_selector_accepts_custom_keys() -> None:
     """F-09: the editor's frame dropdown must allow a typed custom-frame key."""
     import pathlib

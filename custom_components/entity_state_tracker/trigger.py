@@ -92,7 +92,7 @@ class _EventTrigger(Trigger):
         """
         options = vol.Schema(cls._options_schema())(config.get(CONF_OPTIONS) or {})
         entry_id = options.get(CONF_CONFIG_ENTRY_ID)
-        if entry_id is not None:
+        if entry_id:
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry is None or entry.domain != DOMAIN:
                 raise vol.Invalid(
