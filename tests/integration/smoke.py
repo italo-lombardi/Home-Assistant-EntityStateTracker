@@ -3181,14 +3181,12 @@ def ec35_config_heal_rewrites_drifted_states():
     rewrites the stored state to the recorded spaced name. (The fresh-install heal
     path is also unit-covered by test_heal_fires_on_fresh_install_via_first_refresh.)
 
-    KNOWN FLAKE (harness, not product): in the restart BAND this can fail with the
-    stored state left at the underscore form. Suspected subscribe-at-start seed
-    race — if the state subscription attaches before the entity is back in the
-    state machine on relaunch, the seed leaves prev_state=None and the first
-    post-restart transition folds NOTHING, so the recorded name never reaches the
-    ledger for the heal to snap against. It is NOT a heal/backfill code bug (clean
-    main fails it in the same band; the durable-ledger pre-kill gate below passes).
-    Tracked as a separate harness fix — do not re-chase it as a product defect.
+    HARNESS RACE (fixed): run while HA was still STARTING (smoke launched right
+    after a manual relaunch, before EVENT_HOMEASSISTANT_STARTED), the new tracker
+    subscribes only at start, so the entity's "train station" -> "not_home" change
+    lands BEFORE the subscription and never reaches the ledger. The pre-kill gate
+    then timed out, was ignored, and the kill/relaunch healed nothing. So: wait
+    for core RUNNING before creating the tracker, and ASSERT the gate.
     """
     print(
         "\n=== EC35: config heal rewrites injected legacy drift on reload ===",
@@ -3203,6 +3201,9 @@ def ec35_config_heal_rewrites_drifted_states():
         return None
     spaced_state = "train station"
     underscore_state = "train_station"
+    # A tracker created while core is still STARTING subscribes only at start and
+    # misses the state changes below (see docstring) — wait for RUNNING first.
+    wait_for(lambda: api("GET", "/api/config").get("state"), "RUNNING", timeout=300)
     # Entity records the SPACED form up front so it's the heal's snap target.
     eid = make_entity("healdrift", spaced_state)
     entry = create_tracker(
@@ -3239,11 +3240,19 @@ def ec35_config_heal_rewrites_drifted_states():
             states |= set(day_bucket or {})
         return states
 
-    wait_for(
+    persisted = wait_for(
         lambda: spaced_state in _ledger_persisted_states(),
         True,
         timeout=WAIT_FOR_TIMEOUT,
     )
+    chk(
+        "EC35 ledger persisted the recorded name before the kill",
+        persisted,
+        True,
+        f"ledger_states={sorted(_ledger_persisted_states())}",
+    )
+    if not persisted:
+        return entry
 
     def _stored_states():
         diag = api("GET", f"/api/diagnostics/config_entry/{entry}").get("data", {})
