@@ -13,7 +13,7 @@
 
 **Track how long any entity spends in each of its states — across many time frames at once — and keep those numbers even after the recorder purges its history.**
 
-Point Entity State Tracker at one entity, pick a mode, and it produces a bundle of duration, percentage, compliance, and transition sensors for `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, and `year` — all from a single config-flow pick. It keeps its own persisted daily-bucket ledger, so a `30d`, `month`, or `year` window stays correct **past the recorder's ~10-day retention** instead of silently going incomplete. A custom Lovelace card renders it as bars, a pie/donut, or a dense multi-frame table.
+Point Entity State Tracker at one entity, pick a mode, and it produces duration, percentage and compliance sensors (or a per-state breakdown sensor) for `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, `year`, `365d` and any custom rolling frames you add — all from a single config-flow pick, with transition metrics as attributes. It keeps its own persisted daily-bucket ledger, so a `30d`, `month`, or `year` window stays correct **past the recorder's ~10-day retention** instead of silently going incomplete. A custom Lovelace card renders it as bars, a pie/donut, or a dense multi-frame table.
 
 ---
 
@@ -24,7 +24,7 @@ Point Entity State Tracker at one entity, pick a mode, and it produces a bundle 
 - **Custom rolling frames** — define your own rolling windows (e.g. `Last 12 hours`, `Last 3 days`) when the built-ins don't fit: pick an amount and unit (minutes/hours/days/weeks), 1 minute to 365 days. Add as many as you like; each gets its own sensors. See [custom rolling frames](#step-custom-rolling-frames-optional).
 - **Survives recorder purge** — a self-managed daily-bucket ledger (via HA `Store`) accumulates closed days, so long windows keep working past the recorder's default ~10-day retention. Data-since-date and gap flags mean a partial window is never silently wrong.
 - **Compliance** (specific mode) — declare a *target* set of desired states (`heat` **or** `auto`), and the percentage becomes a compliance score with an optional threshold that spawns a `compliant` binary sensor.
-- **Transitions** — per-state entry count, average visit duration, last-seen, and previous-state — riding the same event stream, near-zero extra machinery.
+- **Transitions** — per-state entry count, average visit duration, last entered/exited times, and previous state, as attributes on each frame sensor — riding the same event stream, near-zero extra machinery.
 - **Auto-discovered breakdown** — all-states mode emits one breakdown sensor per frame whose attributes hold `breakdown_seconds`, `breakdown_pct`, `counts`, and `avg_duration_seconds` per state. A brand-new state at runtime just becomes a new key — no restart, no config change — and fires an `entity_state_tracker_new_state` event.
 - **DST-correct** — every percentage uses the real elapsed seconds of the window as its denominator, so a 23-hour or 25-hour DST day still reads 100%.
 - **Recorder-friendly** — the churny per-state breakdown dicts and the live percent/coverage attributes are marked unrecorded, so each stored history row is just the sensor state plus a few static config attributes. Open-frame sensors still record a small row per update interval (their window grows each tick), but the rows stay tiny; budgeted at ~250–400 KB/yr per tracker. The ledger — not HA's recorder — is the long-run history store.
@@ -119,7 +119,7 @@ No state pick and no compliance — every state is discovered automatically.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each built-in frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, and `year` are off by default because they exceed recorder retention and fill in over time via the ledger. |
+| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each built-in frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, `year`, and `365d` are off by default because they exceed recorder retention and fill in over time via the ledger. |
 | Add custom rolling time frames | off | When on, submitting opens a short add screen (below) where you define your own rolling windows in addition to the built-ins. |
 | Remove custom frames | — | Shown only when the tracker already has custom frames; tick any to delete. |
 | Minimum state duration (seconds) | `0` (disabled) | Glitch filter. Contiguous visits shorter than this merge into the preceding block, so momentary flaps don't count as real visits or inflate transition counts. |
