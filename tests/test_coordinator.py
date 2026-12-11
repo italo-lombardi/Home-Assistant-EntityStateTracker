@@ -3377,3 +3377,34 @@ async def test_legacy_store_without_dominant_window_loads_clean() -> None:
     assert legacy.last_dominant == {"today": "on"}
     assert legacy.last_dominant_window == {}
     assert TrackerLedger.from_dict(legacy.to_dict()).last_dominant_window == {}
+
+
+async def test_flush_clears_dirty_before_the_save_so_a_fold_during_it_survives(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-50 (F2): ``_dirty`` is cleared BEFORE awaiting the save. A fold that
+    lands while the save is in flight re-dirties the ledger for the next flush;
+    clearing after the await would silently drop it."""
+    c, _ = await _edge_coord(
+        hass,
+        all_states_config_entry,
+        patch_recorder,
+        ["today"],
+        _utc(2026, 6, 10, 12, 0),
+    )
+    c._ledger.last_state = "off"
+    c._ledger.last_changed_ts = _utc(2026, 6, 10, 12, 0).isoformat()
+    c._dirty = True
+
+    async def _save_with_a_fold_in_flight(_data: Any) -> None:
+        with patch.object(c._debouncer, "async_schedule_call"):
+            c._handle_state_change(
+                _state_event("binary_sensor.front_door", "on", _utc(2026, 6, 10, 12, 5))
+            )
+
+    with patch.object(c.store, "save", side_effect=_save_with_a_fold_in_flight):
+        await c._async_flush()
+    assert c._dirty is True  # the in-flight fold is still owed a write
+    await c.async_shutdown()
