@@ -783,6 +783,28 @@ def test_duration_unrecorded_attributes_covers_volatile_keys() -> None:
     assert "last_seen" not in unrecorded
 
 
+def test_every_emitted_attribute_is_stable_or_unrecorded() -> None:
+    """P-16: a NEW churny attribute must be added to _unrecorded_attributes.
+
+    Derived from what the sensors actually emit (fullest config: compliance
+    on), so an attribute added to extra_state_attributes but not stripped from
+    the recorder fails here; a hardcoded subset check could not see it.
+    """
+    stable = {
+        "source_entity",
+        "frame",
+        "tracked_states",
+        "target_states",
+        "target_threshold",
+    }
+    for cls, coord in (
+        (DurationSensor, _duration_coord(tracked=("heat",), target=("heat",))),
+        (BreakdownSensor, _breakdown_coord()),
+    ):
+        emitted = set(cls(coord, "today").extra_state_attributes)
+        assert emitted - stable <= cls._unrecorded_attributes, cls.__name__
+
+
 # --------------------------------------------------------------------------
 # BreakdownSensor (all-states)
 # --------------------------------------------------------------------------
