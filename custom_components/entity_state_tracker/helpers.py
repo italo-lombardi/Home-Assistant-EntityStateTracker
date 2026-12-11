@@ -27,7 +27,7 @@ from .frame_labels_i18n import CUSTOM_LABEL_I18N, FRAME_LABELS_I18N
 
 # Human labels per frame. Plain nouns for calendar frames; the rolling frames
 # name their span ("Last 24 hours"/"Last 7 days") without a "(rolling)" tag.
-# "30d" is last-30-whole-days (not true rolling past retention — §6.4).
+# "30d" is true rolling (now − 30 days → now), like 24h/7d/365d.
 _FRAME_LABELS: dict[str, str] = {
     "today": "Today",
     "yesterday": "Yesterday",

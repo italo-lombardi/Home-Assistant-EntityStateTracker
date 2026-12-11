@@ -877,7 +877,7 @@ def _rewind_local_days(
     """Return the local midnight ``n`` calendar days before ``midnight_local``.
 
     THE day-rewind rule for calendar frames whose start is "N whole local days
-    ago" (``yesterday`` N=1, ``week`` N=weekday(), ``30d`` N=30). Correctness is
+    ago" (``yesterday`` N=1, ``week`` N=weekday()). Correctness is
     made structural rather than implicit: rewind by ``n`` days, then RE-SNAP to
     local midnight. The re-snap is what guarantees DST-safety and self-documents
     it — even though ``midnight_local - timedelta(days=n)`` already lands on local

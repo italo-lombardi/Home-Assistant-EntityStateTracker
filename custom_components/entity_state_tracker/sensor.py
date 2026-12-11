@@ -200,11 +200,8 @@ def _tracked_seconds(result: FrameResult, tracked: list[str] | None) -> float:
     the headline value read up to 59s LOWER than a plain ``history_stats`` sensor
     over the same window (and the ``suggested_display_precision=1`` display
     compounded it) — defeating the integration's purpose of an *accurate* long-run
-    duration. Measurement showed the floor saved zero recorder rows anyway: every
-    open frame carries ``window_seconds = (now − start)`` as an attribute, so the
-    write-dedup mixin already fires a write every tick regardless of the state
-    value — the floored state was never the recorder's dedup key. So we now emit
-    the exact seconds; the state equals ``duration_seconds`` and the raw
+    duration. Measurement showed the floor saved zero recorder rows anyway, so we
+    now emit the exact seconds; the state equals ``duration_seconds`` and the raw
     ``breakdown_seconds`` sum, matching ``history_stats`` to the second. The UI
     shows ``suggested_display_precision=2`` hours (0.01 h ≈ 36 s), matching the
     standard tool's display granularity.
