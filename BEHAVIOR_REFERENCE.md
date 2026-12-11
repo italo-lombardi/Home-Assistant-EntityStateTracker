@@ -807,7 +807,7 @@ its anchor) can be stale: the entity may have left that state and come back whil
 Home Assistant was down or booting (`on` → `unavailable` → `on`), and comparing
 only the state at start would see no change and book the whole span to the stale
 state. So the span from the anchor to now is **rebuilt from the recorder**, at
-setup (before the first refresh) and again at Home Assistant start: every real
+setup (before the first refresh) and again once Home Assistant has started: every real
 state change the recorder holds after the anchor goes through the same path as a
 live transition — the elapsed time is credited to the state
 it was spent in, split at local midnights and counted once on the day each visit
@@ -820,9 +820,16 @@ is ignored while the entity is still absent or unavailable (the steady entity
 carries forward, §4); once the entity is live again that row is a real gap and is
 kept. A recorder that is off, or whose query fails at start, leaves this step out.
 
-The live subscription is wired when Home Assistant **starts** (`async_at_start`:
-the start event, or at once if it is already starting or running), and only sees
-changes from then on. In the same synchronous step as the subscription (nothing
+The live subscription is wired once Home Assistant has **started**
+(`async_at_started`: the started event, or at once if it is already running), and
+only sees changes from then on. Not earlier: the recorder writes nothing until Home
+Assistant has started, so a replay at the start event would miss everything the
+entity did while booting (an `unavailable` blip that ended back on the anchored
+state would be booked to that state). Before the replay the tracker waits for the
+recorder to commit what it has queued, at most 30 s (a recorder busy migrating is
+not waited on longer; the live state then completes the span as below). Until that
+replay has finished (seconds after start), a refresh can still read a boot-time
+`unavailable` as the anchored state; the next refresh corrects it. In the same synchronous step as the subscription (nothing
 can land between them) the visit is reconciled with the entity's current state.
 If they match, nothing is touched. If they differ, the time from the anchor up to
 the live state's own `last_changed` is credited to the anchored state and the
@@ -1158,6 +1165,7 @@ contract test checks each value.
 |---|---|---|---|
 | `const.SCAN_INTERVAL` | 60 | s | poll interval |
 | `coordinator._REFRESH_DEBOUNCE` | 0.5 | s | coalescing window for the refresh after a transition |
+| `coordinator._RECORDER_COMMIT_WAIT` | 30 | s | longest wait for the recorder's boot rows before the start replay (§8) |
 | `const.DOMINANT_SETTLE` | 60 | s | calendar-frame settle period (§6 Invariant D) |
 | `const.DOMINANT_HYSTERESIS_PCT` | 1.0 | % of window | dominant hysteresis margin (§4) |
 | `coordinator.FRAME_FAIL_ESCALATE` | 10 | refreshes | consecutive frame failures before `frame_compute_failed` (§10) |

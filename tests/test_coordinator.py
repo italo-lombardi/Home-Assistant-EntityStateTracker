@@ -25,7 +25,7 @@ import datetime as dt
 import logging
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -112,7 +112,7 @@ async def _make_coordinator(
 def _unsub_live(coord: EntityStateTrackerCoordinator) -> None:
     """Drop the at-start live subscription wired during first-refresh.
 
-    ``async_at_start`` fires immediately in tests, so ``_prime`` leaves a live
+    ``async_at_started`` fires immediately in tests, so ``_prime`` leaves a live
     ``async_track_state_change_event`` listener. Seeding tests that call
     ``hass.states.async_set`` would otherwise fold live and start a real
     debouncer timer; cancelling the listener isolates the seed under test.
@@ -3330,6 +3330,72 @@ async def test_replay_trailing_shutdown_marker_with_absent_entity_is_dropped(
     assert c._ledger.last_state == "heat"
     assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 6, 0).isoformat()
     assert "2026-06-10" not in c._ledger.daily
+    await c.async_shutdown()
+
+
+async def test_subscribe_waits_for_started_so_boot_rows_are_replayed(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Prod beta3: the recorder writes nothing until HA has STARTED, so a replay
+    at START saw none of the boot rows; the source was back 'on' (== the stale
+    anchor), the reconcile was a no-op and the boot 'unavailable' was booked to
+    'on'. Subscribe + replay now wait for STARTED and a recorder commit."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    hass.set_state(CoreState.starting)
+    c = await _make_coordinator(hass, all_states_config_entry)
+    await _first_refresh(hass, c)
+    assert c._unsub_state is None  # not wired at START
+    c._ledger.last_state = "on"
+    c._ledger.last_changed_ts = _utc(2026, 6, 10, 6, 0).isoformat()
+    c._ledger.last_updated_day = "2026-06-08"  # the fold owns 06-09 on (local tz)
+    patch_recorder(
+        [
+            _FakeState("on", _utc(2026, 6, 10, 6, 0)),
+            _FakeState("unavailable", _utc(2026, 6, 10, 10, 0)),
+            _FakeState("on", _utc(2026, 6, 10, 10, 30)),
+        ]
+    )
+    hass.states.async_set(_DOOR, "on", timestamp=_utc(2026, 6, 10, 10, 30).timestamp())
+    recorder = MagicMock(async_block_till_done=AsyncMock())
+    with (
+        patch("homeassistant.components.recorder.get_instance", return_value=recorder),
+        patch.object(
+            coord_mod.dt_util, "utcnow", return_value=_utc(2026, 6, 10, 12, 0)
+        ),
+        patch.object(c._debouncer, "async_schedule_call"),
+    ):
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+    recorder.async_block_till_done.assert_awaited_once()
+    led = c._ledger
+    assert led.daily["2026-06-10"]["unavailable"] == {"secs": 1800.0, "count": 1}
+    on_secs = sum(day.get("on", {}).get("secs", 0.0) for day in led.daily.values())
+    assert on_secs == 4 * 3600.0  # the outage is NOT booked to 'on'
+    assert led.last_changed_ts == _utc(2026, 6, 10, 10, 30).isoformat()
+    assert c._unsub_state is not None
+    await c.async_shutdown()
+
+
+async def test_recorder_commit_wait_is_bounded(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A recorder that does not commit (live migration) is not waited on past
+    the bound; no recorder at all is no wait."""
+    c = await _prime(
+        hass, all_states_config_entry, _utc(2026, 6, 10, 12, 0), patch_recorder
+    )
+    stuck = MagicMock(async_block_till_done=AsyncMock(side_effect=TimeoutError))
+    with patch("homeassistant.components.recorder.get_instance", return_value=stuck):
+        await c._async_recorder_commit()  # swallowed, logged at debug
+    with patch("homeassistant.components.recorder.get_instance", side_effect=KeyError):
+        await c._async_recorder_commit()
     await c.async_shutdown()
 
 
