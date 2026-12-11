@@ -95,9 +95,11 @@ _REFRESH_DEBOUNCE = 0.5  # seconds
 _RECORDER_OFF_ISSUE = "recorder_off"
 
 # Consecutive per-frame compute failures before we raise a Repair issue. One bad
-# tick is isolated silently (transient data blip); a frame failing this many ticks
-# in a row is a real fault that must become visible rather than freeze on a stale
-# value. At the ~1-min poll this is ~10 min of sustained failure.
+# refresh is isolated silently (transient data blip); a frame failing this many
+# refreshes in a row is a real fault that must become visible rather than freeze
+# on a stale value. Counted per REFRESH — the 1-min poll AND the debounced refresh
+# after each source transition — so a busy entity can reach it in well under 10
+# minutes.
 FRAME_FAIL_ESCALATE = 10
 
 # Rolling frames whose window_start lands MID-DAY. Their recent portion is
@@ -198,7 +200,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self._warned_overflow: set[str] = set()
         # Consecutive compute failures per frame key. A single frame's compute is
         # isolated (one bad frame must not blank the whole tracker), but a
-        # PERSISTENT failure must still surface — after FRAME_FAIL_ESCALATE ticks
+        # PERSISTENT failure must still surface — after FRAME_FAIL_ESCALATE refreshes
         # we raise a Repair issue so a frozen frame isn't hidden behind a stale
         # value forever. Reset to 0 on the frame's next success.
         self._frame_fail_streak: dict[str, int] = {}
@@ -1343,7 +1345,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
     @callback
     def _raise_frame_fail_issue(self, frame_key: str, streak: int) -> None:
-        """Raise a Repair issue for a frame that has failed many ticks in a row.
+        """Raise a Repair issue for a frame that has failed many refreshes in a row.
 
         Per (entry, frame) so distinct frozen frames surface independently; the
         issue is deleted on the frame's next success, when the frame is dropped

@@ -798,10 +798,11 @@ previous tick's value** (the sensor freezes on its last-good number rather than
 going unavailable), and a warning is logged. Because the frames dict is shared
 entry-wide, this isolation is what stops one bad frame from flipping the whole
 tracker's `last_update_success` to false and stranding **every** sensor. A
-persistent failure must still surface: after **10 consecutive failed
-refreshes** a `frame_compute_failed` Repair issue is raised (§10). The count is
-per refresh, not per minute: a refresh also runs after each source transition
-(§8), so on a busy entity 10 failures can come in well under 10 minutes.
+persistent failure must still surface: after **10 consecutive failing
+refreshes** (scheduled polls or the debounced refreshes that follow a source
+transition, §8) a `frame_compute_failed` Repair issue is raised (§10). The count
+is per refresh, not per minute, so on a busy entity 10 failures can come in well
+under 10 minutes.
 
 **Any other error strands the whole tracker.** The per-frame isolation above
 catches only the three data-anomaly types. Any *other* exception — raised in a
