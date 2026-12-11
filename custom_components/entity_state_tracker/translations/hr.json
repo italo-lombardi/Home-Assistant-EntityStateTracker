@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Određena stanja",
-        "all_states": "Sva stanja"
-      }
-    },
     "frame": {
       "options": {
         "today": "Danas",

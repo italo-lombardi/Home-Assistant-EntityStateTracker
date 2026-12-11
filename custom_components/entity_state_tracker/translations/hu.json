@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Konkrét állapotok",
-        "all_states": "Összes állapot"
-      }
-    },
     "frame": {
       "options": {
         "today": "Ma",

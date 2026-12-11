@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Конкретни състояния",
-        "all_states": "Всички състояния"
-      }
-    },
     "frame": {
       "options": {
         "today": "Днес",

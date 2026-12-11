@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Tietyt tilat",
-        "all_states": "Kaikki tilat"
-      }
-    },
     "frame": {
       "options": {
         "today": "Tänään",

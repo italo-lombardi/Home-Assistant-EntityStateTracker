@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Estats específics",
-        "all_states": "Tots els estats"
-      }
-    },
     "frame": {
       "options": {
         "today": "Avui",

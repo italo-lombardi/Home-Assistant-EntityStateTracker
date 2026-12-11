@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Specifika tillstånd",
-        "all_states": "Alla tillstånd"
-      }
-    },
     "frame": {
       "options": {
         "today": "Idag",

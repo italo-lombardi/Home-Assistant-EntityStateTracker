@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Belirli durumlar",
-        "all_states": "Tüm durumlar"
-      }
-    },
     "frame": {
       "options": {
         "today": "Bugün",

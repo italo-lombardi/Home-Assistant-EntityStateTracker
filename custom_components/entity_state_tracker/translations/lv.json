@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Konkrēti stāvokļi",
-        "all_states": "Visi stāvokļi"
-      }
-    },
     "frame": {
       "options": {
         "today": "Šodien",

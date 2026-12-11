@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Stati specifici",
-        "all_states": "Tutti gli stati"
-      }
-    },
     "frame": {
       "options": {
         "today": "Oggi",

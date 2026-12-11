@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Συγκεκριμένες καταστάσεις",
-        "all_states": "Όλες οι καταστάσεις"
-      }
-    },
     "frame": {
       "options": {
         "today": "Σήμερα",

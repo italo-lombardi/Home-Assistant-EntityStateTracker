@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "특정 상태",
-        "all_states": "모든 상태"
-      }
-    },
     "frame": {
       "options": {
         "today": "오늘",

@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Konkrečios būsenos",
-        "all_states": "Visos būsenos"
-      }
-    },
     "frame": {
       "options": {
         "today": "Šiandien",

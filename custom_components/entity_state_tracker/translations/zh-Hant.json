@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "特定狀態",
-        "all_states": "所有狀態"
-      }
-    },
     "frame": {
       "options": {
         "today": "今天",

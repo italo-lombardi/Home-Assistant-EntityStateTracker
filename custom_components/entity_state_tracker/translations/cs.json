@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Konkrétní stavy",
-        "all_states": "Všechny stavy"
-      }
-    },
     "frame": {
       "options": {
         "today": "Dnes",

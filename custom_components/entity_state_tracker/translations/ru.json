@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Конкретные состояния",
-        "all_states": "Все состояния"
-      }
-    },
     "frame": {
       "options": {
         "today": "Сегодня",

@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Specifieke toestanden",
-        "all_states": "Alle toestanden"
-      }
-    },
     "frame": {
       "options": {
         "today": "Vandaag",

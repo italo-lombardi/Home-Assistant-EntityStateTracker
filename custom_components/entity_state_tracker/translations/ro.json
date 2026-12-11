@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Stări specifice",
-        "all_states": "Toate stările"
-      }
-    },
     "frame": {
       "options": {
         "today": "Astăzi",

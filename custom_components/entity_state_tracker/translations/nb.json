@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Bestemte tilstander",
-        "all_states": "Alle tilstander"
-      }
-    },
     "frame": {
       "options": {
         "today": "I dag",
