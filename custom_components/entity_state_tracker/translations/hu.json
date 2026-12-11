@@ -214,11 +214,11 @@
   "triggers": {
     "new_state": {
       "name": "Új állapot észlelve",
-      "description": "Akkor aktiválódik, amikor egy összes-állapotot követő tracker olyan állapotot észlel, amelyet korábban még soha nem látott.",
+      "description": "Akkor aktiválódik, amikor egy „Összes állapot” módú követő olyan állapotot észlel, amelyet korábban még soha nem látott.",
       "fields": {
         "config_entry_id": {
-          "name": "Tracker",
-          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely trackerre aktiválódjon."
+          "name": "Követő",
+          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely követőre aktiválódjon."
         }
       }
     },
@@ -227,8 +227,8 @@
       "description": "Akkor aktiválódik, amikor egy időintervallum legtöbbet tartott állapota megváltozik (a hiszterézis-határ után).",
       "fields": {
         "config_entry_id": {
-          "name": "Tracker",
-          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely trackerre aktiválódjon."
+          "name": "Követő",
+          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely követőre aktiválódjon."
         },
         "frame": {
           "name": "Időintervallum",
@@ -241,8 +241,8 @@
       "description": "Akkor aktiválódik, amikor egy időintervallum megfelelősége a beállított küszöbérték eléréséig emelkedik.",
       "fields": {
         "config_entry_id": {
-          "name": "Tracker",
-          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely trackerre aktiválódjon."
+          "name": "Követő",
+          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely követőre aktiválódjon."
         },
         "frame": {
           "name": "Időintervallum",
@@ -255,8 +255,8 @@
       "description": "Akkor aktiválódik, amikor egy időintervallum megfelelősége a beállított küszöbérték alá esik.",
       "fields": {
         "config_entry_id": {
-          "name": "Tracker",
-          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely trackerre aktiválódjon."
+          "name": "Követő",
+          "description": "Korlátozza ezt a triggert egyetlen Entity State Tracker bejegyzésre. Hagyja üresen, hogy bármely követőre aktiválódjon."
         },
         "frame": {
           "name": "Időintervallum",
