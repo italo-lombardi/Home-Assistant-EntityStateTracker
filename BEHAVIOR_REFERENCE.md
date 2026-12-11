@@ -427,7 +427,11 @@ single partial oldest day is **dropped** from the ledger rather than summed as a
 whole 86400 bucket — a one-directional guard that can only under-count the far
 edge, never over-count it (the mirror of the `last_week` seam fix). Snapping
 means a window longer than retention (`30d`, `365d`, a long custom frame) reads
-up to about one day higher than before: that day was previously missing.
+up to about one day higher than before: that day was previously missing. If the
+recorder is present but exposes no retention setting (`keep_days`), it is treated
+as holding nothing: rolling frames read from the ledger's whole days only, and
+today's head (local midnight to now) is not covered until the recorder reports a
+retention.
 
 **Block accumulation and the glitch filter (R6).** The recorder result is
 queried so its first row is the state in force at the window start, and
