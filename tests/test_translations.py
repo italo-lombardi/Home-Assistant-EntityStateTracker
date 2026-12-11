@@ -1,4 +1,4 @@
-"""Structural parity guard for the translation files (§11).
+"""Structural parity guard for the translation files (§12).
 
 Values are intentionally NOT compared (some technical terms stay English in a few
 locales), only the leaf-KEY sets:

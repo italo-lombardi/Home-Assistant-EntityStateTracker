@@ -9,7 +9,7 @@ coordinator's per-tick fold path no longer issues redundant
 This module is pure persistence: it holds the daily-bucket ledger and
 exposes mutators the coordinator calls. It does no frame math, no
 recorder access, and no datetime-boundary logic — local-day ISO strings
-arrive already computed by the engine (§6.2, §8).
+arrive already computed by the engine (§8).
 """
 
 from __future__ import annotations

@@ -292,7 +292,7 @@ def _apply_custom_add(
     # custom "Last 1440 minutes": choosing minutes is a deliberate preference, and
     # the key is the entity_id identity, so we never silently rewrite the user's
     # chosen unit into a different one. (Deliberate product decision — see
-    # BEHAVIOR_REFERENCE.md §3; do not "optimize" this to seconds-based folding.)
+    # BEHAVIOR_REFERENCE.md §1; do not "optimize" this to seconds-based folding.)
     if key in FRAMES:
         flags[key] = True
         return "folded", key

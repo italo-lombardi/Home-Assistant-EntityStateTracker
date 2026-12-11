@@ -1,4 +1,4 @@
-"""Tests for Entity State Tracker binary sensors (§5.1)."""
+"""Tests for Entity State Tracker binary sensors (§3)."""
 
 from __future__ import annotations
 

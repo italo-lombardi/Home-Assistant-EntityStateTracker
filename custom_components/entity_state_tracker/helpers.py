@@ -47,7 +47,7 @@ _FRAME_LABELS: dict[str, str] = {
 }
 
 
-# Custom rolling frames (§3, issue #61). A user may define arbitrary rolling
+# Custom rolling frames (§1, issue #61). A user may define arbitrary rolling
 # windows as "<N><unit>" keys (e.g. "12h", "3d") alongside the predefined FRAMES.
 # The unit table mirrors the suffix vocabulary of humanize_duration's
 # _DURATION_REPS (w/d/h/m/s) so one vocab is single-sourced; "s" is intentionally
@@ -167,7 +167,7 @@ def _strip_integration_prefix(label: str) -> str:
 
 
 def tracker_device_name(entity_label: str) -> str:
-    """Return the tracker's device name: ``Entity State Tracker — <label>`` (§5).
+    """Return the tracker's device name: ``Entity State Tracker — <label>`` (§13).
 
     The device name is mode-independent by design — one device per config entry
     regardless of mode — so it takes only the entity label. Any leading
@@ -277,7 +277,7 @@ def zone_label_map(zone_friendly_names: list[str]) -> dict[str, str]:
 
 
 def frame_label(frame_key: str) -> str:
-    """Return the ENGLISH human label for a frame (§3).
+    """Return the ENGLISH human label for a frame (§1).
 
     Predefined keys use the ``_FRAME_LABELS`` map; a valid custom rolling key
     (``"12h"``) gets a generated "Last N unit" label. Unknown keys fall back to
@@ -369,7 +369,7 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
 
 
 def unique_id(entry_id: str, frame: str, metric: str) -> str:
-    """Build an entity unique_id: ``<entry_id>_<frame>_<metric>`` (§5)."""
+    """Build an entity unique_id: ``<entry_id>_<frame>_<metric>`` (§13)."""
     return f"{entry_id}_{frame}_{metric}"
 
 
@@ -389,7 +389,7 @@ _DURATION_REPS: tuple[tuple[str, str, int, str, int], ...] = (
 
 
 def humanize_duration(seconds: float) -> dict[str, str]:
-    """Humanize a seconds duration into fixed representations (§5).
+    """Humanize a seconds duration into fixed representations (§3).
 
     The sensor STATE is seconds (``device_class: duration``); HA pretty-prints it
     in the FRONTEND only, so a template reading ``states(...)`` gets a raw number

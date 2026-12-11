@@ -23,7 +23,9 @@ machine-readable tables in BEHAVIOR_REFERENCE.md are checked against the code.
 * C-9  the §10 Repair table equals strings.json issues and the issue
        translation keys the coordinator raises.
 * C-10 every ``BEHAVIOR_REFERENCE.md#anchor`` link and every ``§N`` reference
-       inside BEHAVIOR_REFERENCE.md resolves to a real heading.
+       inside BEHAVIOR_REFERENCE.md resolves to a real heading; every ``§N``
+       citation in custom_components/ and tests/ cites BEHAVIOR_REFERENCE.md
+       and resolves to a real section (the out-of-repo plan is not cited).
 * C-11 the §1 frame table equals ``const.FRAMES`` (order, kind),
        ``DEFAULT_FRAMES`` and the English labels; the §13 metric table equals
        the translation names and entity-id slugs.
@@ -602,6 +604,35 @@ def test_br_section_refs_resolve() -> None:
     """C-10: every §N inside BEHAVIOR_REFERENCE.md names a real section."""
     refs = {int(n) for n in re.findall(r"§(\d+)", BR)}
     assert refs <= BR_SECTIONS, sorted(refs - BR_SECTIONS)
+
+
+# The i18n batch owns these; they carry no § citations.
+_SRC_SKIP = ("translations", "frontend", "frame_labels_i18n.py")
+
+
+def _src_section_refs() -> list:
+    out = []
+    for top in ("custom_components", "tests"):
+        for path in sorted((ROOT / top).rglob("*")):
+            if path.suffix not in {".py", ".yaml", ".js", ".mjs"} or any(
+                part in _SRC_SKIP for part in path.parts
+            ):
+                continue
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                rel = path.relative_to(ROOT)
+                if path != Path(__file__).resolve():
+                    assert "ENTITYSTATETRACKER_PLAN" not in line, f"{rel}:{n}"
+                out += [
+                    pytest.param(ref, id=f"{rel}:{n}")
+                    for ref in re.findall(r"§(\d+(?:\.\d+)*)", line)
+                ]
+    return out
+
+
+@pytest.mark.parametrize("ref", _src_section_refs())
+def test_src_section_refs_resolve(ref: str) -> None:
+    """C-10 (src/tests): a bare §N in code cites BEHAVIOR_REFERENCE.md."""
+    assert ref.isdigit() and int(ref) in BR_SECTIONS, f"§{ref}"
 
 
 def test_frame_table_matches_code() -> None:

@@ -1,6 +1,6 @@
 """100% line+branch coverage for :mod:`coordinator`.
 
-The coordinator is the convergence point (§6.6, §8, §15). These tests drive it
+The coordinator is the convergence point (§8, §9). These tests drive it
 against a mocked recorder (``coordinator.query_recorder`` patched per-test) and
 a real ``EntityStateTrackerStore`` on ``hass``'s tmp storage, exercising:
 
@@ -13,7 +13,7 @@ a real ``EntityStateTrackerStore`` on ``hass``'s tmp storage, exercising:
 * recorder-off fallback + the once-only Repair issue,
 * flush on stop / shutdown, prune, carry-forward, debounce coalescing.
 
-Event-capture follows §16.2: a fresh per-test list, ``async_block_till_done``
+Event-capture pattern: a fresh per-test list, ``async_block_till_done``
 before every assert, and a filtered ``any(...)`` match (never ``events[-1]``).
 Time is driven by patching ``coordinator.dt_util.utcnow`` (the coordinator's
 sole clock) — not the wall clock — so local-day math stays deterministic.
@@ -86,7 +86,7 @@ def patch_recorder():
     """Patch ``coordinator.query_recorder``; yields a setter for its return.
 
     Default: an empty recorder result (recorder on, no rows). Pass ``None`` to
-    simulate a disabled recorder (§15), or set ``.mock.side_effect`` directly.
+    simulate a disabled recorder (§9), or set ``.mock.side_effect`` directly.
     """
     with patch.object(
         coord_mod, "query_recorder", new_callable=AsyncMock
@@ -570,7 +570,7 @@ async def test_backfill_stops_when_recorder_off(
     specific_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """Recorder off during backfill → no days folded, no marker advance (§15)."""
+    """Recorder off during backfill → no days folded, no marker advance (§9)."""
     now = _utc(2026, 6, 10, 12, 0)
     patch_recorder(None)
     with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
@@ -597,7 +597,7 @@ async def test_backfill_carry_forward_across_gap(
     patch_recorder: Callable[[Any], None],
 ) -> None:
     """A closed day whose only recorder row is the start-of-window carry-forward
-    attributes the whole day to that state (§8, R4)."""
+    attributes the whole day to that state (§4, R4)."""
     now = _utc(2026, 6, 10, 12, 0)
     specific_config_entry.add_to_hass(hass)
     c = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -1237,7 +1237,7 @@ async def test_live_fold_splits_across_midnight_counts_once(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """A visit spanning local midnight folds both days but counts once (§6.2)."""
+    """A visit spanning local midnight folds both days but counts once (§4)."""
     # The test hass runs in US/Pacific (UTC-7 in June); local midnight is 07:00Z.
     now = _utc(2026, 6, 10, 8, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
@@ -1534,7 +1534,7 @@ async def test_transition_stamps_last_entered_and_exited(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """A transition A→B stamps last_exited[A] and last_entered[B] at now (§7)."""
+    """A transition A→B stamps last_exited[A] and last_entered[B] at now (§3)."""
     now = _utc(2026, 6, 10, 12, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
     ledger = c._ledger
@@ -1810,7 +1810,7 @@ async def test_new_state_fires_event_and_logs(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """First-seen state in all_states mode fires EVENT_NEW_STATE with an exact
-    payload and logs at INFO (§16.2: fresh list, block, filtered any())."""
+    payload and logs at INFO (fresh list, block, filtered any())."""
     now = _utc(2026, 6, 10, 12, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
 

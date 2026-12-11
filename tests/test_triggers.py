@@ -1,4 +1,4 @@
-"""Tests for the named automation triggers (§5.4).
+"""Tests for the named automation triggers (§11).
 
 Two surfaces:
 

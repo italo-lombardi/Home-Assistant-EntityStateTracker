@@ -171,7 +171,7 @@ async def test_save_writes_and_caches(hass: HomeAssistant) -> None:
 
 
 async def test_last_entered_exited_survive_reload(hass: HomeAssistant) -> None:
-    """Stamps flushed to disk reload intact into a fresh store (§7 persistence)."""
+    """Stamps flushed to disk reload intact into a fresh store (§8 persistence)."""
     store = _store(hass)
     ledger = TrackerLedger("light.x", "all_states")
     ledger.last_entered = {"on": "2026-08-31T10:00:00+00:00"}
