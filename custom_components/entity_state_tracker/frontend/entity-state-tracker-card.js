@@ -3,11 +3,117 @@
  * Custom Lovelace card for the Home Assistant Entity State Tracker integration.
  *
  * Renders the per-frame duration / breakdown sensors this integration emits as
- * one of three charts (bars | pie | table). English-only (house rule). One
- * self-contained file, vanilla LitElement via the home-assistant-main prototype.
+ * one of three charts (bars | pie | table). One self-contained file, vanilla
+ * LitElement via the home-assistant-main prototype. UI text lives in
+ * CARD_STRINGS below and renders in the user's HA language (t()).
  */
 
 const CARD_VERSION = "0.3.0";
+
+// Every user-visible string the card renders. `{name}` = interpolated value.
+// Only `en` ships here; other locales (same key set, same placeholders — a test
+// enforces it) are added from translator output. Entity ids, state values and
+// frame labels are NOT in here: HA / the backend already localize those.
+export const CARD_STRINGS = {
+  en: {
+    card_description:
+      "Time-in-state and transition metrics per frame — bars, pie, or table.",
+    error_no_tracker_id:
+      "You must define a 'tracker_id' in the card configuration.",
+    error_unknown_chart: "Unknown chart type '{chart}' (use bars|pie|table).",
+    not_configured: "Card not configured.",
+    no_sensors: "No Entity State Tracker sensors found for this tracker.",
+    sensors_unavailable: "This tracker's sensors are unavailable right now.",
+    no_frames_match: "No frames match the configured filter.",
+    members_heading: "Members · live state",
+    entity_unavailable: "unavailable",
+    state_unknown: "unknown",
+    tracking_unavailable: "Tracking: {name} · unavailable",
+    tracking_now: "Tracking: {name} · now {state}",
+    since_time: "since {time}",
+    changed_min_ago: "changed {n} min ago",
+    changed_h_ago: "changed {n} h ago",
+    changed_d_ago: "changed {n} d ago",
+    data_since: "since {date}",
+    duration_s: "{n} s",
+    duration_min: "{n} min",
+    duration_h: "{n} h",
+    duration_d: "{n} d",
+    visits_one: "{count} visit",
+    visits_other: "{count} visits",
+    tooltip_avg: "avg {duration}",
+    transition_state: "{state} — {visits}",
+    avg_per_visit: "avg {duration} per visit",
+    tracked_states_group: "tracked states",
+    tracked_slice: "tracked",
+    compliance_met: "Compliant · {pct}",
+    compliance_unmet: "Not compliant · {pct}",
+    compliance_score: "compliance {pct}",
+    tracked_state_line: "Tracked state: {states}",
+    tracked_states_line: "Tracked states: {states}",
+    compliance_target: "Compliance target ≥ {threshold}%",
+    compliance: "Compliance",
+    column_frame: "Frame",
+    column_duration: "Duration",
+    slice_no_data: "No data",
+    slice_other: "other",
+    more_states: "… {count} more",
+    editor_tracker: "Tracker",
+    editor_tracker_not_found: "{id} (not found)",
+    editor_no_trackers:
+      "No Entity State Tracker trackers found. Add one via Settings → Devices & Services first.",
+    editor_tracker_hint:
+      "Pick the tracker to show — the card finds all its frames automatically.",
+    editor_chart: "Chart",
+    editor_chart_bars: "Bars (one row per frame)",
+    editor_chart_pie: "Pie (a donut per frame)",
+    editor_chart_table: "Table (states grouped by frame)",
+    editor_frames: "Frames",
+    editor_frames_hint:
+      "Which frames to show (pie draws one donut each). None checked = all frames.",
+    editor_compliance_pie: "Show compliance gauge",
+    editor_compliance_pie_hint:
+      "Adds a compliance-score gauge (green when the target is met, red when not) beside the state pie.",
+    editor_group_members: "Show group members",
+    editor_group_members_hint:
+      "The tracked entity is a group — list its members with their current live state below the chart. Shows live states only, not tracked history.",
+    editor_show_states: "Show per-state breakdown",
+    editor_show_states_hint:
+      "Adds a per-state table under each frame's total. Off by default — the table shows frame totals only.",
+    editor_limit_states: "Limit to 5 states per frame",
+    editor_limit_states_hint:
+      "Shows the top 5 states in each frame; the rest collapse into a “… N more” row with their combined %.",
+    editor_title: "Title (optional)",
+    editor_title_placeholder: "Defaults to the tracker's name",
+  },
+};
+
+// The CARD_STRINGS table for the user's HA language: exact tag ("pt-BR",
+// "zh-Hans"), then its base ("pt"), then Chinese script (zh-TW/zh-HK/zh-MO →
+// zh-Hant, any other zh → zh-Hans), then English.
+function cardStrings(hass) {
+  const lang = hass?.locale?.language || hass?.language || "en";
+  const base = lang.split("-")[0];
+  const zh = /^zh-(hant|tw|hk|mo)\b/i.test(lang) ? "zh-Hant" : "zh-Hans";
+  return (
+    CARD_STRINGS[lang] ||
+    CARD_STRINGS[base] ||
+    (base === "zh" && CARD_STRINGS[zh]) ||
+    CARD_STRINGS.en
+  );
+}
+
+// Translate `key`, filling `{name}` placeholders from `vars`. A placeholder
+// filled with a Lit template (a clickable name) makes the result an array of
+// parts, which Lit renders in order; otherwise it is a plain string.
+export function t(hass, key, vars) {
+  const text = cardStrings(hass)[key] ?? CARD_STRINGS.en[key] ?? key;
+  if (!vars) return text;
+  const parts = text
+    .split(/\{(\w+)\}/)
+    .map((p, i) => (i % 2 ? vars[p] ?? `{${p}}` : p));
+  return parts.some((p) => typeof p === "object") ? parts : parts.join("");
+}
 
 console.info(
   `%c ENTITY-STATE-TRACKER-CARD %c v${CARD_VERSION} %c — github.com/italo-lombardi `,
@@ -20,8 +126,11 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "entity-state-tracker-card",
   name: "Entity State Tracker Card",
-  description:
-    "Time-in-state and transition metrics per frame — bars, pie, or table.",
+  // No hass is handed to a card at load; read HA's root element if it is up.
+  description: t(
+    globalThis.document?.querySelector?.("home-assistant")?.hass,
+    "card_description"
+  ),
   preview: true,
   documentationURL:
     "https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker",
@@ -286,16 +395,16 @@ function stateColor(state) {
 // -----------------------------------------------------------------------------
 // The unit is picked from the ROUNDED value, so 3599 s reads "1.0 h", not
 // "60 min", and 86399 s reads "1.0 d", not "24.0 h". Exported for unit tests.
-export function fmtDuration(seconds) {
+export function fmtDuration(seconds, hass) {
   if (seconds == null || isNaN(seconds)) return "—";
   const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s} s`;
+  if (s < 60) return t(hass, "duration_s", { n: s });
   const m = s / 60;
   const mins = m.toFixed(m < 10 ? 1 : 0);
-  if (Number(mins) < 60) return `${mins} min`;
+  if (Number(mins) < 60) return t(hass, "duration_min", { n: mins });
   const hours = (m / 60).toFixed(1);
-  if (Number(hours) < 24) return `${hours} h`;
-  return `${(s / 86400).toFixed(1)} d`;
+  if (Number(hours) < 24) return t(hass, "duration_h", { n: hours });
+  return t(hass, "duration_d", { n: (s / 86400).toFixed(1) });
 }
 
 function fmtPct(pct) {
@@ -305,6 +414,12 @@ function fmtPct(pct) {
   // display-only string, the numeric attribute stays numeric.
   if (n > 0 && n < 0.1) return "<0.1%";
   return `${n.toFixed(1)}%`;
+}
+
+// "1 visit" / "N visits". ponytail: one/other only; languages with more plural
+// forms (ru, pl, …) get the "other" form for 2+, until a real need appears.
+function visitsText(hass, count) {
+  return t(hass, count === 1 ? "visits_one" : "visits_other", { count });
 }
 
 // The time zone dates are shown in, as HA's own frontend resolves it: the
@@ -333,7 +448,7 @@ export function fmtDate(iso, timeZone) {
 // Compact "changed 2 h ago" / "since 14:32"-style suffix for the source
 // entity's last_changed. Same-day → clock time ("since 14:32"); older → a
 // coarse relative age ("changed 3 d ago"). Locale clock, no external deps.
-function fmtLastChanged(iso) {
+function fmtLastChanged(iso, hass) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
@@ -342,17 +457,19 @@ function fmtLastChanged(iso) {
   if (diffMs < 0) return "";
   const sameDay = new Date().toDateString() === d.toDateString();
   if (sameDay) {
-    return `since ${d.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`;
+    return t(hass, "since_time", {
+      time: d.toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    });
   }
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 60) return `changed ${mins} min ago`;
+  if (mins < 60) return t(hass, "changed_min_ago", { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `changed ${hrs} h ago`;
+  if (hrs < 24) return t(hass, "changed_h_ago", { n: hrs });
   const days = Math.floor(hrs / 24);
-  return `changed ${days} d ago`;
+  return t(hass, "changed_d_ago", { n: days });
 }
 
 // Tooltip identity: one state appears in every frame row, so the label alone
@@ -430,6 +547,22 @@ function trackerFrameSensors(hass, trackerId) {
     out.push({ entity_id: id, frame, translationKey: tk });
   }
   return out;
+}
+
+// True when the tracker's device has entities and every one of them is
+// unavailable (or has no state at all) — e.g. the integration is unloaded.
+function trackerUnavailable(hass, trackerId) {
+  const devId = deviceIdForTracker(hass, trackerId);
+  if (!devId) return false;
+  const ids = Object.keys(hass.entities || {}).filter(
+    (id) => hass.entities[id]?.device_id === devId
+  );
+  return (
+    ids.length > 0 &&
+    ids.every(
+      (id) => (hass.states?.[id]?.state ?? "unavailable") === "unavailable"
+    )
+  );
 }
 
 // Discover every tracker present in `hass`, each as {trackerId, label} — the
@@ -1067,13 +1200,11 @@ class EntityStateTrackerCard extends LitElement {
 
   setConfig(config) {
     if (!config || !config.tracker_id) {
-      throw new Error(
-        "You must define a 'tracker_id' in the card configuration."
-      );
+      throw new Error(t(this.hass, "error_no_tracker_id"));
     }
     const chart = config.chart || "bars";
     if (!["bars", "pie", "table"].includes(chart)) {
-      throw new Error(`Unknown chart type '${chart}' (use bars|pie|table).`);
+      throw new Error(t(this.hass, "error_unknown_chart", { chart }));
     }
     this._config = { chart, ...config };
   }
@@ -1159,21 +1290,24 @@ class EntityStateTrackerCard extends LitElement {
   render() {
     if (!this._config || !this.hass) {
       return html`<ha-card
-        ><div class="error-message">Card not configured.</div></ha-card
+        ><div class="error-message">${t(this.hass, "not_configured")}</div></ha-card
       >`;
     }
     const all = this._trackerSensors();
     if (all.length === 0) {
+      // An unavailable sensor carries no `frame` attribute, so discovery finds
+      // nothing — tell that apart from a tracker that truly has no sensors.
+      const down = trackerUnavailable(this.hass, this._config.tracker_id);
       return html`<ha-card>
         <div class="error-message">
-          No Entity State Tracker sensors found for this tracker.
+          ${t(this.hass, down ? "sensors_unavailable" : "no_sensors")}
         </div>
       </ha-card>`;
     }
     const sensors = this._framesToShow(all);
     if (sensors.length === 0) {
       return html`<ha-card>
-        <div class="error-message">No frames match the configured filter.</div>
+        <div class="error-message">${t(this.hass, "no_frames_match")}</div>
       </ha-card>`;
     }
 
@@ -1229,7 +1363,9 @@ class EntityStateTrackerCard extends LitElement {
       // locale) with the raw state in parens — e.g. "Clear (off)" — via the
       // shared Entity-Guard-style formatter, consistent with the top row and the
       // breakdown rows. "unavailable" when the member isn't in hass.
-      const state = st ? this._formatStateDisplay(st, st.state) : "unavailable";
+      const state = st
+        ? this._formatStateDisplay(st, st.state)
+        : t(this.hass, "entity_unavailable");
       return html`<li class="gm-row">
         <span class="gm-bullet">•</span>
         <span
@@ -1262,7 +1398,7 @@ class EntityStateTrackerCard extends LitElement {
     });
 
     return html`<div class="group-members">
-      <div class="gm-head">Members · live state</div>
+      <div class="gm-head">${t(this.hass, "members_heading")}</div>
       <ul class="gm-list">
         ${rows}
       </ul>
@@ -1296,11 +1432,14 @@ class EntityStateTrackerCard extends LitElement {
       >${friendly}</span
     >`;
     if (!st) {
-      return html`<div class="source-context" title="Tracking: ${friendly} · unavailable">
-        Tracking: ${name} · unavailable
+      return html`<div
+        class="source-context"
+        title="${t(this.hass, "tracking_unavailable", { name: friendly })}"
+      >
+        ${t(this.hass, "tracking_unavailable", { name })}
       </div>`;
     }
-    const changed = fmtLastChanged(st.last_changed);
+    const changed = fmtLastChanged(st.last_changed, this.hass);
     // "Clear (off)" style via the shared formatter — consistent with the member
     // list and the breakdown rows.
     const stateLabel = this._formatStateDisplay(st, st.state);
@@ -1308,11 +1447,9 @@ class EntityStateTrackerCard extends LitElement {
     // "since …" tail is the first thing clipped on a narrow card. A native
     // title gives the full text on hover/long-press without a custom tooltip.
     const fullContext =
-      `Tracking: ${friendly} · now ${stateLabel}` +
+      t(this.hass, "tracking_now", { name: friendly, state: stateLabel }) +
       (changed ? ` · ${changed}` : "");
-    return html`<div class="source-context" title="${fullContext}">
-      Tracking: ${name} · now
-      <span
+    const stateLink = html`<span
         class="current source-link"
         role="button"
         tabindex="0"
@@ -1324,7 +1461,11 @@ class EntityStateTrackerCard extends LitElement {
           }
         }}
         >${stateLabel}</span
-      >${changed ? html` · ${changed}` : nothing}
+      >`;
+    return html`<div class="source-context" title="${fullContext}">
+      ${t(this.hass, "tracking_now", { name, state: stateLink })}${changed
+        ? html` · ${changed}`
+        : nothing}
     </div>`;
   }
 
@@ -1366,7 +1507,8 @@ class EntityStateTrackerCard extends LitElement {
 
   // Display string for a LIVE entity state (top row, group members).
   _formatStateDisplay(stateObj, rawValue) {
-    if (!stateObj || rawValue == null) return rawValue ?? "unknown";
+    if (!stateObj || rawValue == null)
+      return rawValue ?? t(this.hass, "state_unknown");
     return this._applyStateFormat(stateObj, rawValue);
   }
 
@@ -1378,7 +1520,7 @@ class EntityStateTrackerCard extends LitElement {
   // there's no live source or formatter — preserving the pre-existing label
   // style for plain states that have no device-class translation.
   _formatTrackedState(sourceId, rawValue) {
-    if (rawValue == null) return "unknown";
+    if (rawValue == null) return t(this.hass, "state_unknown");
     // Ground truth for a zone state: the zone's LIVE friendly name in hass,
     // not the lowercased key re-cased by toLabel (which mangles "(Suffix)").
     // ONLY for person/device_tracker — the domains whose state IS a zone name;
@@ -1466,24 +1608,27 @@ class EntityStateTrackerCard extends LitElement {
   }
 
   _renderTip() {
-    const t = this._tip;
-    if (!t) return nothing;
+    const tip = this._tip;
+    if (!tip) return nothing;
+    const hass = this.hass;
     return html`<div
       class="est-tooltip"
-      style="${tipStyle(t)}"
+      style="${tipStyle(tip)}"
       role="tooltip"
     >
       <div class="est-tooltip-head">
-        <span class="est-tooltip-dot" style="background:${t.color}"></span>
-        <span class="est-tooltip-label">${t.label}</span>
+        <span class="est-tooltip-dot" style="background:${tip.color}"></span>
+        <span class="est-tooltip-label">${tip.label}</span>
       </div>
       <div class="est-tooltip-metric">
-        ${fmtDuration(t.secs)} · ${fmtPct(t.pct)}
+        ${fmtDuration(tip.secs, hass)} · ${fmtPct(tip.pct)}
       </div>
-      ${t.count != null
+      ${tip.count != null
         ? html`<div class="est-tooltip-sub">
-            ${t.count} ${t.count === 1 ? "visit" : "visits"}${t.avg != null
-              ? html` · avg ${fmtDuration(t.avg)}`
+            ${visitsText(hass, tip.count)}${tip.avg != null
+              ? html` · ${t(hass, "tooltip_avg", {
+                  duration: fmtDuration(tip.avg, hass),
+                })}`
               : nothing}
           </div>`
         : nothing}
@@ -1527,6 +1672,12 @@ class EntityStateTrackerCard extends LitElement {
   // presence — that would misroute specific sensors into the all-states branch.
   _isBreakdown(s) {
     return s.attrs && s.attrs.tracked_states == null;
+  }
+
+  // "since <date>" tag on a frame whose recorded data starts inside the window.
+  _dataSince(a) {
+    const date = fmtDate(a.data_start, displayTimeZone(this.hass));
+    return html`<span class="since">${t(this.hass, "data_since", { date })}</span>`;
   }
 
   _incomplete(attrs) {
@@ -1584,10 +1735,9 @@ class EntityStateTrackerCard extends LitElement {
               : nothing}</span
           >
           <span class="value"
-            >${fmtDuration(durSecs)} · ${fmtPct(pct)}${incomplete && a.data_start
-              ? html`<span class="since"
-                  >since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span
-                >`
+            >${fmtDuration(durSecs, this.hass)} · ${fmtPct(pct)}${incomplete &&
+            a.data_start
+              ? this._dataSince(a)
               : nothing}</span
           >
         </div>
@@ -1641,9 +1791,11 @@ class EntityStateTrackerCard extends LitElement {
     const pct = Number(a.compliance_percent);
     const hasTarget = a.target_threshold != null;
     const met = !hasTarget || pct >= Number(a.target_threshold);
-    const text = hasTarget
-      ? `${met ? "Compliant" : "Not compliant"} · ${fmtPct(a.compliance_percent)}`
-      : `compliance ${fmtPct(a.compliance_percent)}`;
+    const text = t(
+      this.hass,
+      hasTarget ? (met ? "compliance_met" : "compliance_unmet") : "compliance_score",
+      { pct: fmtPct(a.compliance_percent) }
+    );
     const clickable = compliantId
       ? {
           class: `bar-compliance-status clickable ${met ? "met" : "unmet"}`,
@@ -1710,16 +1862,24 @@ class EntityStateTrackerCard extends LitElement {
         : null;
       if (tracked && tracked.length === 1)
         label = this._formatTrackedState(sourceId, tracked[0]);
-      else if (tracked && tracked.length > 1) label = "tracked states";
+      else if (tracked && tracked.length > 1)
+        label = t(this.hass, "tracked_states_group");
       else label = null;
     }
     if (count == null || count === 0) return nothing;
-    const visits = `${count} ${count === 1 ? "visit" : "visits"}`;
-    const avgTxt = avgSecs != null ? ` · avg ${fmtDuration(avgSecs)} per visit` : "";
+    const visits = visitsText(this.hass, count);
+    const avgTxt =
+      avgSecs != null
+        ? ` · ${t(this.hass, "avg_per_visit", {
+            duration: fmtDuration(avgSecs, this.hass),
+          })}`
+        : "";
     // State name adjacent to the count. No label (specific mode, no tracked
     // states) → plain "N visits", never a dangling bare count.
     return html`<div class="transitions">
-      ${label != null ? `${label} — ${visits}` : visits}${avgTxt}
+      ${label != null
+        ? t(this.hass, "transition_state", { state: label, visits })
+        : visits}${avgTxt}
     </div>`;
   }
 
@@ -1733,14 +1893,21 @@ class EntityStateTrackerCard extends LitElement {
     const trackedLine =
       Array.isArray(tracked) && tracked.length
         ? html`<div class="bars-note">
-            Tracked ${tracked.length > 1 ? "states" : "state"}:
-            ${sortStates(tracked)
-              .map((st) => this._formatTrackedState(a.source_entity, st))
-              .join(", ")}
+            ${t(
+              this.hass,
+              tracked.length > 1 ? "tracked_states_line" : "tracked_state_line",
+              {
+                states: sortStates(tracked)
+                  .map((st) => this._formatTrackedState(a.source_entity, st))
+                  .join(", "),
+              }
+            )}
           </div>`
         : nothing;
     return html`${trackedLine}${threshold != null
-      ? html`<div class="bars-note">Compliance target ≥ ${threshold}%</div>`
+      ? html`<div class="bars-note">
+          ${t(this.hass, "compliance_target", { threshold })}
+        </div>`
       : nothing}`;
   }
 
@@ -1816,7 +1983,7 @@ class EntityStateTrackerCard extends LitElement {
     // once for the whole card, and the center number + glyph carry meaning.
     return html`
       <div class="pie-chart">
-        <div class="frame-picker">Compliance</div>
+        <div class="frame-picker">${t(this.hass, "compliance")}</div>
         <div class="pie-body">
           ${this._pieSvg(paths, {
             value: `${Math.round(p)}%`,
@@ -1870,7 +2037,7 @@ class EntityStateTrackerCard extends LitElement {
       .sort((x, y) => y.secs - x.secs);
     if (gap > 10) {
       slices.push({
-        state: "No data",
+        state: t(this.hass, "slice_no_data"),
         secs: gap,
         pct: pctOf(gap),
         color: "var(--est-bar-bg)",
@@ -1908,7 +2075,7 @@ class EntityStateTrackerCard extends LitElement {
       // formatEntityState can't resolve the joined string, so it falls through to
       // toLabel ("On, Off"), which is the intended display. Don't "fix" this into
       // a single real state — it represents the combined tracked set.
-      const label = tracked.join(", ") || "tracked";
+      const label = tracked.join(", ") || t(this.hass, "tracked_slice");
       inSlices = [{ state: label, secs: inSecs, color: stateColor(label) }];
     }
     const other = ws > 0 ? Math.max(0, ws - inSecs - gap) : 0;
@@ -1916,7 +2083,7 @@ class EntityStateTrackerCard extends LitElement {
     const pctOf = (secs) => (denom > 0 ? (secs / denom) * 100 : null);
     const slices = inSlices.map((s) => ({ ...s, pct: pctOf(s.secs) }));
     slices.push({
-      state: "other",
+      state: t(this.hass, "slice_other"),
       secs: other,
       pct: pctOf(other),
       color: "var(--est-bar-bg-alt)",
@@ -1924,7 +2091,7 @@ class EntityStateTrackerCard extends LitElement {
     });
     if (gap > 10) {
       slices.push({
-        state: "No data",
+        state: t(this.hass, "slice_no_data"),
         secs: gap,
         pct: pctOf(gap),
         color: "var(--est-bar-bg)",
@@ -2023,7 +2190,7 @@ class EntityStateTrackerCard extends LitElement {
         : nothing;
     const stateCaption = html`<div class="frame-picker">
       ${frameLabelOf(pick.frame, a)}${incomplete && a.data_start
-        ? html`<span class="since">since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span>`
+        ? this._dataSince(a)
         : nothing}
     </div>`;
     // Legend beside the donut whenever the beside slot is free. Frames stack
@@ -2038,7 +2205,7 @@ class EntityStateTrackerCard extends LitElement {
           label: s.derived
             ? s.state
             : this._formatTrackedState(a.source_entity, s.state),
-          value: html`${fmtDuration(s.secs)} · ${fmtPct(s.pct)}`,
+          value: html`${fmtDuration(s.secs, this.hass)} · ${fmtPct(s.pct)}`,
         })),
         gauge === nothing
       )}
@@ -2169,10 +2336,10 @@ class EntityStateTrackerCard extends LitElement {
       <table>
         <thead>
           <tr>
-            <th class="state-col">Frame</th>
-            <th>Duration</th>
+            <th class="state-col">${t(this.hass, "column_frame")}</th>
+            <th>${t(this.hass, "column_duration")}</th>
             <th>%</th>
-            ${hasCompliance ? html`<th>Compliance</th>` : nothing}
+            ${hasCompliance ? html`<th>${t(this.hass, "compliance")}</th>` : nothing}
           </tr>
         </thead>
         <tbody>
@@ -2225,10 +2392,10 @@ class EntityStateTrackerCard extends LitElement {
     return html`<tr class="frame-row">
       <td class="state-col">
         ${frameLabelOf(s.frame, s.attrs)}${this._incomplete(a) && a.data_start
-          ? html`<span class="since">since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span>`
+          ? this._dataSince(a)
           : nothing}
       </td>
-      <td class="cell-primary">${fmtDuration(secs)}</td>
+      <td class="cell-primary">${fmtDuration(secs, this.hass)}</td>
       <td class="value-cell cell-secondary" style="--cell-bar:${bar}">
         ${fmtPct(pct)}
       </td>
@@ -2265,7 +2432,7 @@ class EntityStateTrackerCard extends LitElement {
     return [
       ...shown,
       {
-        state: `… ${hidden.length} more`,
+        state: t(this.hass, "more_states", { count: hidden.length }),
         secs,
         pct,
         color: "var(--est-bar-bg-alt)",
@@ -2298,7 +2465,7 @@ class EntityStateTrackerCard extends LitElement {
             >${label}</span
           >
         </td>
-        <td class="cell-primary">${fmtDuration(secs)}</td>
+        <td class="cell-primary">${fmtDuration(secs, this.hass)}</td>
         <td class="value-cell cell-secondary" style="--cell-bar:${bar}">
           ${fmtPct(pct)}
         </td>
@@ -2445,11 +2612,12 @@ class EntityStateTrackerCardEditor extends LitElement {
 
     const chart = this._config.chart || "bars";
     const options = trackerOptions(this.hass);
+    const tr = (key, vars) => t(this.hass, key, vars);
 
     return html`
       <div style="padding: 16px;">
         <div class="editor-row">
-          <label>Tracker</label>
+          <label>${tr("editor_tracker")}</label>
           ${options.length > 0
             ? html`<select
                 .value=${this._config.tracker_id || ""}
@@ -2476,7 +2644,9 @@ class EntityStateTrackerCardEditor extends LitElement {
                 ${this._config.tracker_id &&
                 !options.some((o) => o.trackerId === this._config.tracker_id)
                   ? html`<option value=${this._config.tracker_id} selected>
-                      ${this._config.tracker_id} (not found)
+                      ${tr("editor_tracker_not_found", {
+                        id: this._config.tracker_id,
+                      })}
                     </option>`
                   : nothing}
                 ${options.map(
@@ -2489,27 +2659,25 @@ class EntityStateTrackerCardEditor extends LitElement {
                 )}
               </select>`
             : html`<div class="editor-hint">
-                No Entity State Tracker trackers found. Add one via
-                Settings → Devices & Services first.
+                ${tr("editor_no_trackers")}
               </div>`}
           <div class="editor-hint">
-            Pick the tracker to show — the card finds all its frames
-            automatically.
+            ${tr("editor_tracker_hint")}
           </div>
         </div>
         <div class="editor-row">
-          <label>Chart</label>
+          <label>${tr("editor_chart")}</label>
           <select
             .value=${chart}
             @change=${(e) => this._updateConfig("chart", e.target.value)}
           >
-            <option value="bars" ?selected=${chart === "bars"}>Bars (one row per frame)</option>
-            <option value="pie" ?selected=${chart === "pie"}>Pie (a donut per frame)</option>
-            <option value="table" ?selected=${chart === "table"}>Table (states grouped by frame)</option>
+            <option value="bars" ?selected=${chart === "bars"}>${tr("editor_chart_bars")}</option>
+            <option value="pie" ?selected=${chart === "pie"}>${tr("editor_chart_pie")}</option>
+            <option value="table" ?selected=${chart === "table"}>${tr("editor_chart_table")}</option>
           </select>
         </div>
         <div class="editor-row">
-          <label>Frames</label>
+          <label>${tr("editor_frames")}</label>
           <div class="frame-checklist">
             ${this._frameOptions().map((f) => {
               const on = this._selectedFrames().includes(f);
@@ -2524,8 +2692,7 @@ class EntityStateTrackerCardEditor extends LitElement {
             })}
           </div>
           <div class="editor-hint">
-            Which frames to show (pie draws one donut each). None checked = all
-            frames.
+            ${tr("editor_frames_hint")}
           </div>
         </div>
         ${chart === "pie" && this._hasTarget()
@@ -2540,11 +2707,10 @@ class EntityStateTrackerCardEditor extends LitElement {
                       e.target.checked || undefined
                     )}
                 />
-                Show compliance gauge
+                ${tr("editor_compliance_pie")}
               </label>
               <div class="editor-hint">
-                Adds a compliance-score gauge (green when the target is met,
-                red when not) beside the state pie.
+                ${tr("editor_compliance_pie_hint")}
               </div>
             </div>`
           : nothing}
@@ -2560,12 +2726,10 @@ class EntityStateTrackerCardEditor extends LitElement {
                       e.target.checked || undefined
                     )}
                 />
-                Show group members
+                ${tr("editor_group_members")}
               </label>
               <div class="editor-hint">
-                The tracked entity is a group — list its members with their
-                current live state below the chart. Shows live states only, not
-                tracked history.
+                ${tr("editor_group_members_hint")}
               </div>
             </div>`
           : nothing}
@@ -2581,11 +2745,10 @@ class EntityStateTrackerCardEditor extends LitElement {
                       e.target.checked || undefined
                     )}
                 />
-                Show per-state breakdown
+                ${tr("editor_show_states")}
               </label>
               <div class="editor-hint">
-                Adds a per-state table under each frame's total. Off by default —
-                the table shows frame totals only.
+                ${tr("editor_show_states_hint")}
               </div>
             </div>`
           : nothing}
@@ -2601,22 +2764,21 @@ class EntityStateTrackerCardEditor extends LitElement {
                       e.target.checked ? undefined : false
                     )}
                 />
-                Limit to 5 states per frame
+                ${tr("editor_limit_states")}
               </label>
               <div class="editor-hint">
-                Shows the top 5 states in each frame; the rest collapse into a
-                “… N more” row with their combined %.
+                ${tr("editor_limit_states_hint")}
               </div>
             </div>`
           : nothing}
         <div class="editor-row">
-          <label>Title (optional)</label>
+          <label>${tr("editor_title")}</label>
           <input
             type="text"
             .value=${this._config.title || ""}
             @input=${(e) =>
               this._updateConfig("title", e.target.value || undefined)}
-            placeholder="Defaults to the tracker's name"
+            placeholder=${tr("editor_title_placeholder")}
           />
         </div>
       </div>

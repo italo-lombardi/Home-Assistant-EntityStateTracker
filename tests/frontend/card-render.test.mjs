@@ -159,7 +159,7 @@ test("render: all sensors unavailable no longer shows stale numbers (F-14)", () 
   assert.equal(updates(c, hass), true);
   const out = c.render().__html;
   assert.doesNotMatch(out, /1\.0 h/);
-  assert.match(out, /No Entity State Tracker sensors found/);
+  assert.match(out, /sensors are unavailable right now/);
 });
 
 // --- F-42: touch tap-to-pin toggles -----------------------------------------
@@ -395,6 +395,31 @@ test("render: error states", () => {
   c.setConfig({ tracker_id: "entry1", frames: ["year"] });
   c.hass = makeHass();
   assert.match(c.render().__html, /No frames match the configured filter/);
+});
+
+test("render: all sensors unavailable vs a tracker with no sensors", () => {
+  const down = makeHass({
+    states: { [DUR]: st("unavailable"), [COMPLIANT]: st("unavailable") },
+  });
+  const out = card(down).render().__html;
+  assert.match(out, /This tracker's sensors are unavailable right now\./);
+  assert.doesNotMatch(out, /No Entity State Tracker sensors found/);
+  // Registered on the device but with no state at all (unloaded) = unavailable.
+  const gone = makeHass();
+  delete gone.states[DUR];
+  delete gone.states[COMPLIANT];
+  assert.match(card(gone).render().__html, /unavailable right now/);
+  // Device exists but carries no entities, or no device: truly not found.
+  for (const hass of [makeHass({ entities: {} }), makeHass({ devices: {} })]) {
+    const msg = card(hass).render().__html;
+    assert.match(msg, /No Entity State Tracker sensors found for this tracker\./);
+    assert.doesNotMatch(msg, /unavailable right now/);
+  }
+  // One sensor still up (no frame yet), the other down: not "all unavailable".
+  const partial = makeHass({
+    states: { [DUR]: st("unknown"), [COMPLIANT]: st("unavailable") },
+  });
+  assert.match(card(partial).render().__html, /No Entity State Tracker sensors found/);
 });
 
 test("discovery: by device + translation key, so a renamed entity_id is still found", () => {
