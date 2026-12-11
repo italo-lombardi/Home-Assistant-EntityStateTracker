@@ -1718,7 +1718,7 @@ def _launch_ha(old_pids: frozenset[int] | set[int] = frozenset()) -> bool:
             st, _ = api_status("GET", "/api/")
             pids = _ha_pids()
             # ...and core must be RUNNING, not STARTING: a tracker created while
-            # core starts subscribes only at start and misses the state changes
+            # core starts subscribes only once core has started and misses the state changes
             # the next EC makes right away (the EC35/EC49 restart-band flake).
             if (
                 st == 200
@@ -3191,7 +3191,7 @@ def ec35_config_heal_rewrites_drifted_states():
 
     HARNESS RACE (fixed): run while HA was still STARTING (smoke launched right
     after a manual relaunch, before the start event), the new tracker
-    subscribes only at start, so the entity's "train station" -> "not_home" change
+    subscribes only once HA has started, so the entity's "train station" -> "not_home" change
     lands BEFORE the subscription and never reaches the ledger. The pre-kill gate
     then timed out, was ignored, and the kill/relaunch healed nothing. So: wait
     for core RUNNING before creating the tracker, and ASSERT the gate.
@@ -3209,7 +3209,7 @@ def ec35_config_heal_rewrites_drifted_states():
         return None
     spaced_state = "train station"
     underscore_state = "train_station"
-    # A tracker created while core is still STARTING subscribes only at start and
+    # A tracker created while core is still STARTING subscribes only once started and
     # misses the state changes below (see docstring) — wait for RUNNING first.
     core = wait_for(
         lambda: api("GET", "/api/config").get("state"), "RUNNING", timeout=300

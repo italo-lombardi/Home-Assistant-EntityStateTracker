@@ -822,22 +822,26 @@ kept. A recorder that is off, or whose query fails at start, leaves this step ou
 
 The live subscription is wired once Home Assistant has **started**
 (`async_at_started`: the started event, or at once if it is already running), and
-only sees changes from then on. Not earlier: the recorder writes nothing until Home
-Assistant has started, so a replay at the start event would miss everything the
+only sees changes from then on. Not earlier: the recorder commits no state rows
+until Home Assistant has started, so a replay at the start event would miss everything the
 entity did while booting (an `unavailable` blip that ended back on the anchored
 state would be booked to that state). Before the replay the tracker waits for the
 recorder to commit what it has queued, at most 30 s (a recorder busy migrating is
 not waited on longer; the live state then completes the span as below). Until that
 replay has finished (seconds after start), a refresh can still read a boot-time
-`unavailable` as the anchored state; the next refresh corrects it. In the same synchronous step as the subscription (nothing
-can land between them) the visit is reconciled with the entity's current state.
+`unavailable` as the anchored state; the next refresh corrects it. In the same
+synchronous step as the subscription (nothing can land between them) the visit is
+reconciled with the entity's current state.
 If they match, nothing is touched. If they differ, the time from the anchor up to
 the live state's own `last_changed` is credited to the anchored state and the
 anchor moves to the live state — through the same transition path. This is what
 covers a recorder that has not committed the latest change yet (it commits every
 few seconds): the live state completes the span. An entity that is absent at
 start keeps the stored anchor. What is still invisible: changes the recorder never
-held (it was off, or purged them) and changes made between the last recorded row
+held (it is off, the entity is excluded from it, or it purged them — with no
+recorder rows, every change between the start event and the subscription is lost
+and only the final state is reconciled; the same holds for a recorder still
+migrating after the 30 s wait) and changes made between the last recorded row
 and the live state's `last_changed` other than the one the live state shows — that
 span is credited to the anchored state.
 

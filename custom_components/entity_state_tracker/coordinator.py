@@ -256,7 +256,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             ) from err
         await super().async_config_entry_first_refresh()
 
-        # Subscribe once HA has STARTED: the recorder writes nothing before then
+        # Subscribe once HA has STARTED: the recorder commits no rows before then
         # (its thread waits for STARTED), so only from here can the replay see what
         # the entity did during boot — an ``unavailable`` blip that came back to the
         # anchored state is otherwise invisible and booked to it (§8). Register

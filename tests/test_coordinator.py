@@ -21,6 +21,7 @@ sole clock) — not the wall clock — so local-day math stays deterministic.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import logging
 from collections.abc import Callable
@@ -3360,7 +3361,14 @@ async def test_subscribe_waits_for_started_so_boot_rows_are_replayed(
         ]
     )
     hass.states.async_set(_DOOR, "on", timestamp=_utc(2026, 6, 10, 10, 30).timestamp())
-    recorder = MagicMock(async_block_till_done=AsyncMock())
+    # The boot rows become queryable only once the recorder has committed.
+    rows = patch_recorder.mock.return_value
+    patch_recorder([])
+    recorder = MagicMock(
+        async_block_till_done=AsyncMock(
+            side_effect=lambda: setattr(patch_recorder.mock, "return_value", rows)
+        )
+    )
     with (
         patch("homeassistant.components.recorder.get_instance", return_value=recorder),
         patch.object(
@@ -3391,9 +3399,13 @@ async def test_recorder_commit_wait_is_bounded(
     c = await _prime(
         hass, all_states_config_entry, _utc(2026, 6, 10, 12, 0), patch_recorder
     )
-    stuck = MagicMock(async_block_till_done=AsyncMock(side_effect=TimeoutError))
-    with patch("homeassistant.components.recorder.get_instance", return_value=stuck):
-        await c._async_recorder_commit()  # swallowed, logged at debug
+    never = asyncio.get_running_loop().create_future()  # never committed
+    stuck = MagicMock(async_block_till_done=lambda: never)
+    with (
+        patch("homeassistant.components.recorder.get_instance", return_value=stuck),
+        patch.object(coord_mod, "_RECORDER_COMMIT_WAIT", 0.01),
+    ):
+        await c._async_recorder_commit()  # bounded: returns, logged at debug
     with patch("homeassistant.components.recorder.get_instance", side_effect=KeyError):
         await c._async_recorder_commit()
     await c.async_shutdown()
