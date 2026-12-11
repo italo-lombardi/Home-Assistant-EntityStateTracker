@@ -32,7 +32,7 @@ A correctness and robustness release: a full audit of the engine, restart handli
 - **Card**
   - Re-renders on every entity it shows (the source entity, group members, zones, registry changes), so it no longer freezes on stale numbers when its sensors go unavailable.
   - The "since" date is shown in the server's time zone; durations round before choosing a unit (3599 s no longer reads `60 min` next to a smaller unit, 86399 s no longer reads `24.0 h`); the hover tooltip no longer re-renders the whole card; touch tap-to-pin toggles off; `frames:` given as a single string works; the editor's tracker picker has a placeholder.
-  - The card's static path is registered at integration setup (no 404 while entries retry), and the auto-added Lovelace resource is removed with the last tracker (a resource you added by hand is left alone).
+  - The card's static path is registered at integration setup (no 404 while entries retry), and the card's Lovelace resource is removed with the last tracker (storage mode only; setup takes over any card resource, including one you added by hand, so that one is removed too).
 - **Privacy** — diagnostics for `person`/`device_tracker` trackers now redact the location history (zone names, timings, entry title).
 - **Repair text** names the failing frame by its localized label instead of the raw key.
 

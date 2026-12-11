@@ -21,17 +21,21 @@ const SRC = readFileSync(
   "utf8"
 );
 
-// The locales the integration ships (translations/*.json). The card supports
-// the same set; only `en` is filled in so far.
+// The locales the integration ships (translations/*.json); the card ships the
+// same set.
 const LOCALES = "bg ca cs da de el en es fi fr hr hu it ja ko lt lv nb nl pl pt ro ru sk sv tr uk zh-Hans zh-Hant".split(" ");
 
-// Install fake locale tables for one test, then remove them again.
+// Install fake locale tables for one test, then restore the real ones.
 function withLocales(tables, fn) {
+  const saved = Object.fromEntries(Object.keys(tables).map((k) => [k, CARD_STRINGS[k]]));
   Object.assign(CARD_STRINGS, tables);
   try {
     fn();
   } finally {
-    for (const k of Object.keys(tables)) delete CARD_STRINGS[k];
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete CARD_STRINGS[k];
+      else CARD_STRINGS[k] = v;
+    }
   }
 }
 
@@ -78,8 +82,16 @@ test("t: Chinese maps to zh-Hant / zh-Hans", () => {
       assert.equal(t(lang("zh"), "column_frame"), "Hans");
     }
   );
-  // No Chinese table shipped yet → en.
-  assert.equal(t(lang("zh-TW"), "column_frame"), "Frame");
+  // The shipped table is restored afterwards (not deleted).
+  assert.equal(t(lang("zh-TW"), "column_frame"), CARD_STRINGS["zh-Hant"].column_frame);
+});
+
+test("t: Norwegian nn / no read the Bokmal (nb) table", () => {
+  const nb = CARD_STRINGS.nb.column_frame;
+  assert.notEqual(nb, CARD_STRINGS.en.column_frame);
+  for (const code of ["nn", "no", "nb-NO", "nn-NO"]) {
+    assert.equal(t(lang(code), "column_frame"), nb, code);
+  }
 });
 
 test("t: fills {placeholders}; a template value yields render parts", () => {

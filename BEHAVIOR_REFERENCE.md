@@ -128,8 +128,8 @@ ID Home Assistant gives each config entry that never changes, even if the
 tracker is renamed. The per-frame events additionally carry a `frame` field. An
 automation can match on either to react to just one tracker or one window. In
 the editor, the named trigger's dropdowns fill them in for you. Exception: the
-frame dropdown lists only the eleven built-in frames, so a custom frame can be
-scoped only in YAML (§11).
+frame dropdown lists only the eleven built-in frames, so a custom frame is
+scoped by typing its key (e.g. `12h`) into that field, or in YAML (§11).
 
 **One poll can fire more than one event.** Each enabled frame is evaluated
 independently every tick, so a single poll can fire a `dominant_changed` on
@@ -192,8 +192,10 @@ the guard that suppresses phantom calendar-frame edges — are §6.
 All entities for one tracker live under **one** service device (HA device
 registry, manufacturer "Entity State Tracker", an entry-type SERVICE device
 named after the tracker). Every entity gates its **availability** on the
-coordinator's last update succeeding, and returns `None` for its state and
-attributes before the coordinator's first data arrives. The card discovers
+coordinator's last update succeeding. Before the coordinator's first data
+arrives the sensors return `None` for their state and attributes; the
+Currently-in-state binary sensor already reads the source's live state, and
+Compliant is `None` with its per-frame data attributes `None`. The card discovers
 entities by device and translation key, not by entity-id string, so you may
 rename them freely — history survives via the registry. Default names and
 entity ids are in §13.
@@ -504,9 +506,11 @@ the frame reports a `data_start` (so the card can say "since &lt;date&gt;"), a
 reports no `data_start`, coverage 1.0, and no gap. With an **empty ledger** (a
 brand-new entity, or one whose ledger was just cleared) the data held is only what
 the recorder slice supplies, so the oldest data is taken to start at the ledger
-seam: a `week` or `7d` frame reports a gap with coverage below 1.0 instead of
-claiming a full window, and `today` (which the recorder covers entirely) stays
-fully covered.
+seam: a `week` frame reports a gap with coverage below 1.0 instead of claiming
+a full window, and `today` (which the recorder covers entirely) stays fully
+covered. A rolling frame reports a gap only when its window reaches past the
+recorder's retention: with retention at least as long as the window (e.g. `7d`
+under the default `keep_days` of 10) the recorder covers it all.
 
 **Dominant and its hysteresis (R10).** The dominant is the max-seconds state,
 but it only flips **away** from the previous dominant when the new leader beats
@@ -724,7 +728,8 @@ flags.
 **Poll cadence.** The coordinator polls on a **one-minute** interval. Each
 refresh re-resolves every enabled frame's bounds, runs a single recorder query
 covering the union of today's midnight and all rolling floors, computes every
-frame from that shared result, fires any edges, and then flushes once. A refresh
+frame from that shared result, prunes and flushes once, and then fires any
+edges (§6). A refresh
 runs on every poll **and** after each source-state transition (debounced 0.5 s,
 so a burst of transitions coalesces into one refresh).
 
@@ -801,8 +806,9 @@ legacy ledger with the field unset is seeded without wiping, so introducing the
 field never discards existing history.
 
 **Fresh-install seed.** On a brand-new ledger the open visit is seeded by
-anchoring the last state from HA's current state and its timestamp at **now** (not
-the state's older last-changed), to avoid double-counting recorder-covered time,
+anchoring the last state from HA's current state and its timestamp at the
+instant today's head was baked (≈ setup time; **now** when no head was baked),
+not the state's older last-changed, to avoid double-counting recorder-covered time,
 so the first live transition does not drop the time held from start to that
 transition. It only seeds when unset — it never clobbers a restored ledger.
 
@@ -853,9 +859,10 @@ swallowed into a stale value).
 **The recorder is required for accurate history.** This integration reconstructs
 time-in-state from Home Assistant's recorder. If the recorder is disabled or
 absent, the recorder query returns nothing: closed-day backfill stops, and each
-frame degrades to a **live-only estimate** — the current open state carried from
-its last-changed timestamp to now, with no intra-day transition reconstruction
-(today's timeline cannot be rebuilt without recorded rows). A `recorder_off`
+frame degrades to the ledger's closed days plus a **live-only estimate** for
+today — the current open state carried from the later of its last-changed
+timestamp and today's local midnight to now, with no intra-day transition
+reconstruction (today's timeline cannot be rebuilt without recorded rows). A `recorder_off`
 Repair issue is raised (§10).
 
 ### Known limitations
@@ -952,29 +959,40 @@ in the logbook.
 
 ## 12. Localization
 
-The integration ships 29 locales (`translations/*.json`). What follows the
-**Home Assistant server language** (`hass.config.language`; the browser
-language does not matter):
+The integration ships 29 locales (`translations/*.json`, plus the card's own
+string table). Which language a string uses depends on who renders it.
 
-- config and options flow text, including the mode, frame and custom-unit
-  selectors and the frame labels in the remove-custom-frames list;
+Rendered by the **Home Assistant frontend**, so it follows **each user's
+profile language** (falling back to the server language):
+
+- config and options flow text — titles, field labels, descriptions, errors and
+  the mode, frame and custom-unit selector options;
 - named trigger names, descriptions and scope-field labels;
 - Repair issue titles and text;
+- the card's own text (headings, legend, tooltips, editor, the "sensors
+  unavailable" message), with the locale's plural forms for counts.
+  Lookup goes exact language → script/base (`zh-TW` → `zh-Hant`, `pt-BR` → `pt`,
+  `nn`/`no` → `nb`) → English.
+
+Built by the **integration** and so in the **Home Assistant server language**
+(`hass.config.language`) for every user:
+
 - the entity-name template, e.g. `Duration ({frame})`;
 - the `frame_label` attribute on Duration, Breakdown and Compliant entities,
   which the card shows as the frame name. Built-in frames use each locale's
   label; custom frames use the locale's "last N unit" template with singular or
   plural unit. Lookup goes exact language → base language (`pt-BR` → `pt`) →
-  English.
+  English;
+- values the integration fills into the frontend-rendered text above: the frame
+  labels in the remove-custom-frames list, the custom-frame step's summary and
+  its per-submit notice sentence, and the Repair `{frame}` placeholder (the
+  frame's label; the issue id keeps the stable key).
 
 What stays English or raw in every language:
 
 - the `{frame}` placeholder inside entity names, so a non-English server shows
   a mixed name such as `Durata (Last 7 days)`;
 - entity ids (§13), which never change with language;
-- the Repair `{frame}` placeholder (the raw frame key);
-- the sentence wrapper of the custom-frame step's per-submit notice (the frame
-  name inside it is localized);
 - duration symbols in `duration_text` / `breakdown_text` (`s`, `m`, `h`, `d`,
   `w`);
 - state names, which are the source entity's raw recorded states, and every
@@ -1035,8 +1053,9 @@ frameless `…_compliant` entity: Compliant is always per frame.
 ## 14. Configuration and options lifecycle
 
 The source entity and the mode are fixed when the tracker is created. The
-options flow edits the rest. Saving options, or any other update to the config
-entry, **reloads the entry**: a new coordinator loads the ledger, re-runs
+options flow edits the rest. Saving options **reloads the entry** (the setup-time
+state-name heal, which rewrites the entry inside setup before the update
+listener exists, does not): a new coordinator loads the ledger, re-runs
 backfill, and starts edge detection from scratch (§6 Invariant A), and the
 `new_state` seen-set is re-seeded from the ledger.
 
@@ -1050,9 +1069,13 @@ backfill, and starts edge detection from scratch (§6 Invariant A), and the
 | Change `min_state_duration` | On the reload the daily ledger is cleared and rebuilt from the recorder with the new threshold. Days older than the recorder's retention cannot be rebuilt; they are lost and refill over time (§8). |
 
 **Setup.** Each entry setup also registers the Lovelace card as a Lovelace
-resource entry when dashboards use storage mode. This is idempotent. With
-YAML-mode resources the resource is not created; a log line gives the URL to
-add by hand. A failure there is logged and never fails the tracker.
+resource entry when dashboards use storage mode. This is idempotent. In storage
+mode it takes over **any** existing resource whose URL contains the card's file
+name, including one you added by hand: duplicates are deleted and the remaining
+one is rewritten to the integration's `?automatically-added&<version>` URL, so
+the browser cache busts on every card update. With YAML-mode resources nothing
+is created or rewritten; a log line gives the URL to add by hand. A failure
+there is logged and never fails the tracker.
 
 **Unload.** Clears the tracker's `frame_compute_failed` issues, then unloads
 its platforms. Unloading the last loaded tracker also clears the `recorder_off`
@@ -1060,13 +1083,15 @@ issue (§10).
 
 **Delete.** The tracker's ledger file
 (`.storage/entity_state_tracker.<entry_id>`) is removed. Home Assistant removes
-the entities and device. Deleting the last tracker also removes the card's Lovelace
-resource entry this integration added (storage mode only; a resource you added
-by hand is kept).
+the entities and device. Deleting the last tracker also removes the card's
+Lovelace resource entry (storage mode only). Because setup took over any card
+resource (see Setup), that includes one you originally added by hand; a
+YAML-mode resource is never touched.
 
-**Integration load.** Once per HA start, every `.storage` file whose name
-starts with `entity_state_tracker.` and does not end in a current entry id is
-deleted. This cleans up ledgers left behind by versions ≤ 0.1.6, which did not
+**Integration load.** Once per HA start, every `.storage` file named
+`entity_state_tracker.<suffix>`, where the suffix is a bare id (no further `.`)
+that is not a current entry id, is deleted. Files with a further `.` — HA's
+`.corrupt.<timestamp>` quarantine copies, your own `.bak` copies — are kept. This cleans up ledgers left behind by versions ≤ 0.1.6, which did not
 delete them. The card file's static path is also registered here, so the card
 URL is served even while no tracker has finished setup. A failure there is
 logged and never fails the integration.
