@@ -3136,3 +3136,99 @@ async def test_edges_fire_even_when_the_flush_fails(
         await _tick(hass, c, patch_recorder, rows, m + 5 * hour)
     assert [e.data["dominant"] for e in seen] == ["off"]
     await c.async_shutdown()
+
+
+async def test_midnight_blip_multi_tick_fires_no_phantom_edge(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-03: the reset tick is unsettled; its blip-skewed result must not become
+    the baseline the next (settled) tick compares against.
+
+    ``today`` resets at local midnight M. An entity held ``on`` blips ``off`` at
+    M+5s..M+41s. Tick 1 (M+40s) sees ``off`` leading a 40 s-old window; tick 2
+    (M+100s, a normal 60 s poll later) sees ``on`` leading. Before the fix tick 1
+    was stored as prior and tick 2 fired a phantom ``off -> on``.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    c, seen = await _edge_coord(
+        hass,
+        all_states_config_entry,
+        patch_recorder,
+        ["today"],
+        m - dt.timedelta(hours=1),
+    )
+    s = dt.timedelta(seconds=1)
+    rows = [
+        _FakeState("on", m - dt.timedelta(hours=1)),
+        _FakeState("off", m + 5 * s),
+        _FakeState("on", m + 41 * s),
+    ]
+    for age in (40, 100, 160):
+        await _tick(hass, c, patch_recorder, rows, m + age * s)
+    assert seen == [], [e.data for e in seen]
+    assert c.data.frames["today"].dominant == "on"
+    await c.async_shutdown()
+
+
+async def test_settled_ticks_still_fire_a_genuine_dominant_edge(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-20: a real tick DOES fire a real edge once both ticks are settled.
+
+    Pins the other side of the Invariant-D gate: a coordinator that never fires
+    (or forces ``window_settled`` False) passes every "no phantom" test.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m + hour
+    )
+    rows = [
+        _FakeState("on", m - hour),
+        _FakeState("off", m + 2 * hour),
+    ]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)  # on 2h vs off 1h
+    assert c.data.frames["today"].dominant == "on"
+    assert seen == []  # baseline tick: no prior edge
+    await _tick(hass, c, patch_recorder, rows, m + 5 * hour)  # on 2h vs off 3h
+    assert c.data.frames["today"].dominant == "off"
+    assert [e.data["frame"] for e in seen] == ["today"]
+    assert seen[0].data["dominant"] == "off"
+    assert seen[0].data["previous_dominant"] == "on"
+    await c.async_shutdown()
+
+
+async def test_baseline_tick_exactly_at_settle_age_counts_as_settled(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-20: age == DOMINANT_SETTLE is settled (``>=``, not ``>``).
+
+    The tick at exactly DOMINANT_SETTLE after the reset must become the baseline,
+    so a genuine flip on the next tick fires. With ``>`` it is unsettled, no
+    baseline is stored, and the flip is silently swallowed.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    s = dt.timedelta(seconds=1)
+    settle = coord_mod.DOMINANT_SETTLE
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m - 3600 * s
+    )
+    rows = [
+        _FakeState("on", m - 3600 * s),
+        _FakeState("off", m + 10 * s),
+        _FakeState("on", m + settle + 30 * s),
+    ]
+    # Tick 1 at EXACTLY settle age: off (50 s) leads on (10 s).
+    await _tick(hass, c, patch_recorder, rows, m + settle)
+    assert c.data.frames["today"].dominant == "off"
+    # Tick 2 later: on (580 s) overtakes off (80 s).
+    await _tick(hass, c, patch_recorder, rows, m + settle + 600 * s)
+    assert c.data.frames["today"].dominant == "on"
+    assert [e.data["dominant"] for e in seen] == ["on"]
+    await c.async_shutdown()

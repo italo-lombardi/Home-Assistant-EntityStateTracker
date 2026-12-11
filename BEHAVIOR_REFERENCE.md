@@ -566,6 +566,14 @@ where local midnight is not 00:00 UTC. Rolling frames **never enter this guard**
 their start slides every tick but never resets to a disjoint window, so their
 dominant is continuous and real flips always fire.
 
+**The baseline is the last *settled* result.** Edges compare against the last
+result computed after the settle period, not simply the previous tick's. A result
+from inside the settle period is a first sample, so it is never kept as the
+baseline — otherwise the next (settled) tick would compare against it and fire
+exactly the phantom (a) exists to prevent: the reset tick captures a transient
+loser, and a later tick in the *same* window overtakes it. The baseline is
+in-memory only (lost on restart, like any prior — Invariant A).
+
 The two conditions cover two distinct phantom modes, and neither subsumes the
 other:
 
@@ -592,8 +600,9 @@ other:
 **never** emit `dominant_changed` or compliance edges. Their dominant and
 compliance are fixed historical facts; the daily/weekly/monthly roll is not a
 real state change. **Tradeoff** (mode (a) only): a genuine flip within the first
-60 seconds of a fresh open-frame window is delayed by at most one tick — it fires
-on the next tick once the window has aged past settle, if the flip still holds, or
+couple of minutes of a fresh open-frame window is delayed — the first settled tick
+only establishes the baseline, so the flip fires from the next tick on if it still
+holds, or
 is dropped if it was a startup transient. This is the correct bias: a window's
 dominant is not meaningful seconds after it opens.
 

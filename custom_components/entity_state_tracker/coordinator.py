@@ -199,6 +199,12 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # we raise a Repair issue so a frozen frame isn't hidden behind a stale
         # value forever. Reset to 0 on the frame's next success.
         self._frame_fail_streak: dict[str, int] = {}
+        # Last SETTLED result per frame — the baseline edges compare against. A
+        # result computed inside a fresh window's settle period is NOT stored
+        # here (P-03): it is a first-sample, not a real dominant, and keeping it
+        # as the baseline let the next settled tick fire the very phantom edge
+        # Invariant D suppresses. Lost on restart, like ``self.data`` (Invariant A).
+        self._edge_prior: dict[str, FrameResult] = {}
         # (state, start_day_iso) of the most recent SURVIVING live fold — the
         # "preceding block" a sub-``min_state_duration`` glitch merges into, so
         # the live fold matches ``accumulate_blocks``' glitch rule (§6.5). None
@@ -604,10 +610,14 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         branch — their start slides every tick but never resets to a disjoint
         window, so their dominant is continuous and real flips must fire.
 
-        Tradeoff (mode (a) only): a GENUINE flip within the first ``DOMINANT_SETTLE``
-        of a fresh open-frame window is delayed until the next tick (once aged past
-        settle, if still crossed) or suppressed if it was a startup transient — the
-        correct bias, a window's dominant is not meaningful seconds after it opens.
+        The caller compares against the last SETTLED result (``_edge_prior``), never
+        a fresh-window one, so the phantom cannot be re-created by the NEXT tick.
+
+        Tradeoff (mode (a) only): a GENUINE flip within the first couple of polls of
+        a fresh open-frame window is delayed — the first settled tick only
+        establishes the baseline, so it fires from the next tick if still crossed —
+        or suppressed if it was a startup transient. The correct bias: a window's
+        dominant is not meaningful seconds after it opens.
         """
         edges: list[tuple[str, dict[str, Any]]] = []
         if prior is None:
@@ -905,6 +915,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # Edges are COLLECTED here and fired only once the whole tick has computed
         # and pruned (P-04); the settled baseline is committed at the same point.
         edges: list[tuple[str, dict[str, Any]]] = []
+        settled: dict[str, FrameResult] = {}
         for frame_key in self.enabled_frames:
             start_utc, end_utc = resolve_frame_bounds(frame_key, now, self.tz)
             window_settled = (now - start_utc) >= DOMINANT_SETTLE
@@ -988,11 +999,13 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             edges.extend(
                 self._frame_edges(
                     frame_key,
-                    prior.get(frame_key),
+                    self._edge_prior.get(frame_key),
                     result,
                     window_settled=window_settled,
                 )
             )
+            if window_settled:
+                settled[frame_key] = result
 
         # A frame dropped from enabled_frames (toggled off / default narrowed)
         # is never revisited by the loop above, so a Repair issue it raised while
@@ -1031,6 +1044,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # flush — a failing disk must not silence automations — and deliberately
         # AFTER everything that can raise, so a tick that fails midway fires
         # nothing and the next successful tick fires each edge exactly once (P-04).
+        self._edge_prior.update(settled)
         for event, payload in edges:
             self.hass.bus.async_fire(event, payload)
 
