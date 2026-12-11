@@ -15,8 +15,9 @@ helpers.custom_notice_localized (display only — never the entity_id slug):
   sentence (``folded``/``added``/``exists``, ``{frame}`` placeholder), read from
   each locale file's selector.custom_notice.options.
 
-Two-form plural (one iff n==1). ponytail: imperfect for Slavic n=2..4 vs 5+ on
-custom frames only; upgrade to CLDR/babel if reported.
+Unit words and per-unit templates are keyed by CLDR plural category
+(helpers.plural_category, integer rules matching Intl.PluralRules); a
+(one, other) pair is shorthand for two-category languages.
 
 Regenerate after editing locale files: `python <this> > <module path>`; the
 i18n-parity test asserts the committed module matches a fresh run.
