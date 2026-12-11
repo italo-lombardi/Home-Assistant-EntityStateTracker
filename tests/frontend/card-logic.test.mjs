@@ -302,8 +302,8 @@ test("frameLabelOf: backend frame_label attribute WINS over English fallback", (
     "Ultime 24 ore"
   );
   assert.equal(
-    frameLabelOf("12h", { frame_label: "Ultimi 12 ore" }),
-    "Ultimi 12 ore"
+    frameLabelOf("12h", { frame_label: "Ultime 12 ore" }),
+    "Ultime 12 ore"
   );
   // Absent / empty attribute → English fallback.
   assert.equal(frameLabelOf("24h", {}), "Last 24 hours");

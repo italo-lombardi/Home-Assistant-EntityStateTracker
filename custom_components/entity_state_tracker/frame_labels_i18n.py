@@ -407,7 +407,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "giorno", "other": "giorni"},
             "w": {"one": "settimana", "other": "settimane"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Ultimo {n} {unit}", "other": "Ultimi {n} {unit}"},
+            "h": {"one": "Ultima {n} {unit}", "other": "Ultime {n} {unit}"},
+            "d": {"one": "Ultimo {n} {unit}", "other": "Ultimi {n} {unit}"},
+            "w": {"one": "Ultima {n} {unit}", "other": "Ultime {n} {unit}"},
+        },
     },
     "de": {
         "template": "Letzte {n} {unit}",
@@ -420,14 +425,19 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
         "tu": {"d": {"one": "Letzter {n} {unit}", "other": "Letzte {n} {unit}"}},
     },
     "fr": {
-        "template": "Derniers {n} {unit}",
+        "template": "{n} derniers {unit}",
         "units": {
             "m": {"one": "minute", "other": "minutes"},
             "h": {"one": "heure", "other": "heures"},
             "d": {"one": "jour", "other": "jours"},
             "w": {"one": "semaine", "other": "semaines"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
+            "h": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
+            "d": {"one": "Dernier {n} {unit}", "other": "{n} derniers {unit}"},
+            "w": {"one": "Dernière {n} {unit}", "other": "{n} dernières {unit}"},
+        },
     },
     "es": {
         "template": "Últimos {n} {unit}",
@@ -437,7 +447,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "día", "other": "días"},
             "w": {"one": "semana", "other": "semanas"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Último {unit}", "other": "Últimos {n} {unit}"},
+            "h": {"one": "Última {unit}", "other": "Últimas {n} {unit}"},
+            "d": {"one": "Último {unit}", "other": "Últimos {n} {unit}"},
+            "w": {"one": "Última {unit}", "other": "Últimas {n} {unit}"},
+        },
     },
     "pt": {
         "template": "Últimos {n} {unit}",
@@ -447,7 +462,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dia", "other": "dias"},
             "w": {"one": "semana", "other": "semanas"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Último {n} {unit}", "other": "Últimos {n} {unit}"},
+            "h": {"one": "Última {n} {unit}", "other": "Últimas {n} {unit}"},
+            "d": {"one": "Último {n} {unit}", "other": "Últimos {n} {unit}"},
+            "w": {"one": "Última {n} {unit}", "other": "Últimas {n} {unit}"},
+        },
     },
     "nl": {
         "template": "Laatste {n} {unit}",
@@ -462,12 +482,17 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
     "pl": {
         "template": "Ostatnie {n} {unit}",
         "units": {
-            "m": {"one": "minuta", "other": "minut"},
-            "h": {"one": "godzina", "other": "godzin"},
+            "m": {"one": "minuta", "other": "min"},
+            "h": {"one": "godzina", "other": "godz."},
             "d": {"one": "dzień", "other": "dni"},
-            "w": {"one": "tydzień", "other": "tygodni"},
+            "w": {"one": "tydzień", "other": "tyg."},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Ostatnia {n} {unit}", "other": "Ostatnie {n} {unit}"},
+            "h": {"one": "Ostatnia {n} {unit}", "other": "Ostatnie {n} {unit}"},
+            "d": {"one": "Ostatni {n} {unit}", "other": "Ostatnie {n} {unit}"},
+            "w": {"one": "Ostatni {n} {unit}", "other": "Ostatnie {n} {unit}"},
+        },
     },
     "cs": {
         "template": "Posledních {n} {unit}",
@@ -477,7 +502,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "den", "other": "dní"},
             "w": {"one": "týden", "other": "týdnů"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Poslední {n} {unit}", "other": "Posledních {n} {unit}"},
+            "h": {"one": "Poslední {n} {unit}", "other": "Posledních {n} {unit}"},
+            "d": {"one": "Poslední {n} {unit}", "other": "Posledních {n} {unit}"},
+            "w": {"one": "Poslední {n} {unit}", "other": "Posledních {n} {unit}"},
+        },
     },
     "sk": {
         "template": "Posledných {n} {unit}",
@@ -487,7 +517,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "deň", "other": "dní"},
             "w": {"one": "týždeň", "other": "týždňov"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Posledná {n} {unit}", "other": "Posledných {n} {unit}"},
+            "h": {"one": "Posledná {n} {unit}", "other": "Posledných {n} {unit}"},
+            "d": {"one": "Posledný {n} {unit}", "other": "Posledných {n} {unit}"},
+            "w": {"one": "Posledný {n} {unit}", "other": "Posledných {n} {unit}"},
+        },
     },
     "da": {
         "template": "Sidste {n} {unit}",
@@ -502,12 +537,17 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
     "sv": {
         "template": "Senaste {n} {unit}",
         "units": {
-            "m": {"one": "minut", "other": "minuter"},
-            "h": {"one": "timme", "other": "timmar"},
-            "d": {"one": "dag", "other": "dagar"},
-            "w": {"one": "vecka", "other": "veckor"},
+            "m": {"one": "minuten", "other": "minuterna"},
+            "h": {"one": "timmen", "other": "timmarna"},
+            "d": {"one": "dagen", "other": "dagarna"},
+            "w": {"one": "veckan", "other": "veckorna"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "h": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "d": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "w": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+        },
     },
     "nb": {
         "template": "Siste {n} {unit}",
@@ -552,12 +592,17 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
     "ru": {
         "template": "Последние {n} {unit}",
         "units": {
-            "m": {"one": "минута", "other": "минут"},
-            "h": {"one": "час", "other": "часов"},
-            "d": {"one": "день", "other": "дней"},
-            "w": {"one": "неделя", "other": "недель"},
+            "m": {"one": "минута", "other": "мин"},
+            "h": {"one": "час", "other": "ч"},
+            "d": {"one": "день", "other": "дн."},
+            "w": {"one": "неделя", "other": "нед."},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Последняя {n} {unit}", "other": "Последние {n} {unit}"},
+            "h": {"one": "Последний {n} {unit}", "other": "Последние {n} {unit}"},
+            "d": {"one": "Последний {n} {unit}", "other": "Последние {n} {unit}"},
+            "w": {"one": "Последняя {n} {unit}", "other": "Последние {n} {unit}"},
+        },
     },
     "uk": {
         "template": "Останні {n} {unit}",
@@ -567,27 +612,42 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "день", "other": "днів"},
             "w": {"one": "тиждень", "other": "тижнів"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Остання {n} {unit}", "other": "Останні {n} {unit}"},
+            "h": {"one": "Остання {n} {unit}", "other": "Останні {n} {unit}"},
+            "d": {"one": "Останній {n} {unit}", "other": "Останні {n} {unit}"},
+            "w": {"one": "Останній {n} {unit}", "other": "Останні {n} {unit}"},
+        },
     },
     "bg": {
-        "template": "Последни {n} {unit}",
+        "template": "Последните {n} {unit}",
         "units": {
             "m": {"one": "минута", "other": "минути"},
             "h": {"one": "час", "other": "часа"},
             "d": {"one": "ден", "other": "дни"},
             "w": {"one": "седмица", "other": "седмици"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Последната {n} {unit}", "other": "Последните {n} {unit}"},
+            "h": {"one": "Последния {n} {unit}", "other": "Последните {n} {unit}"},
+            "d": {"one": "Последния {n} {unit}", "other": "Последните {n} {unit}"},
+            "w": {"one": "Последната {n} {unit}", "other": "Последните {n} {unit}"},
+        },
     },
     "hr": {
-        "template": "Posljednjih {n} {unit}",
+        "template": "Zadnjih {n} {unit}",
         "units": {
             "m": {"one": "minuta", "other": "minuta"},
             "h": {"one": "sat", "other": "sati"},
             "d": {"one": "dan", "other": "dana"},
             "w": {"one": "tjedan", "other": "tjedana"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Zadnja {n} {unit}", "other": "Zadnjih {n} {unit}"},
+            "h": {"one": "Zadnji {n} {unit}", "other": "Zadnjih {n} {unit}"},
+            "d": {"one": "Zadnji {n} {unit}", "other": "Zadnjih {n} {unit}"},
+            "w": {"one": "Zadnji {n} {unit}", "other": "Zadnjih {n} {unit}"},
+        },
     },
     "ro": {
         "template": "Ultimele {n} {unit}",
@@ -597,7 +657,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "zi", "other": "zile"},
             "w": {"one": "săptămână", "other": "săptămâni"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Ultimul {n} {unit}", "other": "Ultimele {n} {unit}"},
+            "h": {"one": "Ultima {n} {unit}", "other": "Ultimele {n} {unit}"},
+            "d": {"one": "Ultima {n} {unit}", "other": "Ultimele {n} {unit}"},
+            "w": {"one": "Ultima {n} {unit}", "other": "Ultimele {n} {unit}"},
+        },
     },
     "hu": {
         "template": "Utolsó {n} {unit}",
@@ -617,17 +682,27 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dia", "other": "dies"},
             "w": {"one": "setmana", "other": "setmanes"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Últim {n} {unit}", "other": "Últims {n} {unit}"},
+            "h": {"one": "Última {n} {unit}", "other": "Últimes {n} {unit}"},
+            "d": {"one": "Últim {n} {unit}", "other": "Últims {n} {unit}"},
+            "w": {"one": "Última {n} {unit}", "other": "Últimes {n} {unit}"},
+        },
     },
     "lt": {
         "template": "Paskutinės {n} {unit}",
         "units": {
-            "m": {"one": "minutė", "other": "minučių"},
-            "h": {"one": "valanda", "other": "valandų"},
-            "d": {"one": "diena", "other": "dienų"},
-            "w": {"one": "savaitė", "other": "savaičių"},
+            "m": {"one": "minutė", "other": "minutės"},
+            "h": {"one": "valanda", "other": "valandos"},
+            "d": {"one": "diena", "other": "dienos"},
+            "w": {"one": "savaitė", "other": "savaitės"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Paskutinė {n} {unit}", "other": "Paskutinės {n} {unit}"},
+            "h": {"one": "Paskutinė {n} {unit}", "other": "Paskutinės {n} {unit}"},
+            "d": {"one": "Paskutinė {n} {unit}", "other": "Paskutinės {n} {unit}"},
+            "w": {"one": "Paskutinė {n} {unit}", "other": "Paskutinės {n} {unit}"},
+        },
     },
     "lv": {
         "template": "Pēdējās {n} {unit}",
@@ -637,7 +712,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "diena", "other": "dienas"},
             "w": {"one": "nedēļa", "other": "nedēļas"},
         },
-        "tu": {},
+        "tu": {
+            "m": {"one": "Pēdējā {n} {unit}", "other": "Pēdējās {n} {unit}"},
+            "h": {"one": "Pēdējā {n} {unit}", "other": "Pēdējās {n} {unit}"},
+            "d": {"one": "Pēdējā {n} {unit}", "other": "Pēdējās {n} {unit}"},
+            "w": {"one": "Pēdējā {n} {unit}", "other": "Pēdējās {n} {unit}"},
+        },
     },
     "tr": {
         "template": "Son {n} {unit}",
@@ -650,11 +730,11 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
         "tu": {},
     },
     "ja": {
-        "template": "直近{n}{unit}",
+        "template": "過去{n}{unit}",
         "units": {
-            "m": {"one": "分", "other": "分"},
+            "m": {"one": "分間", "other": "分間"},
             "h": {"one": "時間", "other": "時間"},
-            "d": {"one": "日", "other": "日"},
+            "d": {"one": "日間", "other": "日間"},
             "w": {"one": "週間", "other": "週間"},
         },
         "tu": {},
@@ -670,7 +750,7 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
         "tu": {},
     },
     "zh-hans": {
-        "template": "最近{n}{unit}",
+        "template": "过去 {n} {unit}",
         "units": {
             "m": {"one": "分钟", "other": "分钟"},
             "h": {"one": "小时", "other": "小时"},
@@ -680,7 +760,7 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
         "tu": {},
     },
     "zh-hant": {
-        "template": "最近{n}{unit}",
+        "template": "過去 {n} {unit}",
         "units": {
             "m": {"one": "分鐘", "other": "分鐘"},
             "h": {"one": "小時", "other": "小時"},

@@ -193,8 +193,8 @@ def test_frame_label_localized_predefined() -> None:
 
 def test_frame_label_localized_custom() -> None:
     """Custom keys localize via template + singular/plural unit (two-form)."""
-    assert frame_label_localized("12h", "it") == "Ultimi 12 ore"  # plural
-    assert frame_label_localized("1h", "it") == "Ultimi 1 ora"  # singular form
+    assert frame_label_localized("12h", "it") == "Ultime 12 ore"  # plural
+    assert frame_label_localized("1h", "it") == "Ultima 1 ora"  # singular form
     assert frame_label_localized("2w", "de") == "Letzte 2 Wochen"
     # Per-unit template override ("tu"): determiner agrees with the unit noun.
     assert frame_label_localized("1d", "de") == "Letzter 1 Tag"
@@ -204,6 +204,8 @@ def test_frame_label_localized_custom() -> None:
     assert frame_label_localized("2h", "el") == "Τελευταίες 2 ώρες"
     assert frame_label_localized("1w", "fi") == "Viimeinen 1 viikko"
     assert frame_label_localized("3w", "fi") == "Viimeiset 3 viikkoa"
+    assert frame_label_localized("2h", "fr") == "2 dernières heures"
+    assert frame_label_localized("1h", "es") == "Última hora"  # n=1 template omits {n}
 
 
 def test_frame_label_localized_base_language_fallback() -> None:

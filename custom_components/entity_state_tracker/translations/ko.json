@@ -214,11 +214,11 @@
   "triggers": {
     "new_state": {
       "name": "새 상태 관측됨",
-      "description": "모든 상태 트래커가 이전에 본 적 없는 상태를 관측할 때 실행됩니다.",
+      "description": "모든 상태 추적기가 이전에 본 적 없는 상태를 관측할 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         }
       }
     },
@@ -227,8 +227,8 @@
       "description": "시간대에서 가장 오래 유지된 상태가 (히스테리시스 여유 범위를 지나) 변경될 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",
@@ -241,8 +241,8 @@
       "description": "시간대의 준수율이 상승하여 구성된 임계값에 도달할 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",
@@ -255,8 +255,8 @@
       "description": "시간대의 준수율이 구성된 임계값 아래로 떨어질 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",

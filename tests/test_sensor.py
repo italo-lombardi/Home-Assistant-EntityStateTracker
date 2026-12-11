@@ -1197,7 +1197,7 @@ def test_breakdown_frame_label_attr_localizes_under_non_english() -> None:
     custom = BreakdownSensor(coord, "12h")
     # frame_label attribute is Italian…
     assert today.extra_state_attributes["frame_label"] == "Oggi"
-    assert custom.extra_state_attributes["frame_label"] == "Ultimi 12 ore"
+    assert custom.extra_state_attributes["frame_label"] == "Ultime 12 ore"
     # …but the entity_id slug stays English (locale-invariant id).
     assert today.entity_id.endswith("_today")
     assert custom.entity_id.endswith("_last_12_hours")

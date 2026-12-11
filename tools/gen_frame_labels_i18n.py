@@ -72,6 +72,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("ora", "ore"),
         "d": ("giorno", "giorni"),
         "w": ("settimana", "settimane"),
+        "tu": {
+            "m": ("Ultimo {n} {unit}", "Ultimi {n} {unit}"),
+            "h": ("Ultima {n} {unit}", "Ultime {n} {unit}"),
+            "d": ("Ultimo {n} {unit}", "Ultimi {n} {unit}"),
+            "w": ("Ultima {n} {unit}", "Ultime {n} {unit}"),
+        },
     },
     "de": {
         "t": "Letzte {n} {unit}",
@@ -82,11 +88,17 @@ CUSTOM: dict[str, dict] = {
         "tu": {"d": ("Letzter {n} {unit}", "Letzte {n} {unit}")},
     },
     "fr": {
-        "t": "Derniers {n} {unit}",
+        "t": "{n} derniers {unit}",
         "m": ("minute", "minutes"),
         "h": ("heure", "heures"),
         "d": ("jour", "jours"),
         "w": ("semaine", "semaines"),
+        "tu": {
+            "m": ("Dernière {n} {unit}", "{n} dernières {unit}"),
+            "h": ("Dernière {n} {unit}", "{n} dernières {unit}"),
+            "d": ("Dernier {n} {unit}", "{n} derniers {unit}"),
+            "w": ("Dernière {n} {unit}", "{n} dernières {unit}"),
+        },
     },
     "es": {
         "t": "Últimos {n} {unit}",
@@ -94,6 +106,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("hora", "horas"),
         "d": ("día", "días"),
         "w": ("semana", "semanas"),
+        "tu": {
+            "m": ("Último {unit}", "Últimos {n} {unit}"),
+            "h": ("Última {unit}", "Últimas {n} {unit}"),
+            "d": ("Último {unit}", "Últimos {n} {unit}"),
+            "w": ("Última {unit}", "Últimas {n} {unit}"),
+        },
     },
     "pt": {
         "t": "Últimos {n} {unit}",
@@ -101,6 +119,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("hora", "horas"),
         "d": ("dia", "dias"),
         "w": ("semana", "semanas"),
+        "tu": {
+            "m": ("Último {n} {unit}", "Últimos {n} {unit}"),
+            "h": ("Última {n} {unit}", "Últimas {n} {unit}"),
+            "d": ("Último {n} {unit}", "Últimos {n} {unit}"),
+            "w": ("Última {n} {unit}", "Últimas {n} {unit}"),
+        },
     },
     "nl": {
         "t": "Laatste {n} {unit}",
@@ -111,10 +135,16 @@ CUSTOM: dict[str, dict] = {
     },
     "pl": {
         "t": "Ostatnie {n} {unit}",
-        "m": ("minuta", "minut"),
-        "h": ("godzina", "godzin"),
+        "m": ("minuta", "min"),
+        "h": ("godzina", "godz."),
         "d": ("dzień", "dni"),
-        "w": ("tydzień", "tygodni"),
+        "w": ("tydzień", "tyg."),
+        "tu": {
+            "m": ("Ostatnia {n} {unit}", "Ostatnie {n} {unit}"),
+            "h": ("Ostatnia {n} {unit}", "Ostatnie {n} {unit}"),
+            "d": ("Ostatni {n} {unit}", "Ostatnie {n} {unit}"),
+            "w": ("Ostatni {n} {unit}", "Ostatnie {n} {unit}"),
+        },
     },
     "cs": {
         "t": "Posledních {n} {unit}",
@@ -122,6 +152,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("hodina", "hodin"),
         "d": ("den", "dní"),
         "w": ("týden", "týdnů"),
+        "tu": {
+            "m": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
+            "h": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
+            "d": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
+            "w": ("Poslední {n} {unit}", "Posledních {n} {unit}"),
+        },
     },
     "sk": {
         "t": "Posledných {n} {unit}",
@@ -129,6 +165,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("hodina", "hodín"),
         "d": ("deň", "dní"),
         "w": ("týždeň", "týždňov"),
+        "tu": {
+            "m": ("Posledná {n} {unit}", "Posledných {n} {unit}"),
+            "h": ("Posledná {n} {unit}", "Posledných {n} {unit}"),
+            "d": ("Posledný {n} {unit}", "Posledných {n} {unit}"),
+            "w": ("Posledný {n} {unit}", "Posledných {n} {unit}"),
+        },
     },
     "da": {
         "t": "Sidste {n} {unit}",
@@ -139,10 +181,16 @@ CUSTOM: dict[str, dict] = {
     },
     "sv": {
         "t": "Senaste {n} {unit}",
-        "m": ("minut", "minuter"),
-        "h": ("timme", "timmar"),
-        "d": ("dag", "dagar"),
-        "w": ("vecka", "veckor"),
+        "m": ("minuten", "minuterna"),
+        "h": ("timmen", "timmarna"),
+        "d": ("dagen", "dagarna"),
+        "w": ("veckan", "veckorna"),
+        "tu": {
+            "m": ("Senaste {unit}", "Senaste {n} {unit}"),
+            "h": ("Senaste {unit}", "Senaste {n} {unit}"),
+            "d": ("Senaste {unit}", "Senaste {n} {unit}"),
+            "w": ("Senaste {unit}", "Senaste {n} {unit}"),
+        },
     },
     "nb": {
         "t": "Siste {n} {unit}",
@@ -179,10 +227,16 @@ CUSTOM: dict[str, dict] = {
     },
     "ru": {
         "t": "Последние {n} {unit}",
-        "m": ("минута", "минут"),
-        "h": ("час", "часов"),
-        "d": ("день", "дней"),
-        "w": ("неделя", "недель"),
+        "m": ("минута", "мин"),
+        "h": ("час", "ч"),
+        "d": ("день", "дн."),
+        "w": ("неделя", "нед."),
+        "tu": {
+            "m": ("Последняя {n} {unit}", "Последние {n} {unit}"),
+            "h": ("Последний {n} {unit}", "Последние {n} {unit}"),
+            "d": ("Последний {n} {unit}", "Последние {n} {unit}"),
+            "w": ("Последняя {n} {unit}", "Последние {n} {unit}"),
+        },
     },
     "uk": {
         "t": "Останні {n} {unit}",
@@ -190,20 +244,38 @@ CUSTOM: dict[str, dict] = {
         "h": ("година", "годин"),
         "d": ("день", "днів"),
         "w": ("тиждень", "тижнів"),
+        "tu": {
+            "m": ("Остання {n} {unit}", "Останні {n} {unit}"),
+            "h": ("Остання {n} {unit}", "Останні {n} {unit}"),
+            "d": ("Останній {n} {unit}", "Останні {n} {unit}"),
+            "w": ("Останній {n} {unit}", "Останні {n} {unit}"),
+        },
     },
     "bg": {
-        "t": "Последни {n} {unit}",
+        "t": "Последните {n} {unit}",
         "m": ("минута", "минути"),
         "h": ("час", "часа"),
         "d": ("ден", "дни"),
         "w": ("седмица", "седмици"),
+        "tu": {
+            "m": ("Последната {n} {unit}", "Последните {n} {unit}"),
+            "h": ("Последния {n} {unit}", "Последните {n} {unit}"),
+            "d": ("Последния {n} {unit}", "Последните {n} {unit}"),
+            "w": ("Последната {n} {unit}", "Последните {n} {unit}"),
+        },
     },
     "hr": {
-        "t": "Posljednjih {n} {unit}",
+        "t": "Zadnjih {n} {unit}",
         "m": ("minuta", "minuta"),
         "h": ("sat", "sati"),
         "d": ("dan", "dana"),
         "w": ("tjedan", "tjedana"),
+        "tu": {
+            "m": ("Zadnja {n} {unit}", "Zadnjih {n} {unit}"),
+            "h": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
+            "d": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
+            "w": ("Zadnji {n} {unit}", "Zadnjih {n} {unit}"),
+        },
     },
     "ro": {
         "t": "Ultimele {n} {unit}",
@@ -211,6 +283,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("oră", "ore"),
         "d": ("zi", "zile"),
         "w": ("săptămână", "săptămâni"),
+        "tu": {
+            "m": ("Ultimul {n} {unit}", "Ultimele {n} {unit}"),
+            "h": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
+            "d": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
+            "w": ("Ultima {n} {unit}", "Ultimele {n} {unit}"),
+        },
     },
     "hu": {
         "t": "Utolsó {n} {unit}",
@@ -225,13 +303,25 @@ CUSTOM: dict[str, dict] = {
         "h": ("hora", "hores"),
         "d": ("dia", "dies"),
         "w": ("setmana", "setmanes"),
+        "tu": {
+            "m": ("Últim {n} {unit}", "Últims {n} {unit}"),
+            "h": ("Última {n} {unit}", "Últimes {n} {unit}"),
+            "d": ("Últim {n} {unit}", "Últims {n} {unit}"),
+            "w": ("Última {n} {unit}", "Últimes {n} {unit}"),
+        },
     },
     "lt": {
         "t": "Paskutinės {n} {unit}",
-        "m": ("minutė", "minučių"),
-        "h": ("valanda", "valandų"),
-        "d": ("diena", "dienų"),
-        "w": ("savaitė", "savaičių"),
+        "m": ("minutė", "minutės"),
+        "h": ("valanda", "valandos"),
+        "d": ("diena", "dienos"),
+        "w": ("savaitė", "savaitės"),
+        "tu": {
+            "m": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
+            "h": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
+            "d": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
+            "w": ("Paskutinė {n} {unit}", "Paskutinės {n} {unit}"),
+        },
     },
     "lv": {
         "t": "Pēdējās {n} {unit}",
@@ -239,6 +329,12 @@ CUSTOM: dict[str, dict] = {
         "h": ("stunda", "stundas"),
         "d": ("diena", "dienas"),
         "w": ("nedēļa", "nedēļas"),
+        "tu": {
+            "m": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
+            "h": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
+            "d": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
+            "w": ("Pēdējā {n} {unit}", "Pēdējās {n} {unit}"),
+        },
     },
     "tr": {
         "t": "Son {n} {unit}",
@@ -248,10 +344,10 @@ CUSTOM: dict[str, dict] = {
         "w": ("hafta", "hafta"),
     },
     "ja": {
-        "t": "直近{n}{unit}",
-        "m": ("分", "分"),
+        "t": "過去{n}{unit}",
+        "m": ("分間", "分間"),
         "h": ("時間", "時間"),
-        "d": ("日", "日"),
+        "d": ("日間", "日間"),
         "w": ("週間", "週間"),
     },
     "ko": {
@@ -262,14 +358,14 @@ CUSTOM: dict[str, dict] = {
         "w": ("주", "주"),
     },
     "zh-Hans": {
-        "t": "最近{n}{unit}",
+        "t": "过去 {n} {unit}",
         "m": ("分钟", "分钟"),
         "h": ("小时", "小时"),
         "d": ("天", "天"),
         "w": ("周", "周"),
     },
     "zh-Hant": {
-        "t": "最近{n}{unit}",
+        "t": "過去 {n} {unit}",
         "m": ("分鐘", "分鐘"),
         "h": ("小時", "小時"),
         "d": ("天", "天"),
