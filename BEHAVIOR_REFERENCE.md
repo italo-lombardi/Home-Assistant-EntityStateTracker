@@ -826,6 +826,30 @@ its last-changed timestamp to now, with no intra-day transition reconstruction
 (today's timeline cannot be rebuilt without recorded rows). A `recorder_off`
 Repair issue is raised (§10).
 
+### Known limitations
+
+**State names that fold together can be confused (fold collisions).** Config
+matching tolerates `_`-versus-space and case differences (a configured
+`not_home` finds the recorded `not home`). When two *different* real states fold
+to the same name, the match is only safe where the exact name is present:
+
+- Matching is resolved **per frame, against the state names present in that
+  window**. If a configured state's exact name is absent from a window and exactly
+  one fold-equal sibling is present, the configured state is read as that
+  sibling for that frame — so the same tracker can count a different real state
+  in different frames.
+- The self-heal that snaps a configured state onto its recorded spelling does
+  the same against the states seen so far: a configured state that has never been
+  recorded yet, with a fold-equal sibling already seen, is rewritten **permanently**
+  onto the sibling.
+- The live **in a tracked state** binary sensor compares by fold only, with no
+  exact-name preference, so on a collision it can read on while the percent and
+  duration sensors count that state as not tracked.
+
+These need two genuinely distinct states that differ only by case or `_`/space
+(an unusual entity). Avoid configuring such an entity by state name, or keep the
+exact spelling the entity reports.
+
 ---
 
 ## 10. Repair issues
