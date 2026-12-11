@@ -345,6 +345,10 @@ state seen** trigger is just a friendlier way to subscribe to it.
 
 ---
 
+## How it behaves
+
+**[BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md)** is the single source of truth for runtime behavior: how time-in-state is computed per frame, when each event fires and with what payload, restart/backfill, persistence, and failure handling. If the README and the reference disagree, the reference wins.
+
 ## Automation examples
 
 See **[AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md)** for ready-to-adapt YAML covering every feature: the four **named automation triggers** (at the top), `template` triggers on the today `percent` / `compliance_percent` attributes, reacting to the `compliant` and `in_a_tracked_state` binary sensors, catching new states via the `entity_state_tracker_new_state` event, reading `breakdown_pct` / `counts` / `avg_duration_seconds` off a breakdown sensor, and guarding on `has_gap` / `window_coverage` — plus Telegram/TTS channels and cooldown patterns.

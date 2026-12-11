@@ -4,7 +4,7 @@ How a tracker turns one entity's state history into time-in-state across its
 time frames — and exactly when each of the four automation events fires, with
 what payload. This is the runtime truth behind the events in the trigger picker
 and the numbers shown on the card. For ready-made automations that consume these
-events see [`AUTOMATION_EXAMPLES.md`](../../AUTOMATION_EXAMPLES.md).
+events see [`AUTOMATION_EXAMPLES.md`](AUTOMATION_EXAMPLES.md).
 
 Source of truth: `custom_components/entity_state_tracker/coordinator.py` (poll
 loop, edge emission, ledger folds, restart/backfill, frame-failure and
