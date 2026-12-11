@@ -52,6 +52,8 @@ The only real equivalent for state-duration in Home Assistant is the native `his
 
 ## Installation
 
+Requires **Home Assistant 2026.8** or newer.
+
 ### Marketplace (Recommended)
 
 HACS is built into Home Assistant as the **Marketplace** from 2026.11 onward — nothing extra to install.
@@ -322,7 +324,7 @@ The `tracker_id` is the tracker's config-entry id. You normally never type it by
 
 ## Named automation triggers
 
-> **Requires Home Assistant 2025.11 or newer** — the named triggers use the class-based trigger platform. (Older releases keep working via the `entity_state_tracker_new_state` bus event.)
+> The named triggers use Home Assistant's class-based trigger platform. The integration's minimum, **Home Assistant 2026.8**, already includes it.
 
 The integration ships **UI-discoverable automation triggers** — pick them in the
 automation editor's trigger list (each with its own icon) instead of typing a

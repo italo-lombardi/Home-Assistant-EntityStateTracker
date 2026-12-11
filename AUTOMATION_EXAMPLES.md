@@ -22,7 +22,7 @@ Ready-to-adapt automations for every feature. The examples use placeholder entit
 
 ## Named automation triggers
 
-> **Requires Home Assistant 2025.11 or newer** (the class-based trigger platform).
+> The named triggers need Home Assistant's class-based trigger platform, which the integration's minimum (**Home Assistant 2026.8**) includes.
 
 The integration ships **UI-discoverable triggers** — pick them from the automation editor's trigger list (each with its own icon) instead of typing a raw event string. Every trigger is scopeable to a single tracker (`config_entry_id`), and the per-frame ones to a single time frame (`frame`); leave the scope blank to fire for any tracker/frame. The payload is exposed as `{{ trigger.<field> }}`.
 
@@ -122,7 +122,7 @@ automation:
 
 | Kind | Trigger style | Notes |
 |------|---------------|-------|
-| New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file (HA 2025.11+) |
+| New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file |
 | Today's percentage (specific mode) | `numeric_state` | `sensor..._in_a_tracked_state_percent_today` |
 | Today's compliance (specific mode, target set) | `numeric_state` | `sensor..._compliance_today` |
 | Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant_<frame>` (one per enabled frame, e.g. `_compliant_today`), `on`/`off` |

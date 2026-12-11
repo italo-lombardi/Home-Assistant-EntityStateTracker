@@ -6,9 +6,10 @@ automation editor instead of typing a raw ``entity_state_tracker_*`` event
 string. Mirrors the sibling WashWise pattern and HA core's ``moon`` example.
 
 Requires the HA class-based Trigger platform (``async_attach_runner`` surface),
-which landed in HA Core 2025.11.0 — the integration's enforced min version
-(``hacs.json``). HA auto-discovers this module and ``triggers.yaml`` by presence;
-there is no registration step in ``__init__.py``.
+which landed in HA Core 2025.11.0. The integration's enforced minimum is
+2026.8.0 (``hacs.json``), so it is always present. HA auto-discovers this module
+and ``triggers.yaml`` by presence; there is no registration step in
+``__init__.py``.
 
 Each trigger is a thin relay over a bus event the coordinator already fires: it
 subscribes, filters by the optional entry/frame scope carried in the event
