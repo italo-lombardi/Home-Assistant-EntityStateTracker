@@ -355,3 +355,20 @@ test("editor: picking the only tracker writes tracker_id and its frames", () => 
     frames: ["today"],
   });
 });
+
+test("render: `frames: today` (YAML string) shows only that frame (P-13)", () => {
+  const hass = makeHass();
+  hass.states["sensor.t_duration_7d"] = st("60", {
+    frame: "7d",
+    source_entity: SOURCE,
+    window_seconds: 7200,
+    unaccounted_seconds: 0,
+  });
+  hass.entities["sensor.t_duration_7d"] = {
+    device_id: DEV,
+    translation_key: "duration",
+  };
+  const c = card(hass, { tracker_id: "entry1", frames: "7d" });
+  const shown = c._framesToShow(c._trackerSensors()).map((s) => s.frame);
+  assert.deepEqual(shown, ["7d"]);
+});

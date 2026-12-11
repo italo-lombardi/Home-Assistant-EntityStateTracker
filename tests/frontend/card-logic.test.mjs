@@ -377,3 +377,10 @@ test("fmtDuration: rounding never crosses a unit boundary (P-12)", () => {
   assert.equal(fmtDuration(null), "—");
   assert.equal(fmtDuration(-5), "0 s");
 });
+
+test("selectedFrames: a single `frames: today` string counts as one frame (P-13)", () => {
+  assert.deepEqual(selectedFrames({ frames: "today" }), ["today"]);
+  assert.deepEqual(selectedFrames({ frames: "12h", frame: "today" }), ["12h"]);
+  // An explicit empty list still means all frames and ignores legacy `frame`.
+  assert.deepEqual(selectedFrames({ frames: [], frame: "today" }), []);
+});

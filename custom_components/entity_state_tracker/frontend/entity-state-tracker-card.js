@@ -166,17 +166,15 @@ function sortStates(states) {
   });
 }
 
-// Effective frame selection for a card config: the `frames` array, or the legacy
-// single `frame` string, ordered by frameOrderIndex. Empty = all frames. Shared by
+// Effective frame selection for a card config: the `frames` array (a single
+// `frames: today` string counts as one frame), or the legacy single `frame`
+// string, ordered by frameOrderIndex. Empty = all frames. Shared by
 // the card renderer and the editor so the two never drift. Exported for unit
 // tests (harmless in-browser named export) — the "keep custom keys" behaviour
 // has no other runnable guard.
 export function selectedFrames(config) {
-  const raw = Array.isArray(config.frames)
-    ? config.frames
-    : config.frame
-      ? [config.frame]
-      : [];
+  const pick = config.frames ?? config.frame;
+  const raw = Array.isArray(pick) ? pick : pick ? [pick] : [];
   // Keep every configured frame (predefined OR custom), ordered. Not an
   // allowlist — a custom key the user enabled must survive here.
   return [...raw].sort((a, b) => frameOrderIndex(a) - frameOrderIndex(b));
