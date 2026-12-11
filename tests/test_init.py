@@ -604,8 +604,8 @@ async def test_install_card_warns_and_pops_when_js_missing(
     assert _CARD_INSTALLED_KEY not in hass.data[DOMAIN]
 
 
-async def test_install_card_registers_static_path(hass: HomeAssistant) -> None:
-    """Happy path registers the static path and the Lovelace resource."""
+async def test_install_card_registers_resource(hass: HomeAssistant) -> None:
+    """Happy path registers the Lovelace resource; the route is async_setup's."""
     hass.data.setdefault(DOMAIN, {})
     mock_http = MagicMock()
     mock_http.async_register_static_paths = AsyncMock()
@@ -624,36 +624,46 @@ async def test_install_card_registers_static_path(hass: HomeAssistant) -> None:
     ):
         await _async_install_card(hass)
 
-    mock_http.async_register_static_paths.assert_awaited_once()
+    mock_http.async_register_static_paths.assert_not_called()
     mock_register.assert_awaited_once()
     assert hass.data[DOMAIN][_CARD_INSTALLED_KEY] == "1.0.0"
 
 
-async def test_install_card_static_path_already_registered(hass: HomeAssistant) -> None:
-    """A duplicate static-path registration is swallowed (debug log)."""
-    hass.data.setdefault(DOMAIN, {})
+async def test_async_setup_serves_card_without_entries(hass: HomeAssistant) -> None:
+    """G-07: the card route exists from integration load, with zero entries.
+
+    The Lovelace resource persists across restarts, so registering the route
+    only after a successful first refresh 404s the card while entries retry.
+    """
     mock_http = MagicMock()
-    mock_http.async_register_static_paths = AsyncMock(
-        side_effect=RuntimeError("already registered")
-    )
+    mock_http.async_register_static_paths = AsyncMock()
     hass.http = mock_http
 
-    with (
-        patch(
-            "custom_components.entity_state_tracker._get_version",
-            return_value="1.0.0",
-        ),
-        patch("pathlib.Path.exists", return_value=True),
-        patch(
-            "custom_components.entity_state_tracker._async_register_lovelace_resource",
-            new=AsyncMock(),
-        ) as mock_register,
-    ):
-        await _async_install_card(hass)
+    assert await async_setup(hass, {})
 
-    # Static-path failure is non-fatal; resource registration still runs.
-    mock_register.assert_awaited_once()
-    assert hass.data[DOMAIN][_CARD_INSTALLED_KEY] == "1.0.0"
+    (configs,) = mock_http.async_register_static_paths.await_args.args
+    assert [c.url_path for c in configs] == [CARD_URL]
+    assert configs[0].path.endswith(f"frontend/{CARD_FILENAME}")
+
+
+async def test_async_setup_survives_static_path_failure(
+    hass: HomeAssistant, caplog
+) -> None:
+    """A static-path failure is logged, never fails the integration."""
+    mock_http = MagicMock()
+    mock_http.async_register_static_paths = AsyncMock(side_effect=RuntimeError("x"))
+    hass.http = mock_http
+
+    with caplog.at_level(logging.WARNING):
+        assert await async_setup(hass, {})
+
+    assert "Could not serve card" in caplog.text
+
+
+async def test_async_setup_without_http(hass: HomeAssistant) -> None:
+    """http is only an after_dependency; its absence is tolerated."""
+    hass.http = None
+    assert await async_setup(hass, {})
 
 
 async def test_install_card_pops_key_on_register_failure(

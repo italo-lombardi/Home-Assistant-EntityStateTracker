@@ -50,6 +50,18 @@ def _get_version() -> str:
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Entity State Tracker integration."""
     await _async_purge_orphaned_storage(hass)
+    # Serve the card JS from integration load, not from the first successful
+    # entry setup: the Lovelace resource persists in .storage, so a route that
+    # only exists after a first refresh 404s while entries retry/fail (G-07).
+    # http is only an after_dependency, so it may be absent.
+    if hass.http is not None:
+        source = Path(__file__).parent / "frontend" / CARD_FILENAME
+        try:
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(CARD_URL, str(source), True)]
+            )
+        except Exception:  # cosmetic: must never fail the integration
+            _LOGGER.warning("Could not serve card at %s", CARD_URL, exc_info=True)
     return True
 
 
@@ -186,7 +198,7 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
 
 
 async def _async_install_card(hass: HomeAssistant) -> None:
-    """Serve card JS from component dir and register as Lovelace resource."""
+    """Register the card JS (served from async_setup) as a Lovelace resource."""
     domain_data = hass.data.setdefault(DOMAIN, {})
     version = await hass.async_add_executor_job(_get_version)
     if domain_data.get(_CARD_INSTALLED_KEY) == version:
@@ -194,8 +206,7 @@ async def _async_install_card(hass: HomeAssistant) -> None:
 
     # Claim the slot before proceeding so concurrent entry setups skip this
     # block. Two racing callers may both read version before either claims, but
-    # static-path registration and Lovelace resource update are both idempotent
-    # so a duplicate run is harmless.
+    # the Lovelace resource update is idempotent so a duplicate run is harmless.
     domain_data[_CARD_INSTALLED_KEY] = version
 
     source = Path(__file__).parent / "frontend" / CARD_FILENAME
@@ -203,13 +214,6 @@ async def _async_install_card(hass: HomeAssistant) -> None:
         _LOGGER.warning("Card JS not found at %s", source)
         domain_data.pop(_CARD_INSTALLED_KEY, None)
         return
-
-    try:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(CARD_URL, str(source), True)]
-        )
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("Static path %s already registered", CARD_URL)
 
     try:
         await _async_register_lovelace_resource(hass, version)

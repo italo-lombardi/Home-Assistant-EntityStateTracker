@@ -1019,11 +1019,10 @@ backfill, and starts edge detection from scratch (§6 Invariant A), and the
 | Edit target states or threshold | Same: retroactive, read-time. Clearing the threshold field removes the threshold: the per-frame Compliant binary sensors are no longer created and are disabled as orphans (history kept, §13). States that resolve to nothing (e.g. `___`) are rejected. The options flow cannot turn compliance on or off. After a validation error the form keeps what you typed. |
 | Change `min_state_duration` | On the reload the daily ledger is cleared and rebuilt from the recorder with the new threshold. Days older than the recorder's retention cannot be rebuilt; they are lost and refill over time (§8). |
 
-**Setup.** Each entry setup also registers the Lovelace card: a static path for
-the card file, plus a Lovelace resource entry when dashboards use storage mode.
-Both are idempotent. With YAML-mode resources the resource is not created; a log
-line gives the URL to add by hand. A failure there is logged and never fails the
-tracker.
+**Setup.** Each entry setup also registers the Lovelace card as a Lovelace
+resource entry when dashboards use storage mode. This is idempotent. With
+YAML-mode resources the resource is not created; a log line gives the URL to
+add by hand. A failure there is logged and never fails the tracker.
 
 **Unload.** Clears the tracker's `frame_compute_failed` issues, then unloads
 its platforms.
@@ -1035,7 +1034,9 @@ the entities and device.
 **Integration load.** Once per HA start, every `.storage` file whose name
 starts with `entity_state_tracker.` and does not end in a current entry id is
 deleted. This cleans up ledgers left behind by versions ≤ 0.1.6, which did not
-delete them.
+delete them. The card file's static path is also registered here, so the card
+URL is served even while no tracker has finished setup. A failure there is
+logged and never fails the integration.
 
 ---
 
