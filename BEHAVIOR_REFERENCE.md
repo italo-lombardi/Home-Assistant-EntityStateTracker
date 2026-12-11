@@ -985,11 +985,15 @@ Rendered by the **Home Assistant frontend**, so it follows **each user's
 profile language** (falling back to the server language):
 
 - config and options flow text — titles, field labels, descriptions, errors and
-  the mode, frame and custom-unit selector options;
+  the mode menu (`config.step.mode.menu_options`) and the frame and custom-unit
+  selector options;
 - named trigger names, descriptions and scope-field labels;
 - Repair issue titles and text;
 - the card's own text (headings, legend, tooltips, editor, the "sensors
-  unavailable" message), with the locale's plural forms for counts.
+  unavailable" message), with the locale's plural forms for counts, and its
+  dates and clock times (formatted by `Intl` from the language tag itself); a
+  language change re-renders the card, and card config errors use the language
+  even before the card has received hass.
   Lookup goes exact language → script/base (`zh-TW` → `zh-Hant`, `pt-BR` → `pt`,
   `nn`/`no` → `nb`) → English.
 

@@ -134,6 +134,12 @@ test("shouldUpdate: device or entity registry change re-renders (F-41)", () => {
   assert.equal(updates(card(reg), old), true);
 });
 
+test("shouldUpdate: a language change re-renders", () => {
+  const old = { ...makeHass(), locale: { language: "en" } };
+  assert.equal(updates(card({ ...old, locale: { language: "de" } }), old), true);
+  assert.equal(updates(card({ ...old, locale: { language: "en" } }), old), false);
+});
+
 test("shouldUpdate: an unrelated entity change does not re-render", () => {
   const old = makeHass();
   const c = card(withState(old, "light.unrelated", st("on")));
@@ -315,6 +321,25 @@ test("render: profile time_zone 'local' uses the browser zone", () => {
   // server zone was NOT used.
   const server = fmtDate(iso, "Asia/Tokyo");
   if (browser !== server) assert.ok(!out.includes(`since ${server}`), out);
+});
+
+test("render: dates and clock times follow the HA language, not the browser's", () => {
+  const out = card(
+    gapHass({ time_zone: "Europe/Rome" }, { language: "de" })
+  ).render().__html;
+  const iso = "2026-03-01T00:00:00+01:00";
+  const de = fmtDate(iso, "Europe/Rome", "de");
+  assert.notEqual(de, fmtDate(iso, "Europe/Rome", "en"));
+  assert.ok(out.includes(de), out);
+
+  const now = new Date();
+  const hass = makeHass();
+  hass.locale = { language: "ko" };
+  hass.states[SOURCE] = { ...hass.states[SOURCE], last_changed: now.toISOString() };
+  const html = card(hass).render().__html;
+  const clock = (l) => now.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+  assert.ok(html.includes(clock("ko")), html);
+  assert.ok(!html.includes(clock("en")), html);
 });
 
 // --- G-06: editor tracker <select> has an empty placeholder -----------------
