@@ -350,3 +350,20 @@ def test_zone_label_map_drops_ambiguous_fold() -> None:
     # All three normalize identically; the 3rd exercises the already-seen arc.
     zmap = zone_label_map(["not home", "not_home", "NOT HOME"])
     assert normalize_state("not home") not in zmap
+
+
+def test_parse_custom_frame_rejects_non_ascii_digits() -> None:
+    """P-05: "1٢h" (Arabic-Indic 2) must not parse as 12h — it would be a
+    distinct key/unique_id with the same label and slug as the real 12h."""
+    assert parse_custom_frame("1٢h") is None
+    assert parse_custom_frame("١h") is None
+
+
+def test_strip_prefix_is_whole_word() -> None:
+    """G-05: only the whole-word integration name is stripped from a title."""
+    assert tracker_device_name("Entity State Trackers Kitchen") == (
+        "Entity State Tracker — Entity State Trackers Kitchen"
+    )
+    assert tracker_device_name("Entity State Tracker: Kitchen") == (
+        "Entity State Tracker — Kitchen"
+    )

@@ -925,7 +925,7 @@ backfill, and starts edge detection from scratch (§6 Invariant A), and the
 | Turn a frame off, or remove a custom frame | Its entities are **disabled** (`disabled_by: integration`), never removed, so their recorder history and long-term statistics survive. An entity you disabled yourself is left alone. Any `frame_compute_failed` issue for the frame clears. |
 | Add custom frames | A looping step: each submit adds one amount + unit. Tick "add another" to add more; submitting without it, or with an empty amount, saves. A key that exactly equals a built-in key turns on that built-in instead (fold rule, §1). |
 | Edit tracked states (specific mode) | Applies retroactively to every frame, because the ledger stores every state and the tracked set is only a read-time filter. Entered values are snapped to the source's real recorded state names. |
-| Edit target states or threshold | Same: retroactive, read-time. The options flow cannot clear a threshold once set, and cannot turn compliance on or off. |
+| Edit target states or threshold | Same: retroactive, read-time. Clearing the threshold field removes the threshold: the per-frame Compliant binary sensors are no longer created and are disabled as orphans (history kept, §13). States that resolve to nothing (e.g. `___`) are rejected. The options flow cannot turn compliance on or off. After a validation error the form keeps what you typed. |
 | Change `min_state_duration` | On the reload the daily ledger is cleared and rebuilt from the recorder with the new threshold. Days older than the recorder's retention cannot be rebuilt; they are lost and refill over time (§8). |
 
 **Setup.** Each entry setup also registers the Lovelace card: a static path for

@@ -276,7 +276,11 @@ def _apply_custom_add(
       would otherwise read as "nothing happened").
     - ``("added", key)`` — a new custom frame was enabled (``detail`` = its key).
     """
-    magnitude = int(user_input.get("custom_magnitude") or 0)
+    raw = user_input.get("custom_magnitude") or 0
+    if raw != int(raw):
+        # 0.5 must not floor to 0 (the loop terminator) and end the flow silently.
+        return "error", "invalid_custom_frame"
+    magnitude = int(raw)
     if magnitude < 1:
         return "empty", None  # loop terminator
     key = compose_frame_key(magnitude, user_input.get("custom_unit", "h"))
@@ -579,17 +583,26 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             raw = [s for s in user_input.get(CONF_STATES, []) if s.strip()]
-            if not raw:
+            # Snap each selected/typed state to the string the entity really
+            # emits: a recorded state wins; else a typed zone reference resolves
+            # to its emitted state (person/device_tracker only). Emptiness is
+            # judged AFTER resolving: "___" survives strip() but resolves to
+            # nothing (F-30).
+            entity_id = self._data[_KEY_ENTITY]
+            resolved = (
+                _resolve_states(
+                    self.hass,
+                    entity_id,
+                    raw,
+                    await _async_seen_states(self.hass, entity_id),
+                )
+                if raw
+                else []
+            )
+            if not resolved:
                 errors[CONF_STATES] = "no_states_selected"
             else:
-                # Snap each selected/typed state to the string the entity really
-                # emits: a recorded state wins; else a typed zone reference
-                # resolves to its emitted state (person/device_tracker only).
-                entity_id = self._data[_KEY_ENTITY]
-                seen = await _async_seen_states(self.hass, entity_id)
-                self._data[_KEY_STATES] = _resolve_states(
-                    self.hass, entity_id, raw, seen
-                )
+                self._data[_KEY_STATES] = resolved
                 if user_input.get(CONF_ENABLE_COMPLIANCE):
                     return await self.async_step_compliance()
                 return await self.async_step_frames()
@@ -623,16 +636,24 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
             raw = [s for s in user_input.get(CONF_TARGET, []) if s.strip()]
             threshold = user_input.get(CONF_TARGET_THRESHOLD)
             # The threshold selector already clamps to 0–100; only presence matters.
-            if not raw:
+            # Target states have the same separator-mismatch class as tracked
+            # states — snap them to real emitted states too; judge emptiness on
+            # the resolved list (F-30).
+            entity_id = self._data[_KEY_ENTITY]
+            resolved = (
+                _resolve_states(
+                    self.hass,
+                    entity_id,
+                    raw,
+                    await _async_seen_states(self.hass, entity_id),
+                )
+                if raw
+                else []
+            )
+            if not resolved:
                 errors[CONF_TARGET] = "no_target_selected"
             else:
-                # Target states have the same separator-mismatch class as tracked
-                # states — snap them to real emitted states too.
-                entity_id = self._data[_KEY_ENTITY]
-                seen = await _async_seen_states(self.hass, entity_id)
-                self._data[CONF_TARGET] = _resolve_states(
-                    self.hass, entity_id, raw, seen
-                )
+                self._data[CONF_TARGET] = resolved
                 if threshold is not None:
                     self._data[CONF_TARGET_THRESHOLD] = threshold
                 return await self.async_step_frames()
@@ -824,25 +845,28 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
 
             if tracked:  # specific mode: tracked states are editable + required
                 raw = [s for s in user_input.get(CONF_STATES, []) if s.strip()]
-                if not raw:
+                resolved = _resolve_states(self.hass, source_entity, raw, seen)
+                if not resolved:  # judged after resolving (F-30)
                     errors[CONF_STATES] = "no_states_selected"
                 else:
-                    options[CONF_STATES] = _resolve_states(
-                        self.hass, source_entity, raw, seen
-                    )
+                    options[CONF_STATES] = resolved
 
             if has_compliance:
                 raw_target = [s for s in user_input.get(CONF_TARGET, []) if s.strip()]
                 threshold = user_input.get(CONF_TARGET_THRESHOLD)
                 # The threshold selector already clamps to 0–100.
-                if not raw_target:
+                resolved_target = _resolve_states(
+                    self.hass, source_entity, raw_target, seen
+                )
+                if not resolved_target:  # judged after resolving (F-30)
                     errors[CONF_TARGET] = "no_target_selected"
                 else:
-                    options[CONF_TARGET] = _resolve_states(
-                        self.hass, source_entity, raw_target, seen
-                    )
-                    if threshold is not None:
-                        options[CONF_TARGET_THRESHOLD] = threshold
+                    options[CONF_TARGET] = resolved_target
+                    # Always written, None when the field was cleared: options
+                    # override data in the {**data, **options} merge, so an
+                    # absent key would resurface the create-time threshold and
+                    # the threshold could never be removed (F-08).
+                    options[CONF_TARGET_THRESHOLD] = threshold
 
             if not errors:
                 if user_input.get("add_custom_frames"):
@@ -895,17 +919,24 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
             ] = _target_selector(
                 target_options, _live_zone_names(self.hass, current[CONF_ENTITY])
             )
-            default_threshold = current.get(CONF_TARGET_THRESHOLD)
-            threshold_key = (
-                vol.Optional(CONF_TARGET_THRESHOLD, default=default_threshold)
-                if default_threshold is not None
-                else vol.Optional(CONF_TARGET_THRESHOLD)
-            )
-            schema[threshold_key] = _threshold_selector()
+            # suggested_value, not default: a default is re-injected by
+            # voluptuous when the user empties the field, so clearing would
+            # silently keep the old threshold (F-08).
+            schema[
+                vol.Optional(
+                    CONF_TARGET_THRESHOLD,
+                    description={"suggested_value": current.get(CONF_TARGET_THRESHOLD)},
+                )
+            ] = _threshold_selector()
 
+        data_schema = vol.Schema(schema)
+        if user_input is not None:
+            # Re-render after a validation error with what the user typed, not
+            # the stored values, so their other edits survive (P-10).
+            data_schema = self.add_suggested_values_to_schema(data_schema, user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(schema),
+            data_schema=data_schema,
             errors=errors,
         )
 

@@ -58,7 +58,7 @@ _FRAME_UNIT_WORD: dict[str, str] = {
 }
 # Magnitude is a positive integer with NO leading zero (so "012h" never aliases
 # "12h" into a duplicate key via a hand-edited store); unit is one of m/h/d/w.
-_CUSTOM_FRAME_RE = re.compile(r"^([1-9]\d*)([mhdw])$")
+_CUSTOM_FRAME_RE = re.compile(r"^([1-9][0-9]*)([mhdw])$")  # ASCII only (P-05)
 _CUSTOM_FRAME_MIN_SECONDS = int(SCAN_INTERVAL.total_seconds())  # 60s — one poll
 _CUSTOM_FRAME_MAX_SECONDS = CUSTOM_FRAME_MAX_DAYS * 86400  # 365d
 
@@ -145,7 +145,16 @@ def _strip_integration_prefix(label: str) -> str:
     stripped = label.strip()
     prefix = "entity state tracker"
     low = stripped.lower()
-    if low.startswith(prefix):
+    # Whole-word prefix only: "Entity State Trackers X" is the user's own name,
+    # not our prefix + "s X" (G-05).
+    if low.startswith(prefix) and low[len(prefix) : len(prefix) + 1] in (
+        "",
+        " ",
+        "-",
+        "—",
+        "–",
+        ":",
+    ):
         rest = stripped[len(prefix) :].lstrip(" -—–:")
         if rest:
             return rest

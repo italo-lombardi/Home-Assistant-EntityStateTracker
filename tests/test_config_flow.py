@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+import voluptuous as vol
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.const import CONF_NAME, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -14,6 +15,7 @@ from custom_components.entity_state_tracker.config_flow import (
     _SEEN_PREFILL_CAP,
     EntityStateTrackerConfigFlow,
     EntityStateTrackerOptionsFlow,
+    _apply_custom_add,
     _async_seen_states,
     _resolve_state,
     _resolve_states,
@@ -886,7 +888,68 @@ async def test_options_compliance_no_threshold_default(hass: HomeAssistant) -> N
     )
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_TARGET] == ["heat"]
-    assert CONF_TARGET_THRESHOLD not in result["data"]
+    assert result["data"][CONF_TARGET_THRESHOLD] is None
+
+
+async def test_options_clear_stored_threshold(hass: HomeAssistant) -> None:
+    """F-08: a threshold stored at create time (entry.data) can be cleared in
+    options — the saved None overrides data in the {**data, **options} merge,
+    and the field is a suggestion, not a default voluptuous re-injects."""
+    entry = _entry(
+        **{
+            CONF_ENABLE_COMPLIANCE: True,
+            CONF_TARGET: ["heat"],
+            CONF_TARGET_THRESHOLD: 80,
+        }
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    key = next(
+        k
+        for k in result["data_schema"].schema
+        if str(k.schema) == CONF_TARGET_THRESHOLD
+    )
+    assert key.description == {"suggested_value": 80}
+    assert key.default is vol.UNDEFINED
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input("today", **{CONF_TARGET: ["heat"], CONF_STATES: ["heat"]}),
+    )
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    merged = {**entry.data, **entry.options}
+    assert merged[CONF_TARGET_THRESHOLD] is None
+
+
+async def test_states_resolving_to_nothing_are_rejected(hass: HomeAssistant) -> None:
+    """F-30: '___' survives strip() but resolves to no state — reject it in the
+    options flow instead of saving an empty tracked set."""
+    entry = _entry(**{CONF_ENABLE_COMPLIANCE: True, CONF_TARGET: ["heat"]})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input("today", **{CONF_TARGET: ["___"], CONF_STATES: ["___"]}),
+    )
+    assert result["step_id"] == "init"
+    assert result["errors"] == {
+        CONF_STATES: "no_states_selected",
+        CONF_TARGET: "no_target_selected",
+    }
+
+
+async def test_options_error_rerender_keeps_user_edits(hass: HomeAssistant) -> None:
+    """P-10: after a validation error the form is re-shown with what the user
+    typed (suggested values), not the stored values."""
+    entry = _entry(**{CONF_ENABLE_COMPLIANCE: True, CONF_TARGET: ["heat"]})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input("today", **{CONF_TARGET: [], CONF_STATES: ["heat", "cool"]}),
+    )
+    assert result["errors"] == {CONF_TARGET: "no_target_selected"}
+    key = next(k for k in result["data_schema"].schema if str(k.schema) == CONF_STATES)
+    assert key.description["suggested_value"] == ["heat", "cool"]
 
 
 async def test_options_compliance_empty_target_error(hass: HomeAssistant) -> None:
@@ -1437,3 +1500,16 @@ async def test_options_custom_loop_notice_text(hass: HomeAssistant) -> None:
     ph = result["description_placeholders"]
     assert "matches a built-in frame" in ph["notice"], ph
     assert ph["count"] == "1", ph  # only the 12h custom counted, not the 24h fold
+
+
+def test_apply_custom_add_rejects_fractional_magnitude() -> None:
+    """P-09: 0.5 / 1.5 is an error, not floored (0.5 → 0 would end the loop)."""
+    for raw in (0.5, 1.5):
+        flags: dict[str, bool] = {}
+        assert _apply_custom_add(
+            flags, {"custom_magnitude": raw, "custom_unit": "h"}
+        ) == (
+            "error",
+            "invalid_custom_frame",
+        )
+        assert flags == {}
