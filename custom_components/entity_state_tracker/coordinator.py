@@ -281,6 +281,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         self._reconcile_min_state_duration(self._ledger)
         await self._async_backfill()
+        # Rebuild the open visit's span from the recorder BEFORE the first refresh:
+        # a restored anchor older than the recorder's rows (a state change while HA
+        # was down or booting) would otherwise be painted over by the overlay.
+        await self._async_replay_recorder_gap()
         # Backfill populates ledger.daily with the real recorded state names on a
         # fresh install — states the pre-backfill seed (line above) could not know.
         # Union them into _seen so the heal below snaps against them on the FIRST
@@ -294,8 +298,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # boot and rewrites the entry only when something actually changed.
         self._heal_config_states()
 
-    @callback
-    def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
+    async def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
         """Wire the live state-change subscription (runs at HA start).
 
         The canceller is owned solely by :meth:`async_shutdown` (itself an
@@ -305,9 +308,22 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         canceller again, raising ``ValueError: list.remove(x): x not in list``
         and aborting the unload, which strands the reloaded entities.
         """
+        self._seed_open_visit()
+        # Whatever the entity did between the load-time replay and now (a boot-time
+        # unavailable blip) is in the recorder: fold it before the live catch-up.
+        # Best effort — a failed query leaves the live catch-up below to cover it.
+        try:
+            await self._async_replay_recorder_gap()
+        except (HomeAssistantError, OSError, SQLAlchemyError) as err:
+            _LOGGER.warning(
+                "Entity State Tracker: %s recorder replay at start failed: %s",
+                self.entity_id,
+                err,
+            )
+        if self._shutdown_requested:  # unloaded while the query was in flight
+            return
         # Reconcile and subscribe in ONE synchronous section: no await between
         # them, so no state change can land in the gap and be lost.
-        self._seed_open_visit()
         self._reconcile_live_state()
         self._unsub_state = async_track_state_change_event(
             self.hass, [self.entity_id], self._handle_state_change
@@ -318,6 +334,48 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # visit is anchored (the seed's zero-second slice makes the live state show
         # at once). Before F-04 an attribute-only update happened to do this.
         self._debouncer.async_schedule_call()
+
+    async def _async_replay_recorder_gap(self) -> None:
+        """Fold the entity's recorded changes since the stored anchor (restart).
+
+        The anchor (``last_state`` @ ``last_changed_ts``) is the open visit. While
+        HA was down or booting the entity can leave that state and come back
+        (``on`` → ``unavailable`` → ``on``): comparing only the state at start sees
+        no change, so the whole span would be booked to the stale state. The
+        recorder has the rows — replay each real change after the anchor through
+        :meth:`_apply_transition` (counts, ``_seen``, ``min_state_duration``, the
+        split at local midnights), exactly as the live handler would have. A
+        trailing ``unavailable`` row is the shutdown marker, not a visit (R4), and
+        is dropped like backfill does while the entity is still absent or unavailable.
+        Rows are read from the anchor on, so the
+        head baked up to ``_head_end`` is never re-read. Recorder off → no-op; a
+        recorder lagging behind the live state is caught up by
+        :meth:`_reconcile_live_state`.
+        """
+        ledger = self._ledger
+        anchor = _parse_ts(ledger.last_changed_ts) if ledger else None
+        now = dt_util.utcnow()
+        if ledger is None or ledger.last_state is None or anchor is None:
+            return
+        if anchor >= now:
+            return
+        rows = await query_recorder(self.hass, self.entity_id, anchor, now)
+        if not rows or self._shutdown_requested:
+            return
+        # A trailing ``unavailable`` row is HA's shutdown marker only while the
+        # entity is still absent/unavailable; once it is live again that row is a
+        # real gap the recorder has not yet followed up (commit lag) — keep it.
+        live = self.hass.states.get(self.entity_id)
+        if live is None or live.state.lower() == "unavailable":
+            rows = carry_forward_states(rows)
+        for row in rows:
+            # The recorder's synthetic start-time row sits AT the anchor (it is the
+            # open visit itself); only later rows are changes.
+            when = row.last_changed
+            name = row.state.lower()
+            if when <= anchor or name == ledger.last_state:
+                continue
+            self._apply_transition(ledger, name, when)
 
     @callback
     def _reconcile_live_state(self) -> None:
@@ -332,8 +390,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         Same state → untouched. Different → fold ``[stale ts, max(stale ts,
         live.last_changed))`` to the stale state and re-anchor at the live state,
         through :meth:`_apply_transition` (so ``_seen``/first-seen/stamps behave as
-        for an event). No live state (entity absent) → today's behaviour. Flaps
-        between the stale anchor and ``live.last_changed`` are invisible here.
+        for an event). No live state (entity absent) → today's behaviour. Changes
+        between the stale anchor and ``live.last_changed`` were already folded
+        from the recorder by :meth:`_async_replay_recorder_gap`; only what it
+        had not committed yet is invisible here.
         """
         ledger = self._ledger
         live = self.hass.states.get(self.entity_id)

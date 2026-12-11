@@ -3190,7 +3190,7 @@ def ec35_config_heal_rewrites_drifted_states():
     path is also unit-covered by test_heal_fires_on_fresh_install_via_first_refresh.)
 
     HARNESS RACE (fixed): run while HA was still STARTING (smoke launched right
-    after a manual relaunch, before EVENT_HOMEASSISTANT_STARTED), the new tracker
+    after a manual relaunch, before the start event), the new tracker
     subscribes only at start, so the entity's "train station" -> "not_home" change
     lands BEFORE the subscription and never reaches the ledger. The pre-kill gate
     then timed out, was ignored, and the kill/relaunch healed nothing. So: wait

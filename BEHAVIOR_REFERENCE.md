@@ -787,20 +787,37 @@ ledger: it is recomputed fresh from the recorder every tick. An open visit's
 pre-boundary tail is carried into closed days at read time only (§4), so the
 eventual real fold can't double-count it.
 
-**Catching up at start.** The live subscription is wired once Home Assistant has
-*started* (not at core start), and only sees changes from then on. At that
-moment, in the same step as the subscription (nothing can land between them), the
-restored open visit is reconciled with the entity's current state. If they match,
-nothing is touched. If they differ, the time from the stored anchor up to the live
-state's own `last_changed` is credited to the stored (stale) state, and the anchor
-moves to the live state — through the same path as a live transition, so a state
-first seen here is recorded as seen and, in all-states mode, announced like any
-other new state. An entity that is absent at start keeps the stored anchor. State
-changes made *between* the stored anchor and the live state's `last_changed`
-(flaps while Home Assistant was down or booting, before it was *started*) are not
-visible to this step: that whole span is credited to the stale state, and any
-intermediate states are lost from the closed-day ledger (the recorder still has
-them, so open-day frames read them correctly until the day closes).
+**Catching up at start.** The restored open visit (the stored `last_state` and
+its anchor) can be stale: the entity may have left that state and come back while
+Home Assistant was down or booting (`on` → `unavailable` → `on`), and comparing
+only the state at start would see no change and book the whole span to the stale
+state. So the span from the anchor to now is **rebuilt from the recorder**, at
+setup (before the first refresh) and again at Home Assistant start: every real
+state change the recorder holds after the anchor goes through the same path as a
+live transition (`_apply_transition`) — the elapsed time is credited to the state
+it was spent in, split at local midnights and counted once on the day each visit
+began, the `min_state_duration` glitch rule applies, a state first seen is
+recorded as seen and, in all-states mode, announced — and the anchor lands on the
+last recorded change. Rows are read from the anchor on, so the head baked up to
+`_head_end` is never re-read, and days the backfill already rebuilt are never
+added twice. A trailing `unavailable` row is HA's shutdown marker, not a visit, and
+is ignored while the entity is still absent or unavailable (the steady entity
+carries forward, §4); once the entity is live again that row is a real gap and is
+kept. A recorder that is off, or whose query fails at start, leaves this step out.
+
+The live subscription is wired when Home Assistant **starts** (`async_at_start`:
+the start event, or at once if it is already starting or running), and only sees
+changes from then on. In the same synchronous step as the subscription (nothing
+can land between them) the visit is reconciled with the entity's current state.
+If they match, nothing is touched. If they differ, the time from the anchor up to
+the live state's own `last_changed` is credited to the anchored state and the
+anchor moves to the live state — through the same transition path. This is what
+covers a recorder that has not committed the latest change yet (it commits every
+few seconds): the live state completes the span. An entity that is absent at
+start keeps the stored anchor. What is still invisible: changes the recorder never
+held (it was off, or purged them) and changes made between the last recorded row
+and the live state's `last_changed` other than the one the live state shows — that
+span is credited to the anchored state.
 
 The first refresh of a setup runs *before* this step, so right after it a refresh
 is scheduled (debounced, §8 cadence): a brand-new tracker whose entity the
