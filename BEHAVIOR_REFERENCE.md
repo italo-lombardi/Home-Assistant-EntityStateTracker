@@ -372,6 +372,13 @@ converted to UTC. This single source closes the UTC-vs-local seam that would
 otherwise let the fold and the read disagree on where a day begins. An unknown
 frame key raises an error rather than silently yielding a zero window.
 
+**Timezone changes.** The zone is read live from Home Assistant's configuration
+on every use, so changing it in Settings takes effect without a reload: day
+boundaries move to the new zone from that moment on. Whole days already in the
+ledger keep the local-day keys they were recorded under and are not re-bucketed,
+so a change applies to new days only; a window that spans the change can show a
+day boundary shifted by the offset difference until those days age out.
+
 **Real seconds, always — DST-safe.** Every duration is a wall-clock delta
 between two instants, never a hard-coded 86400 or a count of days. The percent
 denominator is the real `(end − start)` seconds of the window. So a 23-hour

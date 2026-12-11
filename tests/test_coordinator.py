@@ -215,9 +215,20 @@ async def test_init_time_zone_fallback(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:
     """A missing zone name falls back to DEFAULT_TIME_ZONE (or branch)."""
+    c = await _make_coordinator(hass, specific_config_entry)
     with patch.object(coord_mod.dt_util, "get_time_zone", return_value=None):
-        c = await _make_coordinator(hass, specific_config_entry)
-    assert c.tz is coord_mod.dt_util.DEFAULT_TIME_ZONE
+        assert c.tz is coord_mod.dt_util.DEFAULT_TIME_ZONE
+
+
+async def test_tz_follows_runtime_time_zone_change(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """F-39: a timezone change in HA settings applies without a reload."""
+    await hass.config.async_set_time_zone("UTC")
+    c = await _make_coordinator(hass, specific_config_entry)
+    assert c.tz == coord_mod.dt_util.get_time_zone("UTC")
+    await hass.config.async_set_time_zone("Europe/Rome")
+    assert c.tz == coord_mod.dt_util.get_time_zone("Europe/Rome")
 
 
 # --------------------------------------------------------------------------- #
@@ -2325,7 +2336,7 @@ async def test_overlay_dst_fall_back_straddle_real_elapsed(
     wall-clock repeat.
     """
     c = await _ledger_coordinator(hass, all_states_config_entry)
-    c.tz = coord_mod.dt_util.get_time_zone("US/Pacific")
+    await hass.config.async_set_time_zone("US/Pacific")
     open_ts = _utc(2026, 11, 1, 8, 30)
     now = _utc(2026, 11, 1, 9, 30)
     # Window start = local midnight of the open day (well before open_ts).

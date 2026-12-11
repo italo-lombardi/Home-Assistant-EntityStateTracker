@@ -161,10 +161,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         )
         self.enabled_frames: list[str] = predefined + custom
 
-        self.tz: dt.tzinfo = (
-            dt_util.get_time_zone(hass.config.time_zone) or dt_util.DEFAULT_TIME_ZONE
-        )
-
         self.store = EntityStateTrackerStore(hass, entry.entry_id)
         # Held reference to the cached ledger (same object the store mutates), so
         # live folds mutate in-memory and disk writes stay debounced (§8).
@@ -1107,6 +1103,17 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self._clear_recorder_off_issue()
         states = carry_forward_states(states)
         return self._overlay_open_visit(states, ledger, start_utc, now)
+
+    @property
+    def tz(self) -> dt.tzinfo:
+        """HA's CURRENT configured zone, read live so a runtime change applies (F-39).
+
+        ``get_time_zone`` is cached per name, so this is a dict hit per call.
+        """
+        return (
+            dt_util.get_time_zone(self.hass.config.time_zone)
+            or dt_util.DEFAULT_TIME_ZONE
+        )
 
     def _rolling_floors(
         self,
