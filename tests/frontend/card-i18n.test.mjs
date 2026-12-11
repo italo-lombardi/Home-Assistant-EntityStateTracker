@@ -242,3 +242,24 @@ test("card renders the user's language end to end", () => {
     assert.match(c.render().__html, /Keine Sensoren gefunden\./);
   });
 });
+
+test("setConfig errors use the language of HA's root element before hass is set", () => {
+  const saved = globalThis.document;
+  globalThis.document = {
+    querySelector: (sel) => (sel === "home-assistant" ? { hass: lang("de") } : null),
+  };
+  try {
+    const c = new Card();
+    assert.throws(() => c.setConfig({}), { message: CARD_STRINGS.de.error_no_tracker_id });
+    assert.throws(
+      () => c.setConfig({ tracker_id: "e", chart: "x" }),
+      { message: t(lang("de"), "error_unknown_chart", { chart: "x" }) }
+    );
+    // An already-set hass wins over the root element.
+    c.hass = lang("fr");
+    assert.throws(() => c.setConfig({}), { message: CARD_STRINGS.fr.error_no_tracker_id });
+  } finally {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  }
+});

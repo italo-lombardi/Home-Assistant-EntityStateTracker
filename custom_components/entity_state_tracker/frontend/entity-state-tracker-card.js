@@ -2022,11 +2022,22 @@ export const CARD_STRINGS = {
   },
 };
 
+// The user's HA language tag, or undefined (Intl then uses the browser's).
+function haLanguage(hass) {
+  return hass?.locale?.language || hass?.language || undefined;
+}
+
+// HA's root element hass, for code that runs before hass is handed to the card
+// (module load, setConfig).
+function rootHass() {
+  return globalThis.document?.querySelector?.("home-assistant")?.hass;
+}
+
 // The CARD_STRINGS locale for the user's HA language: exact tag ("pt-BR",
 // "zh-Hans"), then its base ("pt"), then Chinese script (zh-TW/zh-HK/zh-MO →
 // zh-Hant, any other zh → zh-Hans), then English.
 function cardLocale(hass) {
-  const lang = hass?.locale?.language || hass?.language || "en";
+  const lang = haLanguage(hass) || "en";
   const base = lang.split("-")[0];
   const zh = /^zh-(hant|tw|hk|mo)\b/i.test(lang) ? "zh-Hant" : "zh-Hans";
   if (CARD_STRINGS[lang]) return lang;
@@ -2073,10 +2084,7 @@ window.customCards.push({
   type: "entity-state-tracker-card",
   name: "Entity State Tracker Card",
   // No hass is handed to a card at load; read HA's root element if it is up.
-  description: t(
-    globalThis.document?.querySelector?.("home-assistant")?.hass,
-    "card_description"
-  ),
+  description: t(rootHass(), "card_description"),
   preview: true,
   documentationURL:
     "https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker",
@@ -2377,15 +2385,15 @@ function displayTimeZone(hass) {
 }
 
 // Exported for unit tests (harmless in-browser named export).
-export function fmtDate(iso, timeZone) {
+export function fmtDate(iso, timeZone, locale) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return String(iso);
   const opts = { year: "numeric", month: "short", day: "numeric" };
   try {
-    return d.toLocaleDateString(undefined, { ...opts, timeZone });
+    return d.toLocaleDateString(locale, { ...opts, timeZone });
   } catch (e) {
-    // Unknown zone name (RangeError): fall back to the browser's zone.
+    // Unknown zone or language tag (RangeError): fall back to the browser's.
     return d.toLocaleDateString(undefined, opts);
   }
 }
@@ -2403,7 +2411,7 @@ function fmtLastChanged(iso, hass) {
   const sameDay = new Date().toDateString() === d.toDateString();
   if (sameDay) {
     return t(hass, "since_time", {
-      time: d.toLocaleTimeString(undefined, {
+      time: d.toLocaleTimeString(haLanguage(hass), {
         hour: "2-digit",
         minute: "2-digit",
       }),
@@ -3144,12 +3152,14 @@ class EntityStateTrackerCard extends LitElement {
   }
 
   setConfig(config) {
+    // The first setConfig runs before hass is set; read the language off HA's root.
+    const hass = this.hass ?? rootHass();
     if (!config || !config.tracker_id) {
-      throw new Error(t(this.hass, "error_no_tracker_id"));
+      throw new Error(t(hass, "error_no_tracker_id"));
     }
     const chart = config.chart || "bars";
     if (!["bars", "pie", "table"].includes(chart)) {
-      throw new Error(t(this.hass, "error_unknown_chart", { chart }));
+      throw new Error(t(hass, "error_unknown_chart", { chart }));
     }
     this._config = { chart, ...config };
   }
@@ -3163,6 +3173,7 @@ class EntityStateTrackerCard extends LitElement {
     if (!this.hass) return false;
     const oldHass = changedProps.get("hass");
     if (!oldHass) return true;
+    if (haLanguage(oldHass) !== haLanguage(this.hass)) return true;
     // A registry change (entity/device added, removed or renamed) can change
     // discovery and labels; HA only replaces these objects when they change.
     if (
@@ -3621,7 +3632,11 @@ class EntityStateTrackerCard extends LitElement {
 
   // "since <date>" tag on a frame whose recorded data starts inside the window.
   _dataSince(a) {
-    const date = fmtDate(a.data_start, displayTimeZone(this.hass));
+    const date = fmtDate(
+      a.data_start,
+      displayTimeZone(this.hass),
+      haLanguage(this.hass)
+    );
     return html`<span class="since">${t(this.hass, "data_since", { date })}</span>`;
   }
 

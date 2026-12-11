@@ -6,9 +6,10 @@ helpers.custom_notice_localized (display only — never the entity_id slug):
 * FRAME_LABELS_I18N[lang][predefined_key] — AUTO-derived from each locale's
   selector.frame.options block (already translated; previously vestigial).
 * CUSTOM_LABEL_I18N[lang] = {"template": "...{n}...{unit}...",
-  "units": {unit: {"one": sing, "other": plur}}, "tu": {unit: {form: tmpl}}} —
+  "units": {unit: {category: word}}, "tu": {unit: {category: tmpl}}} —
   the "Last N unit" builder for custom frames; ``tu`` optionally overrides the
-  template per unit and plural form (gendered determiners, e.g. de/fi/el). Template + BOTH singular and plural unit words are authored in
+  template per unit and plural category (gendered determiners, e.g. de/fi/el).
+  Template + the unit word for every plural category are authored in
   the CUSTOM table below (the only genuinely-new translation data this feature
   adds); the locale files' selector.custom_unit.options are NOT consumed.
 * CUSTOM_NOTICE_I18N[lang][kind] — the custom-frame step's per-submit notice
@@ -58,7 +59,7 @@ _UNITS = ("m", "h", "d", "w")
 _NOTICES = ("folded", "added", "exists")
 
 # Authored custom-label data per locale: the sentence template ({n} magnitude,
-# {unit} the chosen unit word) + singular AND plural unit words in SENTENCE case
+# {unit} the chosen unit word) + unit words per plural category in SENTENCE case
 # (lowercase where the language lowercases mid-sentence nouns; German keeps nouns
 # capitalized). NOT reused from selector.custom_unit.options — those are
 # title-case dropdown labels, wrong mid-sentence. English is the canonical
@@ -435,7 +436,7 @@ def main() -> None:
     print("Per-locale frame-label data for helpers.frame_label_localized (display")
     print("only; never the entity_id slug). Keys are lowercased to match the")
     print("helper's language.lower() lookup. Predefined labels derive from each")
-    print("locale's selector.frame.options; custom template + singular/plural unit")
+    print("locale's selector.frame.options; custom template + per-plural-category unit")
     print('words are authored in the generator\'s CUSTOM table."""')
     print()
     print("from __future__ import annotations")
