@@ -1513,3 +1513,10 @@ def test_apply_custom_add_rejects_fractional_magnitude() -> None:
             "invalid_custom_frame",
         )
         assert flags == {}
+
+
+def test_min_state_duration_selector_unit_is_the_si_symbol() -> None:
+    """F-63: "s" is locale-neutral; a hardcoded English "seconds" was not."""
+    from custom_components.entity_state_tracker import config_flow as cf
+
+    assert cf._min_duration_selector().config["unit_of_measurement"] == "s"

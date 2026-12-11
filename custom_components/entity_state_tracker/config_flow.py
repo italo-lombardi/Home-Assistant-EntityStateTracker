@@ -150,7 +150,7 @@ def _min_duration_selector() -> Any:
         selector.NumberSelectorConfig(
             min=0,
             step=1,
-            unit_of_measurement="seconds",
+            unit_of_measurement="s",
             mode=selector.NumberSelectorMode.BOX,
         )
     )
