@@ -296,6 +296,21 @@ def frame_label(frame_key: str) -> str:
     return frame_key
 
 
+_ZH_HANT_RE = re.compile(r"zh-(hant|tw|hk|mo)\b")
+
+
+def _locale_codes(lang: str) -> tuple[str, ...]:
+    """Lookup chain for a lowercased language tag, mirroring the card's
+    ``cardLocale``: exact, base, then — for Chinese only — the script pack
+    (``zh-tw``/``zh-hk``/``zh-mo``/``zh-hant*`` → ``zh-hant``, any other ``zh`` →
+    ``zh-hans``). The packs are keyed by script, so a bare ``zh`` or a regional
+    tag would otherwise miss and fall back to English."""
+    base = lang.split("-")[0]
+    if base != "zh":
+        return (lang, base)
+    return (lang, base, "zh-hant" if _ZH_HANT_RE.match(lang) else "zh-hans")
+
+
 def custom_notice_localized(kind: str, label: str, language: str | None) -> str:
     """The custom-frame step's one-line notice (``folded``/``added``/``exists``)
     in ``language``, with ``{frame}`` filled by the (already localized) ``label``.
@@ -305,7 +320,7 @@ def custom_notice_localized(kind: str, label: str, language: str | None) -> str:
     and are generated into ``CUSTOM_NOTICE_I18N``.
     """
     lang = (language or "en").lower()
-    for code in (lang, lang.split("-")[0], "en"):
+    for code in (*_locale_codes(lang), "en"):
         template = CUSTOM_NOTICE_I18N.get(code, {}).get(kind)
         if template:
             return template.replace("{frame}", label)
@@ -335,9 +350,10 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     base = lang.split("-")[0]
     if base == "en":
         return frame_label(frame_key)
+    codes = _locale_codes(lang)
 
     if frame_key in _FRAME_LABELS:
-        for code in (lang, base):
+        for code in codes:
             label = FRAME_LABELS_I18N.get(code, {}).get(frame_key)
             if label:
                 return label
@@ -356,7 +372,7 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     # vs 5+) and gendered Romance adjective agreement — on CUSTOM frames only (a
     # thin slice); intelligible everywhere. Upgrade to CLDR via babel if reported.
     form = "one" if magnitude == 1 else "other"
-    for code in (lang, base):
+    for code in codes:
         pack = CUSTOM_LABEL_I18N.get(code)
         if pack is not None:
             # Direct index: packs are COMPLETE (all 4 units × both forms),
