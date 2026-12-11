@@ -34,6 +34,7 @@ from .const import (
 )
 from .helpers import (
     compose_frame_key,
+    custom_notice_localized,
     frame_label_localized,
     is_custom_frame,
     match_state,
@@ -275,6 +276,7 @@ def _apply_custom_add(
       is acknowledged even when that built-in was already on (a no-op enable
       would otherwise read as "nothing happened").
     - ``("added", key)`` — a new custom frame was enabled (``detail`` = its key).
+    - ``("exists", key)`` — that custom frame is already enabled; no change.
     """
     raw = user_input.get("custom_magnitude") or 0
     if raw != int(raw):
@@ -296,6 +298,10 @@ def _apply_custom_add(
         return "folded", key
     if parse_custom_frame(key) is None:
         return "error", "invalid_custom_frame"
+    if flags.get(key):
+        # Already one of the entry's frames: nothing changes, so don't report
+        # (or count) it as added (F-33).
+        return "exists", key
     flags[key] = True
     return "added", key
 
@@ -315,8 +321,9 @@ def _custom_loop_placeholders(
     the notice instead (otherwise the tally would contradict the notice by
     calling a built-in a custom frame). ``last_action``/``last_key`` drive the
     one-line notice for the most recent submit: a fold says "matches a built-in
-    frame", a real add says "Added …". Frame names localize to ``language``
-    (HA server language); the notice sentence wrapper stays English.
+    frame", a real add says "Added …", a repeat of an existing custom frame says
+    so. Frame names and the notice sentence localize to ``language`` (HA server
+    language).
     """
     customs = [k for k in added if is_custom_frame(k)]
     count = len(customs)
@@ -325,11 +332,10 @@ def _custom_loop_placeholders(
         if customs
         else "—"
     )
-    if last_action == "folded" and last_key is not None:
-        label = frame_label_localized(last_key, language)
-        notice = f"'{label}' matches a built-in frame — enabled it."
-    elif last_action == "added" and last_key is not None:
-        notice = f"Added '{frame_label_localized(last_key, language)}'."
+    if last_action in ("folded", "added", "exists") and last_key is not None:
+        notice = custom_notice_localized(
+            last_action, frame_label_localized(last_key, language), language
+        )
     else:
         notice = ""
     return {"count": str(count), "summary": summary, "notice": notice}
@@ -734,9 +740,9 @@ class EntityStateTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "no_frames_selected"
                 else:
                     return self._finalize_create()
-            else:  # "added" or "folded"
+            else:  # "added", "folded" or "exists"
                 last_action, last_key = outcome, detail
-                if detail is not None and detail not in added:
+                if outcome != "exists" and detail is not None and detail not in added:
                     added.append(detail)
                 if not user_input.get("add_another"):
                     return self._finalize_create()
@@ -960,9 +966,13 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
                     errors["base"] = "no_frames_selected"
                 else:
                     return self.async_create_entry(title="", data=self._pending_options)
-            else:  # "added" or "folded"
+            else:  # "added", "folded" or "exists"
                 last_action, last_key = outcome, detail
-                if detail is not None and detail not in self._loop_added:
+                if (
+                    outcome != "exists"
+                    and detail is not None
+                    and detail not in self._loop_added
+                ):
                     self._loop_added.append(detail)
                 if not user_input.get("add_another"):
                     return self.async_create_entry(title="", data=self._pending_options)

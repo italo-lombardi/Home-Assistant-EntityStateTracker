@@ -23,7 +23,11 @@ from .const import (
     TRANSLATION_KEY_DURATION,
     TRANSLATION_KEY_PERCENT,
 )
-from .frame_labels_i18n import CUSTOM_LABEL_I18N, FRAME_LABELS_I18N
+from .frame_labels_i18n import (
+    CUSTOM_LABEL_I18N,
+    CUSTOM_NOTICE_I18N,
+    FRAME_LABELS_I18N,
+)
 
 # Human labels per frame. Plain nouns for calendar frames; the rolling frames
 # name their span ("Last 24 hours"/"Last 7 days") without a "(rolling)" tag.
@@ -290,6 +294,22 @@ def frame_label(frame_key: str) -> str:
     if parse_custom_frame(frame_key) is not None:
         return _custom_frame_label(frame_key)
     return frame_key
+
+
+def custom_notice_localized(kind: str, label: str, language: str | None) -> str:
+    """The custom-frame step's one-line notice (``folded``/``added``/``exists``)
+    in ``language``, with ``{frame}`` filled by the (already localized) ``label``.
+
+    Same lookup chain as :func:`frame_label_localized` (exact → base → English).
+    The sentences live in each locale file's ``selector.custom_notice.options``
+    and are generated into ``CUSTOM_NOTICE_I18N``.
+    """
+    lang = (language or "en").lower()
+    for code in (lang, lang.split("-")[0], "en"):
+        template = CUSTOM_NOTICE_I18N.get(code, {}).get(kind)
+        if template:
+            return template.replace("{frame}", label)
+    return label  # pragma: no cover - en always carries every kind
 
 
 def frame_label_localized(frame_key: str, language: str | None) -> str:
