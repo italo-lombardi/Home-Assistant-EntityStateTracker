@@ -11,8 +11,8 @@ Ready-to-adapt automations for every feature. The examples use placeholder entit
 | Duration (Today) | `sensor.entity_state_tracker_garage_light_duration_today` |
 | Duration (Last 7 days) | `sensor.entity_state_tracker_garage_light_duration_last_7_days` |
 | State Breakdown (Last 24 hours) | `sensor.entity_state_tracker_garage_light_state_breakdown_last_24_hours` |
-| Currently in State | `binary_sensor.entity_state_tracker_garage_light_in_a_tracked_state` |
-| Compliant | `binary_sensor.entity_state_tracker_garage_light_compliant` |
+| In a Tracked State | `binary_sensor.entity_state_tracker_garage_light_in_a_tracked_state` |
+| Compliant (Today) | `binary_sensor.entity_state_tracker_garage_light_compliant_today` |
 
 > **Tip:** the tracked-state **percent** and **compliance percent** are attributes on each duration sensor (not their own entities). Watch them with a `template` trigger — e.g. `state_attr('sensor..._duration_today', 'percent')` — or read them in templates.
 
@@ -123,7 +123,7 @@ automation:
 | New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file (HA 2025.11+) |
 | Today's percentage (specific mode) | `template` | `state_attr('sensor..._duration_today', 'percent')` |
 | Today's compliance (specific mode, target set) | `template` | `state_attr('sensor..._duration_today', 'compliance_percent')` |
-| Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant`, `on`/`off` |
+| Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant_<frame>` (one per enabled frame, e.g. `_compliant_today`), `on`/`off` |
 | Currently in a tracked state (specific mode) | `state` | `binary_sensor..._in_a_tracked_state`, `on`/`off` |
 | A brand-new state appeared (all-states mode) | `event` | `entity_state_tracker_new_state` |
 | A per-state breakdown value (all-states mode) | `template` | Reads `breakdown_pct` / `counts` attributes off the breakdown sensor |
@@ -187,14 +187,14 @@ automation:
 
 ### Automation 3 — React to the `compliant` binary sensor
 
-When a target threshold is configured, the tracker publishes a `compliant` binary sensor that is `on` while today's compliance is at or above the threshold (it uses the `today` frame, or the first enabled frame if `today` is off). This is the cleanest trigger — no template comparison in the automation.
+When a target threshold is configured, the tracker publishes one `compliant` binary sensor per enabled frame (e.g. `..._compliant_today`), `on` while that frame's compliance is at or above the threshold. This is the cleanest trigger — no template comparison in the automation.
 
 ```yaml
 automation:
   alias: EST — fell out of compliance
   trigger:
     - platform: state
-      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant
+      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant_today
       from: "on"
       to: "off"
       for: "00:15:00"
@@ -494,7 +494,7 @@ automation:
   alias: EST — announce compliance drop
   trigger:
     - platform: state
-      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant
+      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant_today
       to: "off"
   action:
     - service: tts.speak

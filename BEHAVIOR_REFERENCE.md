@@ -6,12 +6,26 @@ what payload. This is the runtime truth behind the events in the trigger picker
 and the numbers shown on the card. For ready-made automations that consume these
 events see [`AUTOMATION_EXAMPLES.md`](AUTOMATION_EXAMPLES.md).
 
-Source of truth: `custom_components/entity_state_tracker/coordinator.py` (poll
-loop, edge emission, ledger folds, restart/backfill, frame-failure and
-recorder-off handling), `engine.py` (frame bounds, block accumulation, per-frame
-math, dominant/compliance/coverage), `sensor.py` and `binary_sensor.py` (what
-each entity exposes), and `trigger.py` (the named triggers). Event names, frame
-set, and thresholds: `const.py`.
+This document is the single source of truth for runtime behavior. If the README
+and this reference disagree, this reference wins and the README gets fixed. It
+is version-free: it describes current behavior only (history lives in
+`CHANGELOG.md`). `tests/test_docs_contract.py` checks its tables and every
+documentation YAML example against the code.
+
+Code that owns each part, all under `custom_components/entity_state_tracker/`:
+
+| Module | Owns |
+|---|---|
+| `coordinator.py` | poll loop, edge emission, ledger folds, restart/backfill, frame-failure and recorder-off handling |
+| `engine.py` | frame bounds, block accumulation, per-frame math, dominant/compliance/coverage, prune cutoff |
+| `sensor.py`, `binary_sensor.py` | what each entity exposes, and which attributes are recorded |
+| `trigger.py`, `triggers.yaml` | the named triggers and their scope fields |
+| `__init__.py` | entry setup/unload/removal, reload on options change, orphan-entity disable, card install, orphan-storage purge |
+| `config_flow.py` | the config and options flows |
+| `helpers.py`, `frame_labels_i18n.py` | entity ids, unique ids, frame labels and their localization, state matching |
+| `storage.py`, `models.py` | the persisted ledger |
+| `diagnostics.py` | the diagnostics download |
+| `const.py` | event names, frame set, thresholds (see the [Appendix](#appendix-constants)) |
 
 ---
 
@@ -32,8 +46,8 @@ the tracker is created and fixed thereafter:
   room mostly used for" shape.
 
 **Frames.** Every frame is one window of time, and both modes compute the same
-metrics once per enabled frame. The eleven built-in frames, in their canonical
-order (which is also the display order), split into two kinds:
+metrics once per enabled frame. The eleven built-in frames split into two kinds
+(their canonical order, which is also the display order, is the table below):
 
 - **Calendar frames** snap to a **local** boundary — midnight, Monday, the 1st,
   Jan 1 — and **reset to a disjoint window** when that boundary passes.
@@ -52,6 +66,24 @@ Two pairs look alike but are not: `week` is week-**to-date** (Monday 00:00 →
 now), distinct from the rolling `7d`; and calendar `year` (Jan 1 → now) is
 distinct from rolling `365d`.
 
+The built-in frames in canonical order. "Label" is the English label; it is
+also the source of the frame token in default entity ids (§13). Other languages
+are in §12.
+
+| Frame | Kind | On by default | Label |
+|---|---|---|---|
+| `today` | calendar | yes | Today |
+| `yesterday` | calendar | yes | Yesterday |
+| `24h` | rolling | yes | Last 24 hours |
+| `week` | calendar | no | This week |
+| `last_week` | calendar | no | Last week |
+| `7d` | rolling | yes | Last 7 days |
+| `30d` | rolling | no | Last 30 days |
+| `month` | calendar | no | This month |
+| `last_month` | calendar | no | Last month |
+| `year` | calendar | no | This year |
+| `365d` | rolling | no | Last 365 days |
+
 **Custom rolling frames.** Beyond the eleven built-ins you can define your own
 rolling frames of any length. Each is keyed `<N><unit>` (`12h`, `3d`, `90m`,
 `2w`) — an integer amount and a unit of minutes/hours/days/weeks — and behaves
@@ -62,9 +94,10 @@ at 1 minute (one poll interval, so no sub-poll window) and capped at 365 days
 window's start never lands at the prune floor). A custom frame's key IS its
 identity — the key drives its `unique_id` and default `entity_id` — and it is
 never rewritten after entry. Enabled custom frames sort **after** all built-ins,
-by duration. The generated label (`Last 12 hours`) follows the built-in
-rolling-frame style and, like the built-in labels and the duration symbols, is
-the same in every locale.
+by duration. The generated English label (`Last 12 hours`, `Last 1 hour`)
+follows the built-in rolling-frame style. Config screens, the card and the
+`frame_label` attribute show it in the server language; entity names and ids
+keep the English form (§12).
 
 **Fold rule (how a custom relates to a built-in).** A custom entry folds into a
 built-in frame **only when its key string exactly matches a built-in key** —
@@ -93,8 +126,10 @@ window is filled (see §7).
 Every event says which tracker it came from, in an `entry_id` field — a unique
 ID Home Assistant gives each config entry that never changes, even if the
 tracker is renamed. The per-frame events additionally carry a `frame` field. An
-automation can match on either to react to just one tracker or one window; in the
-editor, the named trigger's dropdowns fill them in for you.
+automation can match on either to react to just one tracker or one window. In
+the editor, the named trigger's dropdowns fill them in for you. Exception: the
+frame dropdown lists only the eleven built-in frames, so a custom frame can be
+scoped only in YAML (§11).
 
 **One poll can fire more than one event.** Each enabled frame is evaluated
 independently every tick, so a single poll can fire a `dominant_changed` on
@@ -110,13 +145,14 @@ event, filters by the optional scope you set, and forwards the payload
 **verbatim** to the automation. So every payload field below appears at the
 trigger's top level.
 
-| Event | Trigger name | Fires when | Payload fields |
-|---|---|---|---|
-| **new_state** | "New state seen" | An all-states tracker sees a state name it has not seen this session. | `entry_id`, `entity_id`, `state` |
-| **dominant_changed** | "Dominant state changed" | A frame's dominant state flips from one real state to another (all-states mode). | `entry_id`, `entity_id`, `frame`, `dominant`, `previous_dominant`, `dominant_pct` |
-| **compliant_on** | "Compliant turned on" | A frame's compliance verdict crosses from not-compliant to compliant. | `entry_id`, `entity_id`, `frame`, `compliant` (`true`), `compliance_percent`, `threshold` |
-| **compliant_off** | "Compliant turned off" | A frame's compliance verdict crosses from compliant to not-compliant. | `entry_id`, `entity_id`, `frame`, `compliant` (`false`), `compliance_percent`, `threshold` |
+| Event type | Trigger | Trigger name | Fires when | Payload fields |
+|---|---|---|---|---|
+| `entity_state_tracker_new_state` | `entity_state_tracker.new_state` | New state seen | An all-states tracker sees a state name it has not seen this session. | `entry_id`, `entity_id`, `state` |
+| `entity_state_tracker_dominant_changed` | `entity_state_tracker.dominant_changed` | Dominant state changed | A frame's dominant state flips from one real state to another (all-states mode). | `entry_id`, `entity_id`, `frame`, `dominant`, `previous_dominant`, `dominant_pct` |
+| `entity_state_tracker_compliant_on` | `entity_state_tracker.compliant_on` | Compliant turned on | A frame's compliance verdict crosses from not-compliant to compliant. | `entry_id`, `entity_id`, `frame`, `compliant`, `compliance_percent`, `threshold` |
+| `entity_state_tracker_compliant_off` | `entity_state_tracker.compliant_off` | Compliant turned off | A frame's compliance verdict crosses from compliant to not-compliant. | `entry_id`, `entity_id`, `frame`, `compliant`, `compliance_percent`, `threshold` |
 
+`compliant` is `true` on `compliant_on` and `false` on `compliant_off`.
 `dominant_pct` is the dominant state's share of the window, taken from the
 frame's `breakdown_pct`. `new_state` carries no `frame` — it is entity-level, not
 per-frame — so its trigger exposes only the tracker scope, not a frame scope.
@@ -127,7 +163,7 @@ per-frame — so its trigger exposes only the tracker scope, not a frame scope.
 > fixed historical fact, so the roll is not a real change). Scoping a per-frame
 > trigger to one of them produces an automation that **never fires**, and — unlike
 > an invalid tracker scope — the `frame` value is not validated, so you get no
-> error, just silence.
+> error, just silence. The editor's frame dropdown still offers these three.
 
 **Scoping.** Every trigger accepts an optional `config_entry_id` to limit it to
 one tracker; the three per-frame triggers additionally accept a `frame` to limit
@@ -159,9 +195,19 @@ named after the tracker). Every entity gates its **availability** on the
 coordinator's last update succeeding, and returns `None` for its state and
 attributes before the coordinator's first data arrives. The card discovers
 entities by device and translation key, not by entity-id string, so you may
-rename them freely — history survives via the registry.
+rename them freely — history survives via the registry. Default names and
+entity ids are in §13.
 
 **Which entities exist depends on the mode and which options are set.**
+
+| Entity | Translation key | Platform | Mode | Created | One per |
+|---|---|---|---|---|---|
+| Duration | `duration` | sensor | specific | always | enabled frame |
+| Percent | `percent` | sensor | specific | always | enabled frame |
+| Compliance | `compliance` | sensor | specific | target states set | enabled frame |
+| Breakdown | `breakdown` | sensor | all | always | enabled frame |
+| Currently-in-state | `currently_in_state` | binary_sensor | specific | tracked set configured | tracker |
+| Compliant | `compliant` | binary_sensor | specific | compliance threshold set | enabled frame |
 
 ### Specific-states mode — per enabled frame
 
@@ -227,60 +273,81 @@ and a changed value writes one.
 
 ### Attributes
 
-The **duration sensor** carries: `source_entity`, `frame`, `percent`,
-`duration_seconds` (the raw seconds behind the hours-unit state),
-`duration_text` (the same seconds humanized, so it can never diverge from
-`duration_seconds`), `tracked_states`, `target_states`, `window_start` (local
-ISO), `data_start`, `window_coverage`, `has_gap`, `window_seconds`, and
-`unaccounted_seconds`. When a tracked set is configured it adds
-`breakdown_seconds` / `breakdown_pct` / `breakdown_text` **sliced to the tracked
-states only** (a "specific" sensor must not leak non-tracked states), keyed by
-the configured state but valued from the real recorded key. If a tracked key
-names a live zone (only when the source is a `person` or `device_tracker`) it
-adds `breakdown_labels` mapping the key to the zone's current friendly name,
-resolved fresh on every read so a rename is honored. When a target is set it adds
-`compliance_percent` and `target_threshold`. It also merges transition metrics:
-`counts`, `avg_duration_seconds`, `previous_state`, and the tracker-global
-`last_entered` / `last_exited` (`{state: iso}` dicts, identical on every frame's
-sensor).
+One row per attribute. **Recorded** says whether HA's recorder stores it in
+history (`no` = listed in the entity's `_unrecorded_attributes`). Every
+attribute is live either way, so templates can read it. The Percent and
+Compliance `%` sensors carry no attributes.
 
-The **breakdown sensor** carries: `source_entity`, `frame`, and
-`breakdown_seconds` / `breakdown_pct` / `breakdown_text` / `counts` /
-`avg_duration_seconds` — all keyed by the **real** recorded state names
-(identity, never folded, because the fold is many-to-one), sorted by seconds
-descending. `breakdown_pct` additionally carries an appended `"unaccounted"` key
-so a template summing it reaches exactly 100.00 (see §4); that key has no `breakdown_seconds`
-entry and so is not in the sort. It also carries `previous_state`,
-`last_entered`, `last_exited`, `window_seconds`, `data_start`,
-`window_coverage`, `has_gap`, `unaccounted_seconds`, and `breakdown_labels` when
-a live-zone key resolves.
+| Entity | Attribute | Recorded | Notes |
+|---|---|---|---|
+| `duration` | `source_entity` | yes | the tracked entity |
+| `duration` | `frame` | yes | frame key |
+| `duration` | `frame_label` | no | frame label in the server language (§12) |
+| `duration` | `percent` | no | tracked-state share of the window, 0–100 |
+| `duration` | `duration_seconds` | no | the raw seconds behind the hours-unit state |
+| `duration` | `duration_text` | no | `duration_seconds` humanized (below), so the two can never diverge |
+| `duration` | `tracked_states` | yes | configured tracked set |
+| `duration` | `target_states` | yes | configured target set |
+| `duration` | `window_start` | no | local ISO start of the window |
+| `duration` | `data_start` | no | oldest data in the window, when it has a gap (§7) |
+| `duration` | `window_coverage` | no | covered fraction, 0–1 (§7) |
+| `duration` | `has_gap` | no | window reaches past the data held (§7) |
+| `duration` | `window_seconds` | no | real length of the window |
+| `duration` | `unaccounted_seconds` | no | window time attributed to no state (§4) |
+| `duration` | `breakdown_seconds` | no | only with a tracked set: sliced to the tracked states, keyed by the configured state, valued from the real recorded key |
+| `duration` | `breakdown_pct` | no | same keys as `breakdown_seconds` |
+| `duration` | `breakdown_text` | no | same keys, humanized |
+| `duration` | `breakdown_labels` | no | only when a tracked key names a live zone and the source is a `person` or `device_tracker`: key → zone's current friendly name, resolved on every read |
+| `duration` | `compliance_percent` | no | only with target states: target-set share, 0–100 |
+| `duration` | `target_threshold` | yes | only with target states |
+| `duration` | `counts` | no | entries per state in the window |
+| `duration` | `avg_duration_seconds` | no | average visit per state |
+| `duration` | `previous_state` | no | state before the current one |
+| `duration` | `last_entered` | no | `{state: iso}`, tracker-global (identical on every frame) |
+| `duration` | `last_exited` | no | `{state: iso}`, tracker-global |
+| `breakdown` | `source_entity` | yes | the tracked entity |
+| `breakdown` | `frame` | yes | frame key |
+| `breakdown` | `frame_label` | no | frame label in the server language (§12) |
+| `breakdown` | `breakdown_seconds` | no | every real recorded state (identity, never folded, because the fold is many-to-one), sorted by seconds descending |
+| `breakdown` | `breakdown_pct` | no | same keys plus an appended `"unaccounted"` key so the values sum to exactly 100.00 (§4) |
+| `breakdown` | `breakdown_text` | no | same keys as `breakdown_seconds`, humanized |
+| `breakdown` | `breakdown_labels` | no | live-zone friendly names, as on `duration` |
+| `breakdown` | `counts` | no | entries per state |
+| `breakdown` | `avg_duration_seconds` | no | average visit per state |
+| `breakdown` | `previous_state` | no | state before the current one |
+| `breakdown` | `last_entered` | no | `{state: iso}`, tracker-global |
+| `breakdown` | `last_exited` | no | `{state: iso}`, tracker-global |
+| `breakdown` | `window_seconds` | no | real length of the window |
+| `breakdown` | `data_start` | no | §7 |
+| `breakdown` | `window_coverage` | no | §7 |
+| `breakdown` | `has_gap` | no | §7 |
+| `breakdown` | `unaccounted_seconds` | no | §4 |
+| `currently_in_state` | `source_entity` | yes | the tracked entity |
+| `currently_in_state` | `tracked_states` | yes | configured tracked set |
+| `currently_in_state` | `current_state` | no | the source entity's live state |
+| `compliant` | `source_entity` | yes | the tracked entity |
+| `compliant` | `compliance_percent` | no | this frame's target-set share |
+| `compliant` | `tracked_states` | yes | configured tracked set |
+| `compliant` | `target_states` | yes | configured target set |
+| `compliant` | `target_threshold` | yes | the pass bar |
+| `compliant` | `frame` | yes | frame key |
+| `compliant` | `frame_label` | no | frame label in the server language (§12) |
+| `compliant` | `data_start` | no | §7 |
+| `compliant` | `window_coverage` | no | §7 |
+| `compliant` | `has_gap` | no | §7 |
 
-The **Currently-in-state binary sensor** carries: `source_entity`,
-`tracked_states`, and `current_state` (the source entity's live state). Of
-these, `current_state` is stripped from HA's recorder (it changes with the
-source entity); the config fields stay recorded.
-
-The **Compliant binary sensor** (one per enabled frame) carries:
-`source_entity`, `compliance_percent`, `tracked_states`, `target_states`,
-`target_threshold`, `frame`, `data_start`, `window_coverage`, and `has_gap`. Of
-these, `compliance_percent`, `data_start`, `window_coverage`, and `has_gap` are
-stripped from the recorder (they churn every tick); `source_entity`,
-`tracked_states`, `target_states`, `target_threshold`, and `frame` are
-config-stable and stay recorded. Templating off a compliant sensor therefore
-reads e.g. `state_attr('binary_sensor..._compliant_today', 'compliance_percent')`
+Templating off a compliant sensor therefore reads e.g.
+`state_attr('binary_sensor.entity_state_tracker_<tracker>_compliant_today', 'compliance_percent')`
 live, even though that value is not recorded for history.
 
-**What is not recorded.** The churning per-tick attributes — every breakdown
-dict, `counts`, `avg_duration_seconds`, `percent`, `compliance_percent`, the
-window/coverage fields, `previous_state`, `last_entered`, `last_exited`,
-`current_state` — are stripped from HA's own recorder. They change nearly every
-tick, and the ledger, not HA long-term statistics, is this integration's history
-store; recording them would defeat recorder deduplication and write hundreds of
+**Why most attributes are not recorded.** They change nearly every tick, and
+the ledger, not HA long-term statistics, is this integration's history store;
+recording them would defeat recorder deduplication and write hundreds of
 thousands of attribute rows per entity per year. `percent` and
 `compliance_percent` stay live-queryable (as attributes and in templates), just
 not recorded — which is why they are also promoted to their own recordable
-sensors. Config-stable attributes (`tracked_states`, `target_states`,
-`source_entity`) stay recorded.
+sensors. Config-stable attributes stay recorded. `frame_label` is constant
+within a language, so it is stripped too.
 
 **`duration_text` and the humanized form.** The sensor *state* is a raw number,
 so a template reading it gets hours after unit conversion, never a human string.
@@ -439,9 +506,11 @@ via `unaccounted_seconds` and a coordinator warning.
 
 **Prune cutoff (R9).** The ledger keeps buckets back to the earliest enabled
 frame's start (resolved through the same single boundary helper) minus a 2-day
-margin, floored at **400 days** back. The floor guarantees an always-on `year`
-frame near a leap-year boundary keeps its Jan 1 bucket. Days older than the
-cutoff are dropped.
+margin; that is what keeps an always-on `year` frame's Jan 1 bucket. The cutoff
+is also never older than **400 days** back. That is a ceiling on retention, not
+a floor, and it never binds today: the deepest frame (`365d`, `year` on Dec 31,
+or a 365-day custom frame) plus the margin reaches about 367 days back. Days
+older than the cutoff are dropped.
 
 ---
 
@@ -470,8 +539,11 @@ order A, D, B, C (the A and D gates run first and can short-circuit before B/C).
 
 **Invariant A — no prior, no edge.** If there is no previous result for the
 frame, return without firing. The previous result is absent on the very first
-refresh (and for a frame enabled mid-session), so this prevents a spurious
-startup edge and an edge the moment a new frame comes online. (This is the guard
+refresh after the entry loads. Every options save reloads the entry (§14), so
+after a save **every** frame starts with no prior, not just a newly enabled one.
+This prevents a spurious startup edge and an edge the moment a new frame comes
+online. The cost: a genuine flip that lands on the first tick after a load or an
+options save fires nothing. (This is the guard
 that, together with the restart re-seed in §5, makes a cross-restart near-tie
 flip not happen at all rather than fire.)
 
@@ -593,10 +665,12 @@ recorder and never stored. Per-session-only state (lost on restart) includes the
 a restart) and the transient previous-state / failure-streak / overflow-warning
 flags.
 
-**Poll cadence.** The coordinator polls on a **one-minute** interval. Each tick
-re-resolves every enabled frame's bounds, runs a single recorder query covering
-the union of today's midnight and all rolling floors, computes every frame from
-that shared result, fires any edges, and then flushes once.
+**Poll cadence.** The coordinator polls on a **one-minute** interval. Each
+refresh re-resolves every enabled frame's bounds, runs a single recorder query
+covering the union of today's midnight and all rolling floors, computes every
+frame from that shared result, fires any edges, and then flushes once. A refresh
+runs on every poll **and** after each source-state transition (debounced 0.5 s,
+so a burst of transitions coalesces into one refresh).
 
 **Open vs closed days, and the write path.** Backfill writes closed days
 **wholesale**: on setup it recomputes each closed day from the last fully-built
@@ -614,19 +688,22 @@ correct day bucket(s), split at local midnights and counted once on the start
 day. Only a change of the **state value** is a transition: an attribute-only
 update (same state, new attributes — e.g. GPS or temperature churn) is ignored,
 so it never touches the previous-state / last-exited stamps, the ledger anchor,
-or the write cadence. A fold drops any segment on a day the backfill already owns, so a mid-visit
-restart cannot add pre-midnight seconds twice. The **open** current day is never
-written to the ledger — its pre-boundary tail is carried into closed days at read
-time only (§4), so the eventual real fold can't double-count it, and the open day
-is recomputed fresh from the recorder every tick.
+or the write cadence. A fold drops any segment on a day the backfill already
+owns, so a mid-visit restart cannot add pre-midnight seconds twice. Live folds do
+write the **open** current day's bucket, but no frame reads the open day from the
+ledger: it is recomputed fresh from the recorder every tick. An open visit's
+pre-boundary tail is carried into closed days at read time only (§4), so the
+eventual real fold can't double-count it.
 
 **Flush discipline.** The held ledger is the same object the store caches and
 mutates, so live folds mutate in memory and only an explicit flush writes to
-disk. The flush is a no-op unless the ledger is dirty, and it clears the dirty
+disk. The flush is a no-op unless the ledger is dirty (except the save on HA
+stop, which is forced — see Resilience below), and it clears the dirty
 flag before awaiting the save so a fold during the save re-dirties for the next
-flush. It runs once per tick, on HA stop, and on shutdown. A failed disk write
-during a per-tick flush is logged and swallowed — the in-memory frames are kept,
-not discarded.
+flush. It runs once per refresh (each poll and each debounced post-transition
+refresh), on HA stop, and on shutdown. A failed disk write is logged by Home
+Assistant and does not fail the tick — the in-memory frames are kept, not
+discarded.
 
 **Pruning.** Pruning runs in memory each tick (buckets older than the §4 cutoff),
 and the single per-tick flush persists it — avoiding a second stacked disk write.
@@ -673,10 +750,10 @@ previous tick's value** (the sensor freezes on its last-good number rather than
 going unavailable), and a warning is logged. Because the frames dict is shared
 entry-wide, this isolation is what stops one bad frame from flipping the whole
 tracker's `last_update_success` to false and stranding **every** sensor. A
-persistent failure must still surface: after **10 consecutive failures** (~10
-minutes at the one-minute poll) a Repair issue (`frame_compute_failed`, severity
-ERROR, naming the entity and the frame) is raised. It clears automatically on the
-next successful compute of that frame, or when the frame is disabled.
+persistent failure must still surface: after **10 consecutive failed
+refreshes** a `frame_compute_failed` Repair issue is raised (§10). The count is
+per refresh, not per minute: a refresh also runs after each source transition
+(§8), so on a busy entity 10 failures can come in well under 10 minutes.
 
 **Any other error strands the whole tracker.** The per-frame isolation above
 catches only the three data-anomaly types. Any *other* exception — raised in a
@@ -693,7 +770,200 @@ time-in-state from Home Assistant's recorder. If the recorder is disabled or
 absent, the recorder query returns nothing: closed-day backfill stops, and each
 frame degrades to a **live-only estimate** — the current open state carried from
 its last-changed timestamp to now, with no intra-day transition reconstruction
-(today's timeline cannot be rebuilt without recorded rows). A Repair issue
-(`recorder_off`, severity WARNING) is raised **once** while the recorder is down
-and cleared the moment a recorder query succeeds again, so a later outage can
-raise it afresh.
+(today's timeline cannot be rebuilt without recorded rows). A `recorder_off`
+Repair issue is raised (§10).
+
+---
+
+## 10. Repair issues
+
+These appear under **Settings → System → Repairs**. None has a fix button. Home
+Assistant does not keep them across a restart; a condition that still holds
+raises its issue again.
+
+| Repair | Severity | Scope | Raised when | Clears when |
+|---|---|---|---|---|
+| `frame_compute_failed` | error | one per tracker and frame (issue id `frame_fail_<entry_id>_<frame>`) | one frame's compute raised a data anomaly on 10 consecutive refreshes (§9). The frame keeps its last value meanwhile. The text names the source entity, the frame **key** (e.g. `7d`, not a label) and the count. | that frame's next successful compute, the frame is disabled, or the tracker is unloaded or deleted |
+| `recorder_off` | warning | one for the whole integration, shared by every tracker | a recorder query returns nothing because the recorder is disabled or absent (§9). Raised once while the outage lasts. | the next successful recorder query by any tracker. Unloading or deleting trackers does not clear it. |
+
+The integration raises no persistent notifications.
+
+---
+
+## 11. Triggers, diagnostics and logbook
+
+**Named triggers.** Each event in §2 has one named trigger in the automation
+editor's trigger picker. The trigger subscribes to its bus event, drops events
+outside the scope you set, and passes the payload through unchanged, so the
+fields sit at the top level (`trigger.frame`, not `trigger.event.data.frame`).
+
+| Trigger | Scope fields |
+|---|---|
+| `new_state` | `config_entry_id` |
+| `dominant_changed` | `config_entry_id`, `frame` |
+| `compliant_on` | `config_entry_id`, `frame` |
+| `compliant_off` | `config_entry_id`, `frame` |
+
+- `config_entry_id` must be one of this integration's entries; anything else is
+  rejected when the automation is validated.
+- `frame` is a free string, not validated. The editor offers a dropdown of the
+  eleven built-in frames. To scope to a custom frame, set its key (e.g. `12h`)
+  in YAML. The dropdown also offers the closed frames, which never fire (§2).
+- A plain `event` trigger on the event type works too; its fields are then
+  under `trigger.event.data`.
+
+**Diagnostics.** Each tracker has **Download diagnostics**. It contains the
+config entry (title, data, options); the coordinator's config (source entity,
+mode, tracked and target states, threshold, `min_state_duration`, enabled
+frames, `last_update_success`); per frame, the last computed window seconds,
+percent, compliance percent, dominant, coverage, gap, `data_start`, per-state
+`breakdown_seconds` and `unaccounted_seconds`; the ledger's day span with
+per-state total seconds and visit counts; and the store's disk-read count.
+Nothing is redacted. For a `person` or `device_tracker` source the state names
+are zone names, so the dump shows where that person is, since when, and how
+long they spent in each zone. Review it before attaching it to a public issue.
+If the tracker is not loaded the download returns only an error message.
+
+**Logbook.** The integration adds no logbook entries. Its events do not appear
+in the logbook.
+
+---
+
+## 12. Localization
+
+The integration ships 29 locales (`translations/*.json`). What follows the
+**Home Assistant server language** (`hass.config.language`; the browser
+language does not matter):
+
+- config and options flow text, including the mode, frame and custom-unit
+  selectors and the frame labels in the remove-custom-frames list;
+- named trigger names, descriptions and scope-field labels;
+- Repair issue titles and text;
+- the entity-name template, e.g. `Duration ({frame})`;
+- the `frame_label` attribute on Duration, Breakdown and Compliant entities,
+  which the card shows as the frame name. Built-in frames use each locale's
+  label; custom frames use the locale's "last N unit" template with singular or
+  plural unit. Lookup goes exact language → base language (`pt-BR` → `pt`) →
+  English.
+
+What stays English or raw in every language:
+
+- the `{frame}` placeholder inside entity names, so a non-English server shows
+  a mixed name such as `Durata (Last 7 days)`;
+- entity ids (§13), which never change with language;
+- the Repair `{frame}` placeholder (the raw frame key);
+- the sentence wrapper of the custom-frame step's per-submit notice (the frame
+  name inside it is localized);
+- duration symbols in `duration_text` / `breakdown_text` (`s`, `m`, `h`, `d`,
+  `w`);
+- state names, which are the source entity's raw recorded states, and every
+  event payload value.
+
+`frame_label` is computed on every state write, so after a server-language
+change it follows on the next refresh. Entity-name templates are resolved when
+the entities are added, so names follow on the next reload.
+
+---
+
+## 13. Entity naming and id stability
+
+**unique_id** — the stable identity in HA's entity registry:
+`<entry_id>_<frame>_<translation key>` (frame key, e.g. `abc_7d_duration`). The
+frameless Currently-in-state sensor uses an empty frame: `<entry_id>__currently_in_state`.
+
+**Default entity_id** — set once, when the entity is first registered:
+
+- per-frame: `<platform>.entity_state_tracker_<tracker>_<metric>_<frame token>`
+- Currently-in-state: `binary_sensor.entity_state_tracker_<tracker>_in_a_tracked_state`
+
+`<tracker>` is the slug of the tracker's title, with a leading "Entity State
+Tracker" prefix stripped. `<metric>` is the slug of the entity's **English**
+name. The `<frame token>` is the slug of the frame's **English label** (§1), not
+the frame key: `7d` → `last_7_days`, `today` → `today`, custom `12h` →
+`last_12_hours`, `1h` → `last_1_hour`.
+
+| Translation key | English name | `<metric>` |
+|---|---|---|
+| `duration` | Duration ({frame}) | `duration` |
+| `percent` | In a Tracked State % ({frame}) | `in_a_tracked_state_percent` |
+| `compliance` | Compliance ({frame}) | `compliance` |
+| `breakdown` | State Breakdown ({frame}) | `state_breakdown` |
+| `currently_in_state` | In a Tracked State | `in_a_tracked_state` |
+| `compliant` | Compliant ({frame}) | `compliant` |
+
+Examples for a tracker titled "Front Door":
+`sensor.entity_state_tracker_front_door_duration_last_7_days`,
+`binary_sensor.entity_state_tracker_front_door_compliant_today`. There is no
+frameless `…_compliant` entity: Compliant is always per frame.
+
+**Stability.**
+
+- HA's registry keeps an entity's id after first registration. Renaming the
+  tracker or changing the server language later does not change existing ids;
+  only entities registered afterwards (e.g. a newly enabled frame) use the new
+  title.
+- Two trackers with the same title produce the same default id; HA appends `_2`
+  to the second.
+- Rename entities freely. The card finds them by device and translation key,
+  and history follows the registry entry.
+- A frame that is turned off disables its entities rather than removing them, so
+  their history survives (§14).
+
+---
+
+## 14. Configuration and options lifecycle
+
+The source entity and the mode are fixed when the tracker is created. The
+options flow edits the rest. Saving options, or any other update to the config
+entry, **reloads the entry**: a new coordinator loads the ledger, re-runs
+backfill, and starts edge detection from scratch (§6 Invariant A), and the
+`new_state` seen-set is re-seeded from the ledger.
+
+| Change | Effect |
+|---|---|
+| Turn a built-in frame on | Its entities are created, or re-enabled if this integration disabled them earlier. Re-enabling makes HA schedule one more entry reload about 30 s later; the entity comes back after that reload. The window fills in from the ledger and recorder (§7). |
+| Turn a frame off, or remove a custom frame | Its entities are **disabled** (`disabled_by: integration`), never removed, so their recorder history and long-term statistics survive. An entity you disabled yourself is left alone. Any `frame_compute_failed` issue for the frame clears. |
+| Add custom frames | A looping step: each submit adds one amount + unit. Tick "add another" to add more; submitting without it, or with an empty amount, saves. A key that exactly equals a built-in key turns on that built-in instead (fold rule, §1). |
+| Edit tracked states (specific mode) | Applies retroactively to every frame, because the ledger stores every state and the tracked set is only a read-time filter. Entered values are snapped to the source's real recorded state names. |
+| Edit target states or threshold | Same: retroactive, read-time. The options flow cannot clear a threshold once set, and cannot turn compliance on or off. |
+| Change `min_state_duration` | On the reload the daily ledger is cleared and rebuilt from the recorder with the new threshold. Days older than the recorder's retention cannot be rebuilt; they are lost and refill over time (§8). |
+
+**Setup.** Each entry setup also registers the Lovelace card: a static path for
+the card file, plus a Lovelace resource entry when dashboards use storage mode.
+Both are idempotent. With YAML-mode resources the resource is not created; a log
+line gives the URL to add by hand. A failure there is logged and never fails the
+tracker.
+
+**Unload.** Clears the tracker's `frame_compute_failed` issues, then unloads
+its platforms.
+
+**Delete.** The tracker's ledger file
+(`.storage/entity_state_tracker.<entry_id>`) is removed. Home Assistant removes
+the entities and device.
+
+**Integration load.** Once per HA start, every `.storage` file whose name
+starts with `entity_state_tracker.` and does not end in a current entry id is
+deleted. This cleans up ledgers left behind by versions ≤ 0.1.6, which did not
+delete them.
+
+---
+
+## Appendix: constants
+
+Every number this reference quotes, with the code attribute it comes from. The
+contract test checks each value.
+
+| Attribute | Value | Unit | Meaning |
+|---|---|---|---|
+| `const.SCAN_INTERVAL` | 60 | s | poll interval |
+| `coordinator._REFRESH_DEBOUNCE` | 0.5 | s | coalescing window for the refresh after a transition |
+| `const.DOMINANT_SETTLE` | 60 | s | calendar-frame settle period (§6 Invariant D) |
+| `const.DOMINANT_HYSTERESIS_PCT` | 1.0 | % of window | dominant hysteresis margin (§4) |
+| `coordinator.FRAME_FAIL_ESCALATE` | 10 | refreshes | consecutive frame failures before `frame_compute_failed` (§10) |
+| `coordinator._SEEN_CAP` | 10000 | states | `new_state` seen-set cap (§6) |
+| `engine._PRUNE_MARGIN_DAYS` | 2 | days | prune margin before the earliest frame start (§4) |
+| `const.LEDGER_MAX_DAYS` | 400 | days | prune ceiling (§4) |
+| `const.CUSTOM_FRAME_MAX_DAYS` | 365 | days | longest custom frame (§1) |
+| `helpers._CUSTOM_FRAME_MIN_SECONDS` | 60 | s | shortest custom frame (§1) |
+| `const.DEFAULT_MIN_STATE_DURATION` | 0 | s | default glitch filter (off, §4) |
+| `const.STORAGE_VERSION` | 1 | — | ledger storage version (§8) |

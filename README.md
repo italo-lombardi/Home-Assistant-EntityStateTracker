@@ -141,7 +141,7 @@ A custom frame always ends *now* and looks back by its duration (rolling, like `
 
 ### Options Flow
 
-All settings can be edited after creation via **Settings > Devices & Services > Entity State Tracker > Configure**. Editing is **within-mode only** — changing the mode means creating a new tracker (a different mode produces a different output shape that would break existing consumers). Frame and target changes reload the entry automatically. Changing the glitch filter re-backfills the ledger so history reflects the new threshold.
+All settings can be edited after creation via **Settings > Devices & Services > Entity State Tracker > Configure**. Editing is **within-mode only** — changing the mode means creating a new tracker (a different mode produces a different output shape that would break existing consumers). Frame and target changes reload the entry automatically. Changing the glitch filter re-backfills the ledger so history reflects the new threshold. What each change does: [Behavior reference §14](BEHAVIOR_REFERENCE.md#14-configuration-and-options-lifecycle).
 
 <!-- ![Options Flow](assets/05_options.png) — TODO: capture 05_options.png -->
 
@@ -149,7 +149,7 @@ All settings can be edited after creation via **Settings > Devices & Services > 
 
 ## Sensors created
 
-All entities attach to a per-tracker device (`Entity State Tracker — <label>`). The exact set depends on the mode.
+All entities attach to a per-tracker device (`Entity State Tracker — <label>`). The exact set depends on the mode. Every attribute, and whether it is recorded: [Behavior reference §3](BEHAVIOR_REFERENCE.md#3-the-sensors-and-binary-sensors). How entity ids are built: [§13](BEHAVIOR_REFERENCE.md#13-entity-naming-and-id-stability).
 
 ### Specific-states mode
 
@@ -200,7 +200,7 @@ Each `compliant` binary sensor also exposes `source_entity`, `compliance_percent
 The duration sensor's **state** is seconds (`device_class: duration`), so Home Assistant converts it for display — a template reading the raw state gets a number, not the pretty string the UI shows:
 
 ```jinja
-{{ states('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week') }}
+{{ states('sensor.entity_state_tracker_front_door_duration_this_week') }}
 {# → "18.55"  (hours, after HA's unit conversion — not "18h 33m") #}
 ```
 
@@ -220,10 +220,10 @@ duration_text:
 Pick whichever representation fits (dot or bracket access both work):
 
 ```jinja
-{{ state_attr('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week', 'duration_text').hm }}
+{{ state_attr('sensor.entity_state_tracker_front_door_duration_this_week', 'duration_text').hm }}
 {# → "18h 33m" #}
 
-{{ state_attr('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week', 'duration_text')['wd'] }}
+{{ state_attr('sensor.entity_state_tracker_front_door_duration_this_week', 'duration_text')['wd'] }}
 {# → "0w 0d" #}
 ```
 
@@ -241,7 +241,7 @@ The `w`/`d`/`h`/`m`/`s` suffixes are locale-neutral unit symbols (like `%` or `k
 
 ### Frames
 
-Every duration/breakdown sensor exists per **enabled frame**:
+Every duration/breakdown sensor exists per **enabled frame** (details: [Behavior reference §1](BEHAVIOR_REFERENCE.md#1-what-a-tracker-does); partial windows: [§7](BEHAVIOR_REFERENCE.md#7-coverage-and-fill-in)):
 
 | Frame | Kind | Window |
 |-------|------|--------|
@@ -341,13 +341,33 @@ to a single time frame; leave the scope blank to fire for any tracker/frame.
 The payload is exposed to the automation as `{{ trigger.<field> }}`. Ready-to-adapt
 automations for all four triggers are at the top of **[AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md)**.
 The `entity_state_tracker_new_state` bus event still fires as before — the **New
-state seen** trigger is just a friendlier way to subscribe to it.
+state seen** trigger is just a friendlier way to subscribe to it. Exactly when each
+event fires, and when it is suppressed: [Behavior reference §2](BEHAVIOR_REFERENCE.md#2-the-four-events),
+[§6](BEHAVIOR_REFERENCE.md#6-edge-emission--invariants-a-b-c-d) and
+[§11](BEHAVIOR_REFERENCE.md#11-triggers-diagnostics-and-logbook).
 
 ---
 
 ## How it behaves
 
-**[BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md)** is the single source of truth for runtime behavior: how time-in-state is computed per frame, when each event fires and with what payload, restart/backfill, persistence, and failure handling. If the README and the reference disagree, the reference wins.
+**[BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md)** is the single source of truth for runtime behavior. If the README and the reference disagree, the reference wins. Sections:
+
+| Topic | Section |
+|---|---|
+| Modes, frames, custom frames | [§1 What a tracker does](BEHAVIOR_REFERENCE.md#1-what-a-tracker-does) |
+| Events and their payloads | [§2 The four events](BEHAVIOR_REFERENCE.md#2-the-four-events) |
+| Entities and attributes, recorded or not | [§3 The sensors and binary sensors](BEHAVIOR_REFERENCE.md#3-the-sensors-and-binary-sensors) |
+| How the numbers are computed | [§4 How time-in-state is computed](BEHAVIOR_REFERENCE.md#4-how-time-in-state-is-computed) |
+| Dominant state across a restart | [§5 Dominant hysteresis across a restart](BEHAVIOR_REFERENCE.md#5-dominant-hysteresis-across-a-restart) |
+| When an event fires, and when it is suppressed | [§6 Edge emission](BEHAVIOR_REFERENCE.md#6-edge-emission--invariants-a-b-c-d) |
+| Partial windows ("since <date>") | [§7 Coverage and fill-in](BEHAVIOR_REFERENCE.md#7-coverage-and-fill-in) |
+| Storage, restart, disk writes | [§8 Persistence, restart, and write cadence](BEHAVIOR_REFERENCE.md#8-persistence-restart-and-write-cadence) |
+| Failures | [§9 When something goes wrong](BEHAVIOR_REFERENCE.md#9-when-something-goes-wrong) |
+| Repair issues | [§10 Repair issues](BEHAVIOR_REFERENCE.md#10-repair-issues) |
+| Triggers, diagnostics, logbook | [§11 Triggers, diagnostics and logbook](BEHAVIOR_REFERENCE.md#11-triggers-diagnostics-and-logbook) |
+| Languages | [§12 Localization](BEHAVIOR_REFERENCE.md#12-localization) |
+| Entity names and ids | [§13 Entity naming and id stability](BEHAVIOR_REFERENCE.md#13-entity-naming-and-id-stability) |
+| What each option change does | [§14 Configuration and options lifecycle](BEHAVIOR_REFERENCE.md#14-configuration-and-options-lifecycle) |
 
 ## Automation examples
 
@@ -391,6 +411,8 @@ Contributions are welcome! Please:
 2. Create a feature branch (`git checkout -b feature/my-feature`).
 3. Commit your changes with clear commit messages.
 4. Open a Pull Request against `main`.
+
+**Behavior changes update [BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md) in the same PR.** A PR that changes anything a user can observe at runtime (an event or its payload, an entity, an attribute or whether it is recorded, a frame's numbers, a Repair issue, what an option does, entity naming, persistence) edits the matching section in the same PR. The reference describes current behavior only; history goes in `CHANGELOG.md`. `tests/test_docs_contract.py` checks the reference's tables and every documentation YAML example against the code, and must stay green.
 
 ### Running Tests
 
