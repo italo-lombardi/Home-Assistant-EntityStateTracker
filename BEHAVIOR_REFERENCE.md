@@ -490,7 +490,12 @@ tiny-but-present state never renders as exactly zero.
 **Coverage (R7).** When a window reaches further back than the oldest data held,
 the frame reports a `data_start` (so the card can say "since &lt;date&gt;"), a
 `window_coverage` fraction below 1.0, and `has_gap` true. A fully covered window
-reports no `data_start`, coverage 1.0, and no gap.
+reports no `data_start`, coverage 1.0, and no gap. With an **empty ledger** (a
+brand-new entity, or one whose ledger was just cleared) the data held is only what
+the recorder slice supplies, so the oldest data is taken to start at the ledger
+seam: a `week` or `7d` frame reports a gap with coverage below 1.0 instead of
+claiming a full window, and `today` (which the recorder covers entirely) stays
+fully covered.
 
 **Dominant and its hysteresis (R10).** The dominant is the max-seconds state,
 but it only flips **away** from the previous dominant when the new leader beats

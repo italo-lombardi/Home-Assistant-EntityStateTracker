@@ -2484,3 +2484,34 @@ def test_rolling_frame_start_on_day_first_instant_is_whole_day() -> None:
     midday = dt.datetime(2026, 6, 4, 12, 0, tzinfo=UTC)  # 24h → start 06-03 12:00
     partial = E.compute_frame("24h", midday, UTC, {}, ledger, None, **kw)
     assert partial.breakdown_seconds == {}
+
+
+@pytest.mark.parametrize(
+    ("frame", "upper", "has_gap", "coverage"),
+    [
+        ("week", None, True, 0.2),  # Mon 00:00 → Wed 12:00 = 60h; only today's 12h held
+        ("yesterday", None, True, 0.0),  # closed before the seam: nothing held
+        ("today", None, False, 1.0),  # recorder slice covers it entirely
+        ("7d", "2026-06-03", False, 1.0),  # recorder reaches the window start
+    ],
+)
+def test_empty_ledger_reports_the_gap(
+    frame: str, upper: str | None, has_gap: bool, coverage: float
+) -> None:
+    """F-23: an empty ledger no longer claims a fully covered window."""
+    now = dt.datetime(2026, 6, 10, 12, 0, tzinfo=UTC)
+    fr = E.compute_frame(
+        frame,
+        now,
+        UTC,
+        {"on": {"secs": 100.0, "count": 1}},
+        {},
+        None,
+        mode="all_states",
+        tracked_states=None,
+        target_states=None,
+        prior_dominant=None,
+        ledger_upper_local_day=upper,
+    )
+    assert fr.has_gap is has_gap
+    assert fr.window_coverage == pytest.approx(coverage)

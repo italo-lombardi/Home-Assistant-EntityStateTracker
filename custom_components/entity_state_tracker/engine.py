@@ -690,8 +690,11 @@ def compute_frame(
         breakdown_seconds, target_states, window_seconds
     )
 
+    # An EMPTY ledger holds nothing below the seam, so the recorder slice (which
+    # starts at the seam) is all the data there is: report the seam as the data
+    # start rather than claiming a full window (F-23).
     data_start, window_coverage, has_gap = _coverage(
-        start_utc, end_utc, ledger_data_start_iso, tz, window_seconds
+        start_utc, end_utc, ledger_data_start_iso or upper_local_day, tz, window_seconds
     )
 
     return FrameResult(
@@ -795,7 +798,7 @@ def _subset_percent(
 def _coverage(
     start_utc: dt.datetime,
     end_utc: dt.datetime,
-    ledger_data_start_iso: str | None,
+    ledger_data_start_iso: str,
     tz: dt.tzinfo,
     window_seconds: float,
 ) -> tuple[str | None, float, bool]:
@@ -807,9 +810,6 @@ def _coverage(
     ``has_gap`` is set (§8, guards R7). ``data_start`` is returned as an ISO
     timestamp in local time.
     """
-    if ledger_data_start_iso is None:
-        return None, 1.0, False
-
     data_start_local = _parse_local_day_start(ledger_data_start_iso, tz)
     if data_start_local is None:
         return None, 1.0, False
