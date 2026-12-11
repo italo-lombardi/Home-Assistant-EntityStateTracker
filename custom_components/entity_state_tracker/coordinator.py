@@ -312,6 +312,12 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self._unsub_state = async_track_state_change_event(
             self.hass, [self.entity_id], self._handle_state_change
         )
+        # The first refresh ran BEFORE the seed, so on a fresh install (recorder
+        # not committed yet, no anchor) it computed an empty window: the breakdown
+        # sensor read unknown until the next 60 s poll. Recompute now that the open
+        # visit is anchored (the seed's zero-second slice makes the live state show
+        # at once). Before F-04 an attribute-only update happened to do this.
+        self._debouncer.async_schedule_call()
 
     @callback
     def _reconcile_live_state(self) -> None:

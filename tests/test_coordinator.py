@@ -2619,6 +2619,7 @@ async def test_subscribe_at_start_wires_listener(
         c._async_subscribe_at_start(hass)
     track.assert_called_once()
     assert c._unsub_state is not None
+    await c.async_shutdown()
 
 
 # --------------------------------------------------------------------------- #
@@ -2920,6 +2921,30 @@ async def test_reconcile_without_anchor_adopts_live_last_changed(
     c._reconcile_live_state()
     assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 8, 0).isoformat()
     assert "2026-06-10" not in c._ledger.daily
+    await c.async_shutdown()
+
+
+async def test_fresh_tracker_refreshes_once_the_open_visit_is_seeded(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """EC52: the first refresh runs BEFORE the at-start seed. With the recorder
+    not committed yet it sees an empty window (dominant None); without a refresh
+    after the seed the breakdown sensor stays unknown until the next 60 s poll.
+    Before F-04 an attribute-only update happened to trigger that refresh."""
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    patch_recorder([])  # the recorder has not committed the entity's first row
+    hass.states.async_set(_DOOR, "alpha", {"friendly_name": "x"})
+    c = await _make_coordinator(hass, all_states_config_entry)
+    await _first_refresh(hass, c)
+    assert c.data.frames["today"].dominant is None  # computed pre-seed
+
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=2))
+    await hass.async_block_till_done()
+
+    assert c.data.frames["today"].dominant == "alpha"
     await c.async_shutdown()
 
 
@@ -3476,6 +3501,7 @@ async def test_custom_frame_uses_recorder_seam_branch(
         f"custom frame '6h' took the calendar else-path "
         f"(ledger_upper_local_day={seen['6h']!r}); expected the recorder-seam branch"
     )
+    await c.async_shutdown()
 
 
 # --------------------------------------------------------------------------- #
@@ -3884,3 +3910,4 @@ async def test_tick_resuming_after_shutdown_does_not_flush(
     assert result is before
     flush.assert_not_awaited()
     prune.assert_not_called()  # edges fire after prune, so none fired either
+    await c.async_shutdown()

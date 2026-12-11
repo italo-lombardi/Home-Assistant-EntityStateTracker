@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -181,6 +182,8 @@ async def test_unload_runs_coordinator_shutdown_once(
             "async_unload_platforms",
             new=AsyncMock(return_value=True),
         ),
+        # shutdown is mocked, so nothing would cancel the at-start refresh timer
+        patch.object(Debouncer, "async_schedule_call"),
     ):
         await hass.config_entries.async_setup(specific_config_entry.entry_id)
         await hass.async_block_till_done()

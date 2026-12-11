@@ -774,6 +774,11 @@ visible to this step: that whole span is credited to the stale state, and any
 intermediate states are lost from the closed-day ledger (the recorder still has
 them, so open-day frames read them correctly until the day closes).
 
+The first refresh of a setup runs *before* this step, so right after it a refresh
+is scheduled (debounced, §8 cadence): a brand-new tracker whose entity the
+recorder has not yet committed would otherwise show an empty window, with no
+dominant state, until the next poll.
+
 **Flush discipline.** The held ledger is the same object the store caches and
 mutates, so live folds mutate in memory and only an explicit flush writes to
 disk. The flush is a no-op unless the ledger is dirty (except the save on HA
