@@ -19,11 +19,13 @@ export const NOTHING = "__NOTHING__";
 
 // Flatten a tagged-template call to its rendered text. Nested html`` fragments
 // (produced by the same stub) carry a __html string; splice those in.
+// Arrays (e.g. `${rows.map(...)}`) flatten element-wise, like Lit renders them.
+function flatten(v) {
+  if (Array.isArray(v)) return v.map(flatten).join("");
+  return v != null && typeof v === "object" && "__html" in v ? v.__html : v;
+}
 function htmlTag(strings, ...values) {
-  const flat = values.map((v) =>
-    v != null && typeof v === "object" && "__html" in v ? v.__html : v
-  );
-  return { __html: String.raw({ raw: strings }, ...flat) };
+  return { __html: String.raw({ raw: strings }, ...values.map(flatten)) };
 }
 
 // The card does `LitElement = Object.getPrototypeOf(customElements.get(...))`,
@@ -53,3 +55,5 @@ await import(
 
 export const Card = defined["entity-state-tracker-card"];
 if (!Card) throw new Error("card class not captured from customElements.define");
+export const Editor = defined["entity-state-tracker-card-editor"];
+if (!Editor) throw new Error("editor class not captured from customElements.define");

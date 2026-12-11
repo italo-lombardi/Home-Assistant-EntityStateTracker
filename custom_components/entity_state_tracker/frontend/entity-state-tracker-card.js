@@ -1049,12 +1049,52 @@ class EntityStateTrackerCard extends LitElement {
   }
 
   shouldUpdate(changedProps) {
-    if (changedProps.has("_config")) return true;
+    if (changedProps.has("_config") || changedProps.has("_tip")) return true;
     if (!this.hass) return false;
     const oldHass = changedProps.get("hass");
     if (!oldHass) return true;
-    const ids = this._trackerSensors().map((s) => s.entity_id);
-    return ids.some((id) => oldHass.states[id] !== this.hass.states[id]);
+    // A registry change (entity/device added, removed or renamed) can change
+    // discovery and labels; HA only replaces these objects when they change.
+    if (
+      oldHass.entities !== this.hass.entities ||
+      oldHass.devices !== this.hass.devices
+    ) {
+      return true;
+    }
+    for (const id of this._watchedIds()) {
+      if (oldHass.states[id] !== this.hass.states[id]) return true;
+    }
+    return false;
+  }
+
+  // Every entity whose state can change what the card shows: ALL of the
+  // tracker's device entities (not just the chartable frame sensors — an
+  // unavailable sensor carries no `frame` attribute, so frame-based discovery
+  // would miss the very change that should re-render), the tracked source
+  // entity, its group members, and the zones when the source reports zone
+  // names (person/device_tracker).
+  _watchedIds() {
+    const hass = this.hass;
+    const ids = new Set();
+    const devId = deviceIdForTracker(hass, this._config.tracker_id);
+    if (!devId) return ids;
+    let sourceId = null;
+    for (const [id, entry] of Object.entries(hass.entities || {})) {
+      if (entry?.device_id !== devId) continue;
+      ids.add(id);
+      sourceId ??= hass.states[id]?.attributes?.source_entity ?? null;
+    }
+    if (!sourceId) return ids;
+    ids.add(sourceId);
+    const members = hass.states[sourceId]?.attributes?.entity_id;
+    if (Array.isArray(members)) members.forEach((m) => ids.add(m));
+    const domain = sourceId.split(".", 1)[0];
+    if (domain === "person" || domain === "device_tracker") {
+      for (const id of Object.keys(hass.states)) {
+        if (id.startsWith("zone.")) ids.add(id);
+      }
+    }
+    return ids;
   }
 
   // The tracker's chartable frame sensors, discovered by device_id +
