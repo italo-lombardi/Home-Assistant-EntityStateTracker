@@ -401,8 +401,10 @@ state — a pre-data gap and/or the lag of a just-discovered open state. It is k
 **out** of the per-state breakdown, counts, and averages, so per-state numbers
 stay pure and the dominant can never be `"unaccounted"`. In all-states mode
 `breakdown_pct` carries the extra `"unaccounted"` key and is balanced to sum to
-**exactly 100.00**: a genuine gap takes `100 − Σreals`, and when the window is
-fully covered the tiny rounding drift is folded into the largest real slice. A
+**exactly 100.00**: a genuine gap takes `100 − Σreals`; when the window is
+fully covered — or the gap is so small that the real slices' independent rounds
+already overshoot 100 (a 1–5 s commit lag can sum to 100.01) — the tiny rounding
+drift is folded into the largest real slice instead. A
 state that holds real time but rounds to 0.0% is floored to a 0.01% sentinel so a
 tiny-but-present state never renders as exactly zero.
 

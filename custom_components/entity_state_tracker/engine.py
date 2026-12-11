@@ -667,13 +667,19 @@ def compute_frame(
         breakdown_pct["unaccounted"] = 0.0
         drift = round(100.0 - real_pct_sum, 2)
         if drift and breakdown_seconds:
-            largest = max(
-                breakdown_seconds,
-                key=lambda k: (breakdown_seconds[k], k),
-            )
-            breakdown_pct[largest] = round(breakdown_pct[largest] + drift, 2)
+            _fold_into_largest(breakdown_pct, breakdown_seconds, drift)
     else:
-        breakdown_pct["unaccounted"] = max(0.0, round(100.0 - real_pct_sum, 2))
+        drift = round(100.0 - real_pct_sum, 2)
+        if drift < 0 and breakdown_seconds:
+            # Tiny real gap (a 1-5s commit lag is ~0.001-0.006%) but the slices'
+            # independent rounds overshoot 100 (e.g. 100.01). "unaccounted" can't
+            # go negative, so clamping it to 0 left the set at 100.01 (F-24):
+            # fold the overshoot into the largest real slice, as the covered
+            # branch does, so the set still sums to exactly 100.00.
+            breakdown_pct["unaccounted"] = 0.0
+            _fold_into_largest(breakdown_pct, breakdown_seconds, drift)
+        else:
+            breakdown_pct["unaccounted"] = max(0.0, drift)
 
     dominant = _pick_dominant(breakdown_seconds, window_seconds, prior_dominant)
 
@@ -717,6 +723,16 @@ def _pct(secs: float, window_seconds: float) -> float:
     if pct == 0.0 and secs > 0:
         return 0.01
     return pct
+
+
+def _fold_into_largest(
+    breakdown_pct: dict[str, float],
+    breakdown_seconds: dict[str, float],
+    drift: float,
+) -> None:
+    """Add rounding ``drift`` to the real slice with the most seconds (name breaks ties)."""
+    largest = max(breakdown_seconds, key=lambda k: (breakdown_seconds[k], k))
+    breakdown_pct[largest] = round(breakdown_pct[largest] + drift, 2)
 
 
 def _pick_dominant(

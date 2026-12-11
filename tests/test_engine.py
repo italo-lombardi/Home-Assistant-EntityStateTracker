@@ -1413,6 +1413,26 @@ def test_balance_gap_unaccounted_absorbs_balance() -> None:
     assert round(sum(fr.breakdown_pct.values()), 2) == 100.00
 
 
+def test_balance_small_gap_overshoot_folds_into_largest_slice() -> None:
+    # F-24: a 2s real gap (> the 1s epsilon → genuine-gap branch) while the three
+    # slices' independent 2-dp rounds sum to 100.01 (33.25 + 33.38 + 33.38).
+    # "unaccounted" cannot go negative; before the fix it was clamped to 0.0 and
+    # the set summed to 100.01. The overshoot now folds into the largest slice.
+    fr = _frame_from_secs(
+        {
+            "a": {"secs": 14362.0, "count": 1},
+            "b": {"secs": 14418.0, "count": 1},
+            "c": {"secs": 14418.0, "count": 1},
+        }
+    )
+    assert fr.unaccounted_seconds == pytest.approx(2.0)
+    assert round(sum(fr.breakdown_pct.values()), 2) == 100.00
+    assert fr.breakdown_pct["unaccounted"] == 0.0
+    # Tie on seconds between b and c → name breaks it (max key → "c" absorbs).
+    assert fr.breakdown_pct["c"] == 33.37
+    assert fr.breakdown_pct["b"] == 33.38
+
+
 def test_balance_empty_real_states_only_unaccounted() -> None:
     # No recorded states → the whole window is unaccounted.
     fr = _frame_from_secs({})
