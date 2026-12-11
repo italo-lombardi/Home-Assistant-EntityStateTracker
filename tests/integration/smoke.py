@@ -4220,7 +4220,7 @@ def ec50_no_phantom_dominant_edge_without_real_flip():
     window_start reset, which the live harness cannot force (no clock control, API
     won't backdate last_changed — EC46/EC47 class).
 
-    What EC50 DOES add over the mocked-_fire_frame_edges unit tests: it proves, on
+    What EC50 DOES add over the mocked-_frame_edges unit tests: it proves, on
     live HA over the real event bus, that an entity held in ONE state across
     several same-day refreshes (window_start unchanged) emits ZERO
     dominant_changed. That catches a regression the unit tests can't — e.g. the

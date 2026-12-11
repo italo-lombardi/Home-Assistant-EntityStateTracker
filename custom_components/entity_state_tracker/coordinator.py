@@ -107,7 +107,7 @@ FRAME_FAIL_ESCALATE = 10
 # Jan-1) and RESET to a disjoint window when that boundary passes — unlike
 # rolling frames, whose start merely slides a tick each poll. Only these can
 # straddle a reset between two ticks, so only these gate the edge suppression in
-# ``_fire_frame_edges`` (Invariant D). Derived from FRAMES so a new calendar
+# ``_frame_edges`` (Invariant D). Derived from FRAMES so a new calendar
 # frame is covered automatically — single source of truth.
 _CALENDAR_EDGE_FRAMES = frozenset(k for k, kind in FRAMES.items() if kind == "calendar")
 
@@ -550,16 +550,19 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             },
         )
 
-    @callback
-    def _fire_frame_edges(
+    def _frame_edges(
         self,
         frame_key: str,
         prior: FrameResult | None,
         result: FrameResult,
         *,
         window_settled: bool = True,
-    ) -> None:
-        """Fire the per-frame verdict edge events backing the named triggers (§5.4).
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return the ``(event, payload)`` edges backing the named triggers (§5.4).
+
+        Pure: nothing is fired here. ``_async_update_data`` collects every
+        frame's edges and fires them only after the whole tick has computed and
+        pruned, so a tick that fails midway re-fires nothing (P-04).
 
         Invariant A: ``prior is None`` means this frame had no value last tick
         (first refresh — ``self.data`` was None — or a frame enabled mid-session),
@@ -606,13 +609,14 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         settle, if still crossed) or suppressed if it was a startup transient — the
         correct bias, a window's dominant is not meaningful seconds after it opens.
         """
+        edges: list[tuple[str, dict[str, Any]]] = []
         if prior is None:
-            return
+            return edges
 
         if frame_key in _CALENDAR_EDGE_FRAMES and (
             not window_settled or prior.window_start != result.window_start
         ):
-            return
+            return edges
 
         # Invariant B: dominant edge only between two real state names. ``dominant``
         # is None at count==0; firing into/out of None is not a meaningful flip.
@@ -629,16 +633,18 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             and prior.dominant is not None
             and prior.dominant != result.dominant
         ):
-            self.hass.bus.async_fire(
-                EVENT_DOMINANT_CHANGED,
-                {
-                    "entry_id": self._entry_id,
-                    "entity_id": self.entity_id,
-                    "frame": frame_key,
-                    "dominant": result.dominant,
-                    "previous_dominant": prior.dominant,
-                    "dominant_pct": result.breakdown_pct.get(result.dominant),
-                },
+            edges.append(
+                (
+                    EVENT_DOMINANT_CHANGED,
+                    {
+                        "entry_id": self._entry_id,
+                        "entity_id": self.entity_id,
+                        "frame": frame_key,
+                        "dominant": result.dominant,
+                        "previous_dominant": prior.dominant,
+                        "dominant_pct": result.breakdown_pct.get(result.dominant),
+                    },
+                )
             )
 
         # Invariant C: compliance edge only between two known (non-None) verdicts.
@@ -649,17 +655,20 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         was = frame_compliant(prior, threshold)
         now_compliant = frame_compliant(result, threshold)
         if was is not None and now_compliant is not None and was != now_compliant:
-            self.hass.bus.async_fire(
-                EVENT_COMPLIANT_ON if now_compliant else EVENT_COMPLIANT_OFF,
-                {
-                    "entry_id": self._entry_id,
-                    "entity_id": self.entity_id,
-                    "frame": frame_key,
-                    "compliant": now_compliant,
-                    "compliance_percent": result.compliance_percent,
-                    "threshold": threshold,
-                },
+            edges.append(
+                (
+                    EVENT_COMPLIANT_ON if now_compliant else EVENT_COMPLIANT_OFF,
+                    {
+                        "entry_id": self._entry_id,
+                        "entity_id": self.entity_id,
+                        "frame": frame_key,
+                        "compliant": now_compliant,
+                        "compliance_percent": result.compliance_percent,
+                        "threshold": threshold,
+                    },
+                )
             )
+        return edges
 
     # --- Backfill ---------------------------------------------------------
 
@@ -893,6 +902,9 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
 
         frames: dict[str, Any] = {}
         prior = self.data.frames if self.data is not None else {}
+        # Edges are COLLECTED here and fired only once the whole tick has computed
+        # and pruned (P-04); the settled baseline is committed at the same point.
+        edges: list[tuple[str, dict[str, Any]]] = []
         for frame_key in self.enabled_frames:
             start_utc, end_utc = resolve_frame_bounds(frame_key, now, self.tz)
             window_settled = (now - start_utc) >= DOMINANT_SETTLE
@@ -973,8 +985,13 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             elif frame_key in ledger.last_dominant:
                 del ledger.last_dominant[frame_key]
                 self._dirty = True
-            self._fire_frame_edges(
-                frame_key, prior.get(frame_key), result, window_settled=window_settled
+            edges.extend(
+                self._frame_edges(
+                    frame_key,
+                    prior.get(frame_key),
+                    result,
+                    window_settled=window_settled,
+                )
             )
 
         # A frame dropped from enabled_frames (toggled off / default narrowed)
@@ -1008,6 +1025,14 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 self.entity_id,
                 err,
             )
+
+        # The tick has computed every frame and pruned: commit the settled
+        # baseline and fire the collected edges. Deliberately independent of the
+        # flush — a failing disk must not silence automations — and deliberately
+        # AFTER everything that can raise, so a tick that fails midway fires
+        # nothing and the next successful tick fires each edge exactly once (P-04).
+        for event, payload in edges:
+            self.hass.bus.async_fire(event, payload)
 
         return TrackerData(
             frames=frames,

@@ -532,9 +532,13 @@ dropped.
 ## 6. Edge emission — Invariants A, B, C, D
 
 Once per enabled frame per tick, after that frame is computed, the coordinator
-decides whether to fire `dominant_changed` and/or a compliance edge. It compares
-this tick's result against the previous tick's result for the same frame, and
-runs four guards — labelled A/B/C/D below for reference, but executed in the
+decides whether to fire `dominant_changed` and/or a compliance edge. The edges
+are only *collected* while the frames compute; they are fired together once the
+whole tick has computed and pruned. That is independent of the disk write (a
+failing flush does not silence an automation) and never happens for a tick that
+fails midway — otherwise a persistently failing later frame would re-fire an
+earlier frame's edge on every retry. The coordinator compares this tick's result
+against the previous tick's result for the same frame, and runs four guards — labelled A/B/C/D below for reference, but executed in the
 order A, D, B, C (the A and D gates run first and can short-circuit before B/C).
 
 **Invariant A — no prior, no edge.** If there is no previous result for the

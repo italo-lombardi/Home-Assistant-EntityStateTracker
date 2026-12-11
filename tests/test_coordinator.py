@@ -32,6 +32,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.entity_state_tracker import coordinator as coord_mod
@@ -3029,3 +3030,109 @@ async def test_custom_frame_uses_recorder_seam_branch(
         f"custom frame '6h' took the calendar else-path "
         f"(ledger_upper_local_day={seen['6h']!r}); expected the recorder-seam branch"
     )
+
+
+# --------------------------------------------------------------------------- #
+# Edge emission through the REAL tick (P-03 / P-04 / F-20) + hysteresis window
+# scoping (F-22) + persistence (F-49) + flush race (F-50)
+# --------------------------------------------------------------------------- #
+
+
+def _local_midnight_utc(hass: HomeAssistant, y: int, m: int, d: int) -> dt.datetime:
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    return dt.datetime(y, m, d, tzinfo=tz).astimezone(dt.UTC)
+
+
+async def _edge_coord(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    frames: list[str],
+    prime_at: dt.datetime,
+) -> tuple[EntityStateTrackerCoordinator, list[Event]]:
+    """A primed all-states coordinator limited to ``frames`` + a dominant-edge log."""
+    c = await _prime(hass, entry, prime_at, patch_recorder)
+    _unsub_live(c)
+    c.enabled_frames = frames
+    c._ledger.last_state = None  # no open visit: rows come from the fake recorder
+    c._ledger.last_changed_ts = None
+    seen: list[Event] = []
+    hass.bus.async_listen(coord_mod.EVENT_DOMINANT_CHANGED, seen.append)
+    return c, seen
+
+
+async def _tick(
+    hass: HomeAssistant,
+    c: EntityStateTrackerCoordinator,
+    patch_recorder: Callable[[Any], None],
+    rows: list[_FakeState],
+    now: dt.datetime,
+) -> None:
+    """Run one REAL ``_async_update_data`` at ``now`` and commit it as ``c.data``."""
+    patch_recorder(rows)
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c.data = await c._async_update_data()
+    await hass.async_block_till_done()
+
+
+async def test_failed_tick_fires_nothing_then_fires_once(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-04: edges are fired only after the whole tick succeeds.
+
+    ``today`` flips on -> off in tick 2, but ``7d`` (computed after it) raises an
+    error the per-frame isolation does not catch. Before the fix ``today``'s edge
+    was already on the bus when the tick failed, and — ``self.data`` keeping the
+    old frames — it re-fired on every retry. Now the failed tick fires nothing and
+    the first successful tick fires the edge exactly once.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today", "7d"], m + hour
+    )
+    rows = [_FakeState("on", m - hour), _FakeState("off", m + 2 * hour)]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)  # baseline: on leads
+    assert seen == []
+
+    real = coord_mod.compute_frame
+
+    def _boom_on_7d(frame_key, *a, **k):
+        if frame_key == "7d":
+            raise TypeError("not a data anomaly")
+        return real(frame_key, *a, **k)
+
+    with patch.object(coord_mod, "compute_frame", side_effect=_boom_on_7d):
+        for _ in range(2):  # persistent failure: retried every tick
+            with pytest.raises(TypeError):
+                await _tick(hass, c, patch_recorder, rows, m + 5 * hour)
+    await hass.async_block_till_done()
+    assert seen == []  # nothing fired by a failed tick, however often retried
+
+    await _tick(hass, c, patch_recorder, rows, m + 5 * hour)  # recovers
+    assert [e.data["dominant"] for e in seen] == ["off"]
+    await _tick(hass, c, patch_recorder, rows, m + 6 * hour)  # steady: no repeat
+    assert len(seen) == 1
+    await c.async_shutdown()
+
+
+async def test_edges_fire_even_when_the_flush_fails(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-04: a failing disk must not silence automations (edges are independent
+    of the flush; the in-memory ledger/frames are truth)."""
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m + hour
+    )
+    rows = [_FakeState("on", m - hour), _FakeState("off", m + 2 * hour)]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)
+    with patch.object(c, "_async_flush", side_effect=OSError("disk full")):
+        await _tick(hass, c, patch_recorder, rows, m + 5 * hour)
+    assert [e.data["dominant"] for e in seen] == ["off"]
+    await c.async_shutdown()
