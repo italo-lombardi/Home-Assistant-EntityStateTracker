@@ -40,7 +40,7 @@ A correctness and robustness release: a full audit of the engine, restart handli
 
 ### Changed
 - **Card strings are translated and the card says when its sensors are unavailable** — every card string is translated into the Home Assistant user language, with correct plural forms for counts, and when every sensor of a tracker is unavailable the card now says so instead of claiming no sensors exist.
-- **Documentation** — `BEHAVIOR_REFERENCE.md` is now the tested single source of truth, living at the repo root; the README, examples and `info.md` were corrected against it (units, frame lists, recorder budget, minimum version) and its known limitations are written down (a configured state never recorded yet reads as a look-alike state name, unbounded per-day state keys in all-states mode).
+- **Documentation** — `BEHAVIOR_REFERENCE.md` is now the tested single source of truth, living at the repo root; the README, examples and `info.md` were corrected against it (units, frame lists, recorder budget, minimum version) and its known limitations are written down (a configured state never recorded yet reads as a look-alike state name, a high-cardinality entity in all-states mode).
 
 ### Localization
 - New card and config strings translated in all 29 locales.
