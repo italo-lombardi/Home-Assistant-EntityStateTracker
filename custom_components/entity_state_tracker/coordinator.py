@@ -220,7 +220,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # that same instant so [midnight, anchor) is owned by the head and
         # [anchor, ...) by live folds — no gap, no overlap.
         self._head_end: dt.datetime | None = None
-        self._head_tail: str | None = None
         self._unsub_state: CALLBACK_TYPE | None = None
         self._debouncer = Debouncer(
             hass,
@@ -360,8 +359,10 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         head was backfilled up to, F-05): today's recent slice is reconstructed
         from the recorder, so anchoring there (not the state's older
         ``last_changed``) avoids double-counting recorder-covered time while still
-        giving the first live fold a real start. Only seeds when unset — never clobbers a restored
-        ledger.
+        giving the first live fold a real start. Only seeds when unset — never
+        clobbers a restored ledger. When the head had recorder rows it already set
+        ``last_state`` to the state in force at its end, so this is skipped and
+        :meth:`_reconcile_live_state` folds any change since.
         """
         ledger = self._ledger
         if ledger is None or ledger.last_state is not None:
@@ -372,13 +373,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         ledger.last_state = state.state.lower()
         anchor = self._head_end or dt_util.utcnow()
         ledger.last_changed_ts = anchor.isoformat()
-        if self._head_tail == ledger.last_state:
-            # The head already counted this visit's entry: the first live fold
-            # continues it rather than opening a second count.
-            self._last_fold = (
-                ledger.last_state,
-                anchor.astimezone(self.tz).date().isoformat(),
-            )
         self._dirty = True
 
     async def async_shutdown(self) -> None:
@@ -882,9 +876,12 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # Backfill from the day after the last fully-recorded day, else from the
         # oldest queryable point (prune cutoff) so a first run seeds recent days.
         last_day = _parse_day(ledger.last_updated_day)
-        # Truly fresh: no watermark AND no restored open visit. (A min_state_duration
-        # rebuild also clears the watermark but keeps its anchor — not fresh.)
-        fresh = last_day is None and ledger.last_state is None
+        # Bake today's head when nothing live has ever been folded into today
+        # (never seeded: ``last_state`` is None — also true on a setup retry after
+        # a mid-backfill failure) or when the whole ledger is being rebuilt (no
+        # watermark: a first run, or a min_state_duration rebuild whose
+        # ``daily.clear()`` also wiped today's bucket).
+        bake_head = ledger.last_state is None or last_day is None
         start_day = (
             last_day + dt.timedelta(days=1)
             if last_day is not None
@@ -929,19 +926,28 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 await self.store.set_meta(self._entry_id, last_updated_day=day_iso)
             day += dt.timedelta(days=1)
 
-        if fresh:
+        if bake_head:
             await self._async_backfill_today_head()
 
     async def _async_backfill_today_head(self) -> None:
-        """First-ever setup: bake today's head ``[local midnight, now)`` (F-05).
+        """Bake today's head ``[local midnight, now)`` into today's bucket (F-05).
 
         Backfill stops before today and the open-visit seed anchors at now, so
         without this the install day's closed bucket holds only live folds from
         install on, and ``yesterday``/``week``/``month`` read short with no gap
-        flag once the day closes. The bucket is written WITHOUT advancing
-        ``last_updated_day`` (live folds own days after it), and the seed anchors
-        at the same instant, so the head and the live folds never overlap.
+        flag once the day closes. A ``min_state_duration`` rebuild needs it too:
+        its ``daily.clear()`` wiped today's bucket along with the closed days. The
+        bucket is written WITHOUT advancing ``last_updated_day`` (live folds own
+        days after it).
+
+        The open visit is then re-anchored on what the recorder says was in force
+        at the head's end (``last_state`` = the head's last state, anchor = that
+        instant), so head and live folds never overlap and the first live fold
+        continues the head's last visit (no second count). The live state, if it
+        has since changed, is caught up by :meth:`_reconcile_live_state`, which
+        folds ``[head end, live.last_changed)`` to the right state.
         """
+        ledger = self._ledger
         now = dt_util.utcnow()
         day_start = dt.datetime.combine(
             now.astimezone(self.tz).date(), dt.time(), tzinfo=self.tz
@@ -954,7 +960,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         if blocks:
             day_iso = now.astimezone(self.tz).date().isoformat()
             await self.store.replace_day(self._entry_id, day_iso, blocks)
-            self._head_tail = states[-1].state.lower()
+            tail = states[-1].state.lower()
+            ledger.last_state = tail
+            ledger.last_changed_ts = now.isoformat()
+            self._last_fold = (tail, day_iso)
+            self._dirty = True
         self._head_end = now
 
     # --- Frame computation ------------------------------------------------

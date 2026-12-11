@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.entity_state_tracker.const import (
     FRAMES,
     TRANSLATION_KEY_BREAKDOWN,
@@ -212,6 +214,36 @@ def test_frame_label_localized_base_language_fallback() -> None:
     """A region variant (pt-BR) falls back to the base language (pt)."""
     assert frame_label_localized("7d", "pt-BR") == frame_label_localized("7d", "pt")
     assert frame_label_localized("12h", "pt-BR") == frame_label_localized("12h", "pt")
+
+
+@pytest.mark.parametrize(
+    ("tag", "script"),
+    [
+        ("zh", "zh-hans"),
+        ("zh-CN", "zh-hans"),
+        ("zh-SG", "zh-hans"),
+        ("zh-Hans", "zh-hans"),
+        ("zh-TW", "zh-hant"),
+        ("zh-HK", "zh-hant"),
+        ("zh-MO", "zh-hant"),
+        ("zh-Hant", "zh-hant"),
+        ("zh-Hant-TW", "zh-hant"),
+    ],
+)
+def test_chinese_tags_resolve_to_their_script_pack(tag: str, script: str) -> None:
+    """Mirror the card's cardLocale: zh-TW/HK/MO/Hant* → zh-Hant, other zh → zh-Hans.
+    The packs are keyed by script, so a bare or regional tag must not fall to English."""
+    for key in ("7d", "12h"):
+        assert frame_label_localized(key, tag) == frame_label_localized(key, script)
+        assert frame_label_localized(key, tag) != frame_label_localized(key, "en")
+    assert custom_notice_localized("added", "X", tag) == custom_notice_localized(
+        "added", "X", script
+    )
+    assert custom_notice_localized("added", "X", tag) != "Added 'X'."
+    # The two scripts really differ (else the mapping above proves nothing).
+    assert frame_label_localized("7d", "zh-hans") != frame_label_localized(
+        "7d", "zh-hant"
+    )
 
 
 def test_frame_label_localized_unknown_language_english() -> None:
