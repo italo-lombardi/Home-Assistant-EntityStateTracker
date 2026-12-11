@@ -1953,9 +1953,11 @@ async def test_update_data_queries_recorder_once_per_tick(
     # ≤2 per the contract; the shared-slice design makes it exactly 1.
     assert patch_recorder.mock.await_count <= 2  # type: ignore[attr-defined]
     assert patch_recorder.mock.await_count == 1  # type: ignore[attr-defined]
-    # 365d/30d floors clamp to retention, earlier than today-midnight and 24h/7d.
+    # 365d/30d floors clamp to retention, snapped UP to the next local midnight
+    # (F-02: the ledger owns the whole retention-start day) — still earlier than
+    # today-midnight and 24h/7d, so it is the single query's start (F-21).
     _hass, _eid, start_utc, end_utc = patch_recorder.mock.await_args.args  # type: ignore[attr-defined]
-    assert (start_utc, end_utc) == (retention, now)
+    assert (start_utc, end_utc) == (coord_mod.next_local_midnight(retention, c.tz), now)
     await c.async_shutdown()
 
 
