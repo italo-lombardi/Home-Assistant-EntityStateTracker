@@ -4157,9 +4157,13 @@ def ec49_dominant_persists_across_restart():
     can't be forced live (no second-level control over which state leads by a
     sub-margin amount — the EC46/EC47 class), so the unit tests
     (test_dominant_hysteresis_survives_restart + its control) prove the flip is
-    prevented; EC49 guards the user-visible persistence symptom: diagnostics
-    exposes a dominant for the frame, and the SAME value is still there after a
-    restart (it was durably stored, not recomputed from nothing).
+    prevented. EC49 is only a symptom/wiring smoke: diagnostics exposes a
+    dominant before the restart and the same value after it. It can NOT detect
+    broken persistence (G-13): "on" is the unambiguous leader, and the first
+    post-restart tick rewrites ``last_dominant`` from a fresh compute before
+    diagnostics reads it, so a dropped ``last_dominant`` also passes. A live
+    near-tie can't survive the ~40s restart (the incumbent's rival keeps
+    accruing past the margin), so the unit tests above are the real proof.
 
     Heavy (restarts HA); runs in the restart group with EC12.
     """
@@ -4215,12 +4219,11 @@ def ec49_dominant_persists_across_restart():
     after = _ledger(entry)
     dom_after = after.get("last_dominant") or {}
     note(f"last_dominant after restart: {dom_after}")
-    # Every incumbent present before the restart must still be present, unchanged:
-    # the persisted dominant re-seeds the hysteresis prior so it cannot silently
-    # flip on the first post-restart tick.
+    # Same dominant after the restart. Symptom-level only: an unambiguous leader
+    # is recomputed identically even if persistence broke (see docstring, G-13).
     preserved = all(dom_after.get(f) == d for f, d in dom_before.items())
     chk(
-        "EC49 persisted dominant identical across restart (no silent flip)",
+        "EC49 dominant unchanged across restart (symptom only, not a persistence proof)",
         preserved,
         True,
         f"before={dom_before} after={dom_after}",
