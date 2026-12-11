@@ -13,6 +13,7 @@ from custom_components.entity_state_tracker.const import (
 from custom_components.entity_state_tracker.helpers import (
     binary_entity_id,
     compose_frame_key,
+    custom_notice_localized,
     frame_entity_id,
     frame_label,
     frame_label_localized,
@@ -195,7 +196,14 @@ def test_frame_label_localized_custom() -> None:
     assert frame_label_localized("12h", "it") == "Ultimi 12 ore"  # plural
     assert frame_label_localized("1h", "it") == "Ultimi 1 ora"  # singular form
     assert frame_label_localized("2w", "de") == "Letzte 2 Wochen"
-    assert frame_label_localized("1d", "de") == "Letzte 1 Tag"
+    # Per-unit template override ("tu"): determiner agrees with the unit noun.
+    assert frame_label_localized("1d", "de") == "Letzter 1 Tag"
+    assert frame_label_localized("1h", "de") == "Letzte 1 Stunde"
+    assert frame_label_localized("1m", "el") == "Τελευταίο 1 λεπτό"
+    assert frame_label_localized("2m", "el") == "Τελευταία 2 λεπτά"
+    assert frame_label_localized("2h", "el") == "Τελευταίες 2 ώρες"
+    assert frame_label_localized("1w", "fi") == "Viimeinen 1 viikko"
+    assert frame_label_localized("3w", "fi") == "Viimeiset 3 viikkoa"
 
 
 def test_frame_label_localized_base_language_fallback() -> None:
@@ -367,3 +375,14 @@ def test_strip_prefix_is_whole_word() -> None:
     assert tracker_device_name("Entity State Tracker: Kitchen") == (
         "Entity State Tracker — Kitchen"
     )
+
+
+def test_custom_notice_localized_fallback_chain() -> None:
+    """exact → base → English; {frame} filled with the given label."""
+    assert custom_notice_localized("added", "X", "en") == "Added 'X'."
+    assert custom_notice_localized("added", "X", "xx") == "Added 'X'."
+    assert custom_notice_localized("added", "X", "de-AT") == custom_notice_localized(
+        "added", "X", "de"
+    )
+    assert custom_notice_localized("added", "X", "de") != "Added 'X'."
+    assert "X" in custom_notice_localized("exists", "X", "zh-Hans")

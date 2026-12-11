@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Selecione pelo menos um estado a rastrear.",
-      "no_target_selected": "Selecione pelo menos um estado-alvo, ou desative a pontuação de conformidade.",
+      "no_target_selected": "Selecione pelo menos um estado-alvo.",
       "no_frames_selected": "Selecione pelo menos um período a rastrear.",
       "invalid_custom_frame": "Duração fora do intervalo (de 1 minuto a 365 dias)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Selecione pelo menos um estado-alvo, ou desative a pontuação de conformidade.",
+      "no_target_selected": "Selecione pelo menos um estado-alvo.",
       "no_frames_selected": "Selecione pelo menos um período a rastrear.",
       "no_states_selected": "Selecione pelo menos um estado a rastrear.",
       "invalid_custom_frame": "Duração fora do intervalo (de 1 minuto a 365 dias)."
@@ -201,6 +201,13 @@
         "h": "Horas",
         "d": "Dias",
         "w": "Semanas"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "«{frame}» corresponde a um período predefinido — foi ativado.",
+        "added": "«{frame}» adicionado.",
+        "exists": "«{frame}» já é um dos seus períodos — nada foi alterado."
       }
     }
   },

@@ -79,6 +79,7 @@ CUSTOM: dict[str, dict] = {
         "h": ("Stunde", "Stunden"),
         "d": ("Tag", "Tage"),
         "w": ("Woche", "Wochen"),
+        "tu": {"d": ("Letzter {n} {unit}", "Letzte {n} {unit}")},
     },
     "fr": {
         "t": "Derniers {n} {unit}",
@@ -156,13 +157,25 @@ CUSTOM: dict[str, dict] = {
         "h": ("tunti", "tuntia"),
         "d": ("päivä", "päivää"),
         "w": ("viikko", "viikkoa"),
+        "tu": {
+            "m": ("Viimeinen {n} {unit}", "Viimeiset {n} {unit}"),
+            "h": ("Viimeinen {n} {unit}", "Viimeiset {n} {unit}"),
+            "d": ("Viimeinen {n} {unit}", "Viimeiset {n} {unit}"),
+            "w": ("Viimeinen {n} {unit}", "Viimeiset {n} {unit}"),
+        },
     },
     "el": {
-        "t": "Τελευταία {n} {unit}",
+        "t": "Τελευταίες {n} {unit}",
         "m": ("λεπτό", "λεπτά"),
         "h": ("ώρα", "ώρες"),
         "d": ("ημέρα", "ημέρες"),
         "w": ("εβδομάδα", "εβδομάδες"),
+        "tu": {
+            "m": ("Τελευταίο {n} {unit}", "Τελευταία {n} {unit}"),
+            "h": ("Τελευταία {n} {unit}", "Τελευταίες {n} {unit}"),
+            "d": ("Τελευταία {n} {unit}", "Τελευταίες {n} {unit}"),
+            "w": ("Τελευταία {n} {unit}", "Τελευταίες {n} {unit}"),
+        },
     },
     "ru": {
         "t": "Последние {n} {unit}",
@@ -286,6 +299,11 @@ def main() -> None:
         loc.lower(): {
             "template": data["t"],
             "units": {u: {"one": data[u][0], "other": data[u][1]} for u in _UNITS},
+            # Optional per-unit template override (gender/number agreement of the
+            # determiner, e.g. de "Letzter 1 Tag" vs "Letzte 1 Minute").
+            "tu": {
+                u: {"one": v[0], "other": v[1]} for u, v in data.get("tu", {}).items()
+            },
         }
         for loc, data in CUSTOM.items()
     }

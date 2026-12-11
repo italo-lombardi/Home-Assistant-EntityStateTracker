@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Atlasiet vismaz vienu sekojamo stāvokli.",
-      "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli vai izslēdziet atbilstības vērtēšanu.",
+      "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli.",
       "no_frames_selected": "Atlasiet vismaz vienu sekojamo laika posmu.",
       "invalid_custom_frame": "Ilgums ir ārpus diapazona (no 1 minūtes līdz 365 dienām)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli vai izslēdziet atbilstības vērtēšanu.",
+      "no_target_selected": "Atlasiet vismaz vienu mērķa stāvokli.",
       "no_frames_selected": "Atlasiet vismaz vienu sekojamo laika posmu.",
       "no_states_selected": "Atlasiet vismaz vienu sekojamo stāvokli.",
       "invalid_custom_frame": "Ilgums ir ārpus diapazona (no 1 minūtes līdz 365 dienām)."
@@ -201,6 +201,13 @@
         "h": "Stundas",
         "d": "Dienas",
         "w": "Nedēļas"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "„{frame}” atbilst iebūvētam periodam — tas ir ieslēgts.",
+        "added": "Pievienots „{frame}”.",
+        "exists": "„{frame}” jau ir starp jūsu periodiem — nekas netika mainīts."
       }
     }
   },

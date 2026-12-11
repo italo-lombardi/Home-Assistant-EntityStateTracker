@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Sélectionnez au moins un état à suivre.",
-      "no_target_selected": "Sélectionnez au moins un état cible, ou désactivez le score de conformité.",
+      "no_target_selected": "Sélectionnez au moins un état cible.",
       "no_frames_selected": "Sélectionnez au moins une période à suivre.",
       "invalid_custom_frame": "Durée hors plage (de 1 minute à 365 jours)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Sélectionnez au moins un état cible, ou désactivez le score de conformité.",
+      "no_target_selected": "Sélectionnez au moins un état cible.",
       "no_frames_selected": "Sélectionnez au moins une période à suivre.",
       "no_states_selected": "Sélectionnez au moins un état à suivre.",
       "invalid_custom_frame": "Durée hors plage (de 1 minute à 365 jours)."
@@ -201,6 +201,13 @@
         "h": "Heures",
         "d": "Jours",
         "w": "Semaines"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "« {frame} » correspond à une période prédéfinie — elle a été activée.",
+        "added": "Période « {frame} » ajoutée.",
+        "exists": "« {frame} » fait déjà partie de vos périodes — aucun changement."
       }
     }
   },

@@ -363,7 +363,8 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
             # enforced by test_frame_labels_i18n_tables_complete — a partial pack
             # is a build/CI error, never a runtime path, so no per-key guard here.
             word = pack["units"][unit][form]
-            return pack["template"].format(n=magnitude, unit=word)
+            tmpl = pack["tu"].get(unit, {}).get(form, pack["template"])
+            return tmpl.format(n=magnitude, unit=word)
     return _custom_frame_label(frame_key)  # English fallback (unknown language)
 
 

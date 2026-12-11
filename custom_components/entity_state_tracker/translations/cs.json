@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Vyberte alespoň jeden stav ke sledování.",
-      "no_target_selected": "Vyberte alespoň jeden cílový stav, nebo vypněte hodnocení shody.",
+      "no_target_selected": "Vyberte alespoň jeden cílový stav.",
       "no_frames_selected": "Vyberte alespoň jedno časové období ke sledování.",
       "invalid_custom_frame": "Doba trvání je mimo rozsah (1 minuta až 365 dní)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Vyberte alespoň jeden cílový stav, nebo vypněte hodnocení shody.",
+      "no_target_selected": "Vyberte alespoň jeden cílový stav.",
       "no_frames_selected": "Vyberte alespoň jedno časové období ke sledování.",
       "no_states_selected": "Vyberte alespoň jeden stav ke sledování.",
       "invalid_custom_frame": "Doba trvání je mimo rozsah (1 minuta až 365 dní)."
@@ -201,6 +201,13 @@
         "h": "Hodiny",
         "d": "Dny",
         "w": "Týdny"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "„{frame}“ odpovídá vestavěnému období — bylo zapnuto.",
+        "added": "Přidáno období „{frame}“.",
+        "exists": "„{frame}“ už je mezi vašimi obdobími — nic se nezměnilo."
       }
     }
   },

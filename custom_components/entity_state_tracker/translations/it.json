@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Seleziona almeno uno stato da tracciare.",
-      "no_target_selected": "Seleziona almeno uno stato obiettivo, oppure disattiva il punteggio di conformità.",
+      "no_target_selected": "Seleziona almeno uno stato obiettivo.",
       "no_frames_selected": "Seleziona almeno un intervallo di tempo da tracciare.",
       "invalid_custom_frame": "Durata fuori intervallo (da 1 minuto a 365 giorni)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Seleziona almeno uno stato obiettivo, oppure disattiva il punteggio di conformità.",
+      "no_target_selected": "Seleziona almeno uno stato obiettivo.",
       "no_frames_selected": "Seleziona almeno un intervallo di tempo da tracciare.",
       "no_states_selected": "Seleziona almeno uno stato da tracciare.",
       "invalid_custom_frame": "Durata fuori intervallo (da 1 minuto a 365 giorni)."
@@ -201,6 +201,13 @@
         "h": "Ore",
         "d": "Giorni",
         "w": "Settimane"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "«{frame}» corrisponde a un intervallo predefinito — è stato attivato.",
+        "added": "Aggiunto «{frame}».",
+        "exists": "«{frame}» è già tra i tuoi intervalli — nessuna modifica."
       }
     }
   },

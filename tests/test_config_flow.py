@@ -1443,6 +1443,24 @@ async def test_custom_loop_add_shows_notice_and_tally(
     assert result["data"][CONF_FRAMES]["12h"] is True
 
 
+async def test_custom_loop_repeat_shows_exists_notice(
+    hass: HomeAssistant,
+) -> None:
+    """F-33: re-typing an already-added custom frame says so ("already one of
+    your frames") instead of a misleading "Added …"; tally stays at 1."""
+    result = await _to_custom_loop(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _cf(12, "h", add_another=True)
+    )
+    ph = result["description_placeholders"]
+    assert "already one of your frames" in ph["notice"], ph
+    assert "Added" not in ph["notice"], ph
+    assert ph["count"] == "1", ph
+
+
 async def test_options_custom_loop_empty_finalizes_after_add(
     hass: HomeAssistant,
 ) -> None:

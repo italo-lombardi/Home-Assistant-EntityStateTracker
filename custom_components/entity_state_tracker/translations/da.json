@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Vælg mindst én tilstand at spore.",
-      "no_target_selected": "Vælg mindst én måltilstand, eller slå overholdelsesscore fra.",
+      "no_target_selected": "Vælg mindst én måltilstand.",
       "no_frames_selected": "Vælg mindst ét tidsrum at spore.",
       "invalid_custom_frame": "Varighed uden for interval (1 minut til 365 dage)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Vælg mindst én måltilstand, eller slå overholdelsesscore fra.",
+      "no_target_selected": "Vælg mindst én måltilstand.",
       "no_frames_selected": "Vælg mindst ét tidsrum at spore.",
       "no_states_selected": "Vælg mindst én tilstand at spore.",
       "invalid_custom_frame": "Varighed uden for interval (1 minut til 365 dage)."
@@ -201,6 +201,13 @@
         "h": "Timer",
         "d": "Dage",
         "w": "Uger"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "„{frame}“ svarer til et indbygget tidsrum — det er nu slået til.",
+        "added": "„{frame}“ er tilføjet.",
+        "exists": "„{frame}“ er allerede et af dine tidsrum — intet er ændret."
       }
     }
   },

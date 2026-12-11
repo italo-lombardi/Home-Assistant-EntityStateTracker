@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Välj minst ett tillstånd att spåra.",
-      "no_target_selected": "Välj minst ett måltillstånd, eller stäng av efterlevnadspoäng.",
+      "no_target_selected": "Välj minst ett måltillstånd.",
       "no_frames_selected": "Välj minst en tidsperiod att spåra.",
       "invalid_custom_frame": "Varaktighet utanför intervallet (1 minut till 365 dagar)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Välj minst ett måltillstånd, eller stäng av efterlevnadspoäng.",
+      "no_target_selected": "Välj minst ett måltillstånd.",
       "no_frames_selected": "Välj minst en tidsperiod att spåra.",
       "no_states_selected": "Välj minst ett tillstånd att spåra.",
       "invalid_custom_frame": "Varaktighet utanför intervallet (1 minut till 365 dagar)."
@@ -201,6 +201,13 @@
         "h": "Timmar",
         "d": "Dagar",
         "w": "Veckor"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "”{frame}” motsvarar en inbyggd period — den har aktiverats.",
+        "added": "Lade till ”{frame}”.",
+        "exists": "”{frame}” finns redan bland dina perioder — inget ändrades."
       }
     }
   },
