@@ -593,7 +593,10 @@ query fails during setup (database locked or migrating at boot), setup raises
 marker. During live
 running, each transition folds the previous state's elapsed seconds into the
 correct day bucket(s), split at local midnights and counted once on the start
-day; a fold drops any segment on a day the backfill already owns, so a mid-visit
+day. Only a change of the **state value** is a transition: an attribute-only
+update (same state, new attributes — e.g. GPS or temperature churn) is ignored,
+so it never touches the previous-state / last-exited stamps, the ledger anchor,
+or the write cadence. A fold drops any segment on a day the backfill already owns, so a mid-visit
 restart cannot add pre-midnight seconds twice. The **open** current day is never
 written to the ledger — its pre-boundary tail is carried into closed days at read
 time only (§4), so the eventual real fold can't double-count it, and the open day

@@ -362,6 +362,14 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         new_state = event.data.get("new_state")
         if new_state is None:
             return
+        # Attribute-only update (HA fires state_changed for these too): the state
+        # did not change, so there is no transition to fold. Folding anyway set
+        # previous_state/last_exited to the CURRENT state and cost a recorder
+        # query + full ledger save per update (F-04). The startup seed does not
+        # come through here, so it is unaffected.
+        old_state = event.data.get("old_state")
+        if old_state is not None and old_state.state == new_state.state:
+            return
         now = new_state.last_changed
         if now.tzinfo is None:  # pragma: no cover - HA always sets tz
             now = now.replace(tzinfo=dt.UTC)

@@ -2469,6 +2469,69 @@ async def test_seed_open_visit_first_transition_folds_initial_block(
     await c.async_shutdown()
 
 
+async def test_attribute_only_event_is_not_a_transition(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-04: a same-state (attribute-only) event leaves everything untouched.
+
+    HA fires state_changed for attribute updates; folding them set
+    previous_state / last_exited to the CURRENT state, rewound the anchor and
+    scheduled a recorder query + ledger save per update.
+    """
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _prime(hass, all_states_config_entry, now, patch_recorder)
+    _unsub_live(c)
+    c._ledger.last_state = "off"
+    c._ledger.last_changed_ts = now.isoformat()
+    c._previous_state = "on"
+    c._dirty = False
+
+    attr_only = Event(
+        "state_changed",
+        {
+            "entity_id": "binary_sensor.front_door",
+            "new_state": State(
+                "binary_sensor.front_door",
+                "off",
+                {"battery": 50},
+                last_changed=now,
+            ),
+            "old_state": State(
+                "binary_sensor.front_door", "off", {"battery": 51}, last_changed=now
+            ),
+        },
+    )
+    with patch.object(c._debouncer, "async_schedule_call") as schedule:
+        c._handle_state_change(attr_only)
+
+    assert c._previous_state == "on"
+    assert c._ledger.last_exited == {}
+    assert c._ledger.last_changed_ts == now.isoformat()
+    assert c._ledger.daily == {}
+    assert c._dirty is False
+    schedule.assert_not_called()
+
+    # A real transition (old != new) is still folded.
+    real = Event(
+        "state_changed",
+        {
+            "entity_id": "binary_sensor.front_door",
+            "new_state": State(
+                "binary_sensor.front_door", "on", last_changed=_utc(2026, 6, 10, 12, 30)
+            ),
+            "old_state": State("binary_sensor.front_door", "off", last_changed=now),
+        },
+    )
+    with patch.object(c._debouncer, "async_schedule_call") as schedule:
+        c._handle_state_change(real)
+    assert c._previous_state == "off"
+    assert c._ledger.daily["2026-06-10"]["off"]["secs"] == 1800.0
+    schedule.assert_called_once()
+    await c.async_shutdown()
+
+
 async def test_seed_open_visit_skips_when_ledger_restored(
     hass: HomeAssistant,
     all_states_config_entry: MockConfigEntry,
