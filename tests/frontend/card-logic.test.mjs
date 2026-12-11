@@ -359,3 +359,21 @@ test("fmtDate: unknown zone falls back instead of throwing; empty/invalid input"
   assert.equal(fmtDate("", "UTC"), "");
   assert.equal(fmtDate("garbage", "UTC"), "garbage");
 });
+
+// --------------------------------------------------------------------------
+// P-12: fmtDuration picks the unit after rounding
+// --------------------------------------------------------------------------
+
+import { fmtDuration } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+test("fmtDuration: rounding never crosses a unit boundary (P-12)", () => {
+  assert.equal(fmtDuration(3599), "1.0 h"); // was "60 min"
+  assert.equal(fmtDuration(3569), "59 min");
+  assert.equal(fmtDuration(86399), "1.0 d"); // was "24.0 h"
+  assert.equal(fmtDuration(86039), "23.9 h");
+  assert.equal(fmtDuration(59.6), "1.0 min"); // rounds to 60 s
+  assert.equal(fmtDuration(59.4), "59 s");
+  assert.equal(fmtDuration(90), "1.5 min");
+  assert.equal(fmtDuration(null), "—");
+  assert.equal(fmtDuration(-5), "0 s");
+});

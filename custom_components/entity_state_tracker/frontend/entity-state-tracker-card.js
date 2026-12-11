@@ -285,16 +285,18 @@ function stateColor(state) {
 // -----------------------------------------------------------------------------
 // Formatting helpers
 // -----------------------------------------------------------------------------
-function fmtDuration(seconds) {
+// The unit is picked from the ROUNDED value, so 3599 s reads "1.0 h", not
+// "60 min", and 86399 s reads "1.0 d", not "24.0 h". Exported for unit tests.
+export function fmtDuration(seconds) {
   if (seconds == null || isNaN(seconds)) return "—";
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s} s`;
   const m = s / 60;
-  if (m < 60) return `${m.toFixed(m < 10 ? 1 : 0)} min`;
-  const h = m / 60;
-  if (h < 24) return `${h.toFixed(1)} h`;
-  const d = h / 24;
-  return `${d.toFixed(1)} d`;
+  const mins = m.toFixed(m < 10 ? 1 : 0);
+  if (Number(mins) < 60) return `${mins} min`;
+  const hours = (m / 60).toFixed(1);
+  if (Number(hours) < 24) return `${hours} h`;
+  return `${(s / 86400).toFixed(1)} d`;
 }
 
 function fmtPct(pct) {
