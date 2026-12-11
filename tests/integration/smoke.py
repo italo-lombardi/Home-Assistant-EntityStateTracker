@@ -1579,16 +1579,70 @@ def ec12_restart_persistence():
 # ---------------------------------------------------------------------------
 
 
-def _kill_ha() -> None:
-    """Stop the running HA (SIGTERM via pkill) and wait for it to exit."""
+# cmdline pattern identifying the HA process. Env-overridable so the restart
+# helpers can be self-checked against a throwaway process (never a real HA).
+HA_PROC_PATTERN = os.environ.get("EST_SMOKE_PROC_PATTERN", "homeassistant -c")
+KILL_TIMEOUT = 30
+
+
+def _ha_pids() -> set[int]:
+    """PIDs whose cmdline matches HA_PROC_PATTERN. Raises if pgrep itself fails."""
     import subprocess
 
-    subprocess.run(["bash", "-c", "pkill -f 'homeassistant -c' || true"], check=False)
-    time.sleep(4)
+    r = subprocess.run(
+        ["pgrep", "-f", HA_PROC_PATTERN], capture_output=True, text=True, check=False
+    )
+    if r.returncode not in (0, 1):  # 0 = matches, 1 = none, else = error
+        raise RuntimeError(f"pgrep rc={r.returncode}: {r.stderr.strip()}")
+    return {int(p) for p in r.stdout.split()}
 
 
-def _launch_ha() -> bool:
-    """Relaunch HA in-place (detached) and poll the authenticated API until up."""
+def _api_refused() -> bool:
+    """True only when nothing accepts connections on BASE's host:port."""
+    import socket
+    import urllib.parse
+
+    u = urllib.parse.urlsplit(BASE)
+    try:
+        socket.create_connection((u.hostname, u.port or 80), timeout=3).close()
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def _kill_ha() -> set[int] | None:
+    """SIGTERM HA and PROVE it is gone, or return None (callers must FAIL the EC).
+
+    Gone = no process matches HA_PROC_PATTERN AND the API port refuses
+    connections, polled for up to KILL_TIMEOUT s (a fixed sleep let restart ECs
+    pass while the old HA was still running — G-11). On success returns the PIDs
+    that were killed so _launch_ha can require a genuinely new process.
+    """
+    import subprocess
+
+    try:
+        before = _ha_pids()
+        subprocess.run(["pkill", "-f", HA_PROC_PATTERN], check=False)
+        deadline = time.time() + KILL_TIMEOUT
+        while time.time() < deadline:
+            if not _ha_pids() and _api_refused():
+                return before
+            time.sleep(1)
+        note(f"_kill_ha: HA still up after {KILL_TIMEOUT}s (pids={_ha_pids()})")
+    except (OSError, RuntimeError) as err:
+        note(f"_kill_ha: cannot verify shutdown: {err}")
+    return None
+
+
+def _launch_ha(old_pids: frozenset[int] | set[int] = frozenset()) -> bool:
+    """Relaunch HA in-place (detached); True only once a NEW process serves the API.
+
+    ``old_pids`` are the PIDs _kill_ha reported killed: the API answering is not
+    enough on its own (the old HA could still be serving it), so we also require
+    a matching process that is not one of them and no old one left alive.
+    """
     import subprocess
 
     subprocess.Popen(
@@ -1618,7 +1672,8 @@ def _launch_ha() -> bool:
         # down for the first seconds after kill → connection refused; swallow it.
         try:
             st, _ = api_status("GET", "/api/")
-            if st == 200:
+            pids = _ha_pids()
+            if st == 200 and pids and not (pids & set(old_pids)):
                 return True
         except Exception:
             pass
@@ -1636,8 +1691,8 @@ def _restart_ha() -> bool:
     DOWN (between _kill_ha and _launch_ha) so a clean-shutdown flush can't clobber
     the edit.
     """
-    _kill_ha()
-    return _launch_ha()
+    old_pids = _kill_ha()
+    return old_pids is not None and _launch_ha(old_pids)
 
 
 def _wait_entry_loaded(entry_id: str, timeout: int = 300) -> bool:
@@ -3174,13 +3229,19 @@ def ec35_config_heal_rewrites_drifted_states():
     # state already spaced, so the heal has nothing to do and the final assert
     # passes whether or not the heal works (false green). So: kill → inject →
     # RE-READ the file to prove the underscore survived onto disk → launch.
-    _kill_ha()
+    old_pids = _kill_ha()
+    # Only touch .storage once HA is PROVEN gone (process + port). Otherwise the
+    # still-running HA could clobber the edit and the heal assert would be a
+    # false green/red (G-11). Don't inject, don't relaunch: HA is still up.
+    chk("EC35 HA process gone and API refusing connections", old_pids is not None, True)
+    if old_pids is None:
+        return entry
     with open(store_path) as fh:
         doc = _json.load(fh)
     matches = [e for e in doc["data"]["entries"] if e["entry_id"] == entry]
     if not matches:
         chk("EC35 entry present in config store", False, True, f"entry={entry}")
-        _launch_ha()
+        _launch_ha(old_pids)
         return entry
     matches[0]["data"]["states"] = [underscore_state]
     with open(store_path, "w") as fh:
@@ -3205,8 +3266,8 @@ def ec35_config_heal_rewrites_drifted_states():
         True,
         f"disk_states={disk_states}",
     )
-    back = _launch_ha()
-    chk("EC35 HA came back after restart", back, True)
+    back = _launch_ha(old_pids)
+    chk("EC35 HA came back after restart (new process)", back, True)
     if not back or not injected_ok:
         return entry
     # Generous post-restart budget (entry load + first-refresh heal + flush can
