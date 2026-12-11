@@ -227,10 +227,12 @@ _WS_URL = (
 def _ws_command(command: dict, timeout: int = 20):
     """Open a websocket, auth, send one command, return its result payload.
 
-    Returns the ``result`` field of the command reply, or None on failure.
+    Returns the reply payload (``success``/``result``/``error``). Fails closed
+    (G-14): raises when websocket-client is missing or no reply arrives, so a
+    "must be empty" check can't pass on a transport failure.
     """
     if not _WS_AVAILABLE:
-        return None
+        raise RuntimeError("websocket-client not installed")
     result_holder: dict = {}
     done = threading.Event()
 
@@ -253,33 +255,37 @@ def _ws_command(command: dict, timeout: int = 20):
     ws = _ws_lib.WebSocketApp(_WS_URL, on_message=on_message)
     t = threading.Thread(target=ws.run_forever, daemon=True)
     t.start()
-    done.wait(timeout)
+    got = done.wait(timeout)
     try:
         ws.close()
     except Exception:
         pass
+    if not got:
+        raise RuntimeError(f"no websocket reply to {command.get('type')}")
     return result_holder
+
+
+def _ws_ok(command: dict):
+    """``_ws_command`` result, raising unless the command succeeded (G-14)."""
+    res = _ws_command(command)
+    if not res.get("success"):
+        raise RuntimeError(f"{command.get('type')} failed: {res.get('error')}")
+    return res.get("result")
 
 
 def entity_registry_list() -> list[dict]:
     """Return the entity registry (websocket config/entity_registry/list)."""
-    res = _ws_command({"type": "config/entity_registry/list"})
-    if not res or not res.get("success"):
-        return []
-    return res.get("result") or []
+    return _ws_ok({"type": "config/entity_registry/list"}) or []
 
 
 def repair_issues() -> list[dict]:
     """Return active Repair issues (websocket repairs/list_issues)."""
-    res = _ws_command({"type": "repairs/list_issues"})
-    if not res or not res.get("success"):
-        return []
-    return (res.get("result") or {}).get("issues") or []
+    return (_ws_ok({"type": "repairs/list_issues"}) or {}).get("issues") or []
 
 
 def entity_registry_enable(entity_id: str) -> None:
     """Enable a disabled-by-default entity via the registry websocket."""
-    _ws_command(
+    _ws_ok(
         {
             "type": "config/entity_registry/update",
             "entity_id": entity_id,
@@ -300,13 +306,24 @@ def entity_registry_rename(entity_id: str, new_entity_id: str) -> dict:
 
 
 def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]:
-    """Subscribe to event_type, call trigger_fn() once subscribed, return payloads."""
+    """Subscribe to event_type, call trigger_fn() once subscribed, return payloads.
+
+    Fails closed (G-14): raises if websocket-client is missing, the subscribe is
+    never acknowledged, or trigger_fn raised, so an empty capture always means
+    "subscribed, triggered, nothing fired".
+    """
     if not _WS_AVAILABLE:
-        trigger_fn()
-        return []
+        raise RuntimeError("websocket-client not installed")
 
     captured: list[dict] = []
     msg_id = 7
+    status: dict = {}
+
+    def _run_trigger():
+        try:
+            trigger_fn()
+        except Exception as err:  # surfaced after the capture window
+            status["trigger_error"] = err
 
     def on_message(ws, raw):
         try:
@@ -322,10 +339,14 @@ def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]
                     {"id": msg_id, "type": "subscribe_events", "event_type": event_type}
                 )
             )
-        elif mtype == "result" and msg.get("id") == msg_id and msg.get("success"):
+        elif mtype == "result" and msg.get("id") == msg_id:
+            status["subscribed"] = bool(msg.get("success"))
+            if not status["subscribed"]:
+                status["error"] = msg.get("error")
+                return
             # Dispatch off-thread: a trigger that sleeps (EC6) must not block the
             # WS receive loop, or event frames arriving mid-trigger are dropped.
-            threading.Thread(target=trigger_fn, daemon=True).start()
+            threading.Thread(target=_run_trigger, daemon=True).start()
         elif mtype == "event":
             captured.append(msg.get("event", {}).get("data", {}))
 
@@ -337,6 +358,10 @@ def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]
         ws.close()
     except Exception:
         pass
+    if not status.get("subscribed"):
+        raise RuntimeError(f"subscribe {event_type} failed: {status.get('error')}")
+    if "trigger_error" in status:
+        raise status["trigger_error"]
     return captured
 
 
