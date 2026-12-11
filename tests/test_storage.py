@@ -99,25 +99,44 @@ async def test_load_single_flight_second_waiter_recheck(hass: HomeAssistant) -> 
     assert store.disk_read_count == 1
 
 
-async def test_load_corrupt_json_resets_empty(hass: HomeAssistant) -> None:
-    """A JSONDecodeError from disk resets the cache to empty."""
+async def test_load_real_corrupt_file_resets_empty(hass: HomeAssistant) -> None:
+    """A truly corrupt file goes through HA's Store: it is moved aside as
+    ``.corrupt.<ts>`` and load() starts empty (HA returns None, never raises)."""
     store = _store(hass)
+    path = store._store.path
     with patch.object(
-        store._store,
-        "async_load",
-        side_effect=JSONDecodeError("bad", "doc", 0),
-    ):
-        data = await store.load()
+        store._store._io, "async_load", side_effect=HomeAssistantError("x")
+    ) as io_load:
+        io_load.side_effect.__cause__ = JSONDecodeError("bad", "doc", 0)
+        with patch.object(
+            store._store._io, "async_move_corrupt", return_value=path + ".corrupt.ts"
+        ) as moved:
+            data = await store.load()
     assert data == StoredData.empty()
-    assert store.disk_read_count == 1
+    moved.assert_awaited_once()
 
 
-async def test_load_oserror_resets_empty(hass: HomeAssistant) -> None:
-    """An OSError from disk resets the cache to empty."""
+async def test_load_read_error_propagates(hass: HomeAssistant) -> None:
+    """A non-corruption read failure must PROPAGATE (coordinator → NotReady),
+    never reset to empty — the next save would overwrite the real ledger."""
     store = _store(hass)
-    with patch.object(store._store, "async_load", side_effect=OSError("io")):
-        data = await store.load()
-    assert data == StoredData.empty()
+    with (
+        patch.object(
+            store._store, "async_load", side_effect=HomeAssistantError("perm")
+        ),
+        pytest.raises(HomeAssistantError),
+    ):
+        await store.load()
+
+
+async def test_load_malformed_shape_resets_empty(hass: HomeAssistant) -> None:
+    """A decodable doc with the wrong shape (list where a map is expected) resets
+    to empty instead of raising AttributeError out of setup (F-11)."""
+    store = _store(hass)
+    for raw in ({"trackers": [1]}, {"trackers": {"a": {"daily": [1]}}}):
+        store._data = None
+        with patch.object(store._store, "async_load", return_value=raw):
+            assert await store.load() == StoredData.empty()
 
 
 async def test_load_none_resets_empty(hass: HomeAssistant) -> None:
@@ -163,34 +182,6 @@ async def test_last_entered_exited_survive_reload(hass: HomeAssistant) -> None:
     reloaded = (await _store(hass).load()).trackers[ENTRY_ID]
     assert reloaded.last_entered == {"on": "2026-08-31T10:00:00+00:00"}
     assert reloaded.last_exited == {"off": "2026-08-31T09:30:00+00:00"}
-
-
-async def test_save_rollback_on_oserror(hass: HomeAssistant) -> None:
-    """An OSError during write reverts the cache to the previous value."""
-    store = _store(hass)
-    previous = await store.load()
-    data = StoredData(trackers={ENTRY_ID: TrackerLedger("light.x", "all_states")})
-    with (
-        patch.object(store._store, "async_save", side_effect=OSError("disk full")),
-        pytest.raises(OSError, match="disk full"),
-    ):
-        await store.save(data)
-    assert store._data is previous
-
-
-async def test_save_rollback_on_ha_error(hass: HomeAssistant) -> None:
-    """A HomeAssistantError during write reverts the cache to the previous value."""
-    store = _store(hass)
-    previous = await store.load()
-    data = StoredData(trackers={ENTRY_ID: TrackerLedger("light.x", "all_states")})
-    with (
-        patch.object(
-            store._store, "async_save", side_effect=HomeAssistantError("boom")
-        ),
-        pytest.raises(HomeAssistantError),
-    ):
-        await store.save(data)
-    assert store._data is previous
 
 
 async def test_remove_clears_cache(hass: HomeAssistant) -> None:

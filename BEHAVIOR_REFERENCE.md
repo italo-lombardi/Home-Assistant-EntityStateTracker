@@ -583,10 +583,14 @@ that shared result, fires any edges, and then flushes once.
 **Open vs closed days, and the write path.** Backfill writes closed days
 **wholesale**: on setup it recomputes each closed day from the last fully-built
 day forward (or, on a first run, from the prune cutoff) up to today, and replaces
-each day's bucket outright. The last-built marker advances only **after** a day's
-write flushes, so a crash mid-backfill re-runs the same days rather than
-double-counting them — each bucket equals ground truth exactly once. A day with
-no recorded activity writes no bucket but still advances the marker. During live
+each day's bucket outright. A day's bucket and the last-built marker are written
+in **one** save, so the marker can never be persisted without its day, and a crash
+mid-backfill re-runs the same days rather than double-counting them — each bucket
+equals ground truth exactly once. A day with no recorded activity writes no
+bucket but still advances the marker. If the store cannot be read or the recorder
+query fails during setup (database locked or migrating at boot), setup raises
+"not ready" and Home Assistant retries it with backoff; backfill resumes from the
+marker. During live
 running, each transition folds the previous state's elapsed seconds into the
 correct day bucket(s), split at local midnights and counted once on the start
 day; a fold drops any segment on a day the backfill already owns, so a mid-visit
@@ -621,8 +625,16 @@ so the first live transition does not drop the time held from start to that
 transition. It only seeds when unset — it never clobbers a restored ledger.
 
 **Resilience.** The loader is defensive at every level: malformed day buckets,
-rows, and tracker entries are dropped rather than raised, and a corrupt or
-unreadable store resets to empty rather than crashing. The fields added over the
+rows, and tracker entries are dropped rather than raised, and a document with
+the wrong shape resets to empty rather than crashing. A **corrupt** (undecodable)
+file is handled by Home Assistant itself: it is moved aside as
+`entity_state_tracker.<entry_id>.corrupt.<timestamp>`, a Repair issue points at
+it, and the tracker starts empty. That file — and any `.bak` copy you keep next
+to the ledger — is never deleted by the integration's orphan clean-up. An
+**unreadable** store (e.g. a permissions error) is not reset — setup retries, so
+the real ledger is never overwritten. Write failures are logged by Home Assistant
+and do not raise; the in-memory ledger stays authoritative and the next save,
+plus one forced save when Home Assistant stops, retries the write. The fields added over the
 integration's life (`last_entered`, `last_exited`, `last_dominant`, the built
 threshold) default empty on an older store written before they existed —
 explicitly without a storage-version bump.

@@ -284,9 +284,10 @@ async def test_backfill_replace_not_add_on_crash_restart(
     specific_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """R8: a crash after ``replace_day`` but before ``set_meta`` re-runs the
-    same day on restart — the bucket is counted EXACTLY ONCE because the day is
-    replaced wholesale, not added to."""
+    """R8: re-running an already-backfilled day (stale marker, e.g. a crash
+    before the write landed) counts its bucket EXACTLY ONCE, because the day
+    is replaced wholesale, not added to. The day and its marker are now one
+    write (F-25), so the marker can never be persisted without the day."""
     now = _utc(2026, 6, 10, 12, 0)
     specific_config_entry.add_to_hass(hass)
     c = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -300,18 +301,15 @@ async def test_backfill_replace_not_add_on_crash_restart(
         _FakeState("heat", a[2])
     ]
 
-    # First run: crash — the marker flush (set_meta) is dropped after replace_day.
-    with (
-        patch.object(c.store, "set_meta", AsyncMock()) as broken_meta,
-        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
-    ):
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
         await c._async_backfill()
-    assert broken_meta.await_count == 1  # tried to advance; we swallowed it
+    ledger = (await c.store.load()).trackers[c._entry_id]
+    assert ledger.last_updated_day == "2026-06-09"  # marker rode in the day's write
+    ledger.last_updated_day = "2026-06-08"  # stale marker → 06-09 re-runs
 
     ledger = (await c.store.load()).trackers[c._entry_id]
     first_secs = ledger.daily["2026-06-09"]["heat"]["secs"]
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
-    assert ledger.last_updated_day == "2026-06-08"  # never advanced
 
     # Restart: fresh coordinator, SAME store file. Backfill re-runs 06-09.
     c2 = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -324,6 +322,63 @@ async def test_backfill_replace_not_add_on_crash_restart(
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
     assert ledger.daily["2026-06-09"]["heat"]["secs"] == first_secs
     assert ledger.last_updated_day == "2026-06-09"
+
+
+async def test_backfill_one_save_per_day(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-25: a backfilled day and its marker are ONE write, not two."""
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _make_coordinator(hass, specific_config_entry)
+    await c.store.get_or_create_tracker(
+        c._entry_id, c.entity_id, c.mode, c.tracked_states, c.target_states
+    )
+    await c.store.set_meta(c._entry_id, last_updated_day="2026-06-07")
+    c._ledger = (await c.store.load()).trackers[c._entry_id]
+    patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
+        _FakeState("heat", a[2])
+    ]
+    with (
+        patch.object(c.store._store, "async_save", AsyncMock()) as save,
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+    ):
+        await c._async_backfill()
+    assert save.await_count == 2  # 06-08 and 06-09, one write each
+
+
+async def test_first_refresh_recorder_error_is_not_ready(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-12: a recorder failure during setup backfill raises ConfigEntryNotReady
+    (HA retries setup) instead of failing the entry permanently."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+    from sqlalchemy.exc import OperationalError
+
+    patch_recorder.mock.side_effect = OperationalError("q", {}, Exception("locked"))  # type: ignore[attr-defined]
+    c = await _make_coordinator(hass, specific_config_entry)
+    with pytest.raises(ConfigEntryNotReady):
+        await _first_refresh(hass, c)
+
+
+async def test_stop_flush_saves_even_when_not_dirty(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-38: HA's Store swallows write errors, so a failed earlier write leaves
+    _dirty False. The HA-stop flush is forced so that change is retried."""
+    patch_recorder([])
+    c = await _make_coordinator(hass, specific_config_entry)
+    await _first_refresh(hass, c)
+    c._dirty = False
+    with patch.object(c.store, "save", AsyncMock()) as save:
+        await c._async_flush_on_stop(Event(EVENT_HOMEASSISTANT_STOP))
+    save.assert_awaited_once()
+    await c.async_shutdown()
 
 
 async def test_backfill_seeds_from_prune_cutoff_when_no_marker(

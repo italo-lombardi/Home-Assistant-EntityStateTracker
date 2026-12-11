@@ -34,13 +34,14 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.start import async_at_start
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from sqlalchemy.exc import SQLAlchemyError
 
 from .const import (
     CONF_ENTITY,
@@ -217,7 +218,35 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         return self.entry.entry_id
 
     async def async_config_entry_first_refresh(self) -> None:
-        """Load the ledger, backfill closed days, then do the first refresh."""
+        """Load the ledger, backfill closed days, then do the first refresh.
+
+        A store read error or a recorder failure during backfill is transient
+        (disk busy, database locked/migrating at boot): raise ConfigEntryNotReady
+        so HA retries setup with backoff instead of failing the entry for good.
+        Backfill advances its marker per day, so a retry resumes where it stopped.
+        """
+        try:
+            await self._async_load_and_backfill()
+        except (HomeAssistantError, OSError, SQLAlchemyError) as err:
+            raise ConfigEntryNotReady(
+                f"ledger load / recorder backfill failed: {err}"
+            ) from err
+        await super().async_config_entry_first_refresh()
+
+        # Subscribe INSIDE async_at_start so the live stream is wired only after
+        # startup — backfill above owns everything up to now; startup transitions
+        # then flow through the push path (§6.6). Register both cancellers.
+        self.entry.async_on_unload(
+            async_at_start(self.hass, self._async_subscribe_at_start)
+        )
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STOP, self._async_flush_on_stop
+            )
+        )
+
+    async def _async_load_and_backfill(self) -> None:
+        """Load the ledger, backfill closed days from the recorder, heal config."""
         data = await self.store.load()
         self._ledger = await self.store.get_or_create_tracker(
             self._entry_id,
@@ -247,19 +276,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # against; mutates self.tracked_states/target_states in-memory for THIS
         # boot and rewrites the entry only when something actually changed.
         self._heal_config_states()
-        await super().async_config_entry_first_refresh()
-
-        # Subscribe INSIDE async_at_start so the live stream is wired only after
-        # startup — backfill above owns everything up to now; startup transitions
-        # then flow through the push path (§6.6). Register both cancellers.
-        self.entry.async_on_unload(
-            async_at_start(self.hass, self._async_subscribe_at_start)
-        )
-        self.entry.async_on_unload(
-            self.hass.bus.async_listen_once(
-                EVENT_HOMEASSISTANT_STOP, self._async_flush_on_stop
-            )
-        )
 
     @callback
     def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
@@ -313,7 +329,13 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         await self._async_flush()
 
     async def _async_flush_on_stop(self, _event: Event) -> None:
-        """Flush the ledger to disk on Home Assistant stop (§8)."""
+        """Flush the ledger to disk on Home Assistant stop (§8).
+
+        Forced, not dirty-gated: HA's Store logs and swallows write failures, so an
+        earlier failed write left ``_dirty`` False with the change only in memory.
+        One unconditional save at stop retries it.
+        """
+        self._dirty = True
         await self._async_flush()
 
     async def _async_flush(self) -> None:
@@ -806,10 +828,13 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             # day dicts (they'd distort prune/coverage and defeat the no-op
             # fold invariant). The marker still advances so the day counts as
             # backfilled.
+            # One save per day: the marker rides in the same write as the day.
             if blocks:
-                await self.store.replace_day(self._entry_id, day_iso, blocks)
-            # Flush succeeded (replace_day saves) → safe to advance the marker.
-            await self.store.set_meta(self._entry_id, last_updated_day=day_iso)
+                await self.store.replace_day(
+                    self._entry_id, day_iso, blocks, last_updated_day=day_iso
+                )
+            else:
+                await self.store.set_meta(self._entry_id, last_updated_day=day_iso)
             day += dt.timedelta(days=1)
 
     # --- Frame computation ------------------------------------------------

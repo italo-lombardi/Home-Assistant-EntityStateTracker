@@ -16,11 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from json import JSONDecodeError
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from .const import STORAGE_KEY_FMT, STORAGE_VERSION
@@ -96,17 +94,13 @@ class EntityStateTrackerStore:
                 reason,
                 self._disk_read_count,
             )
-            try:
-                raw = await self._store.async_load()
-            except (JSONDecodeError, OSError) as err:
-                _LOGGER.warning(
-                    "Entity State Tracker storage for %s is corrupt (%s); "
-                    "resetting to empty.",
-                    self._entry_id,
-                    err,
-                )
-                self._data = StoredData.empty()
-                return self._data
+            # HA's Store already handles a corrupt (undecodable) file: it moves
+            # it aside as "<key>.corrupt.<ts>", raises a repair issue and returns
+            # None. Any other read failure (e.g. permissions) raises
+            # HomeAssistantError and must PROPAGATE: resetting to empty here would
+            # let the next save overwrite the real, readable-later ledger. The
+            # coordinator turns it into ConfigEntryNotReady (setup retries).
+            raw = await self._store.async_load()
 
             if raw is None:
                 self._data = StoredData.empty()
@@ -115,7 +109,7 @@ class EntityStateTrackerStore:
             try:
                 self._data = StoredData.from_dict(raw)
                 return self._data
-            except (TypeError, ValueError, KeyError) as err:
+            except (TypeError, ValueError, KeyError, AttributeError) as err:
                 _LOGGER.warning(
                     "Entity State Tracker storage for %s failed to deserialize "
                     "(%s); resetting to empty.",
@@ -126,25 +120,12 @@ class EntityStateTrackerStore:
                 return self._data
 
     async def save(self, data: StoredData) -> None:
-        # Update the in-memory cache FIRST so subsequent reads see the new
-        # state immediately, even if the disk write is still in flight.
-        # If the disk write fails, revert the cache so a follow-up read
-        # doesn't observe state that was never persisted.
-        #
-        # NOTE on the save→load race window: ``self._data`` flips to the new
-        # value before ``async_save`` awaits, so a concurrent ``load()`` mid-
-        # flight observes the new state; if the disk write then fails we roll
-        # back, leaving any pre-rollback reader holding a value that was never
-        # persisted. In practice HA runs on a single-threaded asyncio event
-        # loop and the coordinator serializes its own ticks, so no caller
-        # interleaves with an in-flight ``save()`` from this integration.
-        previous = self._data
+        # Update the in-memory cache, then write. HA's Store catches and LOGS its
+        # own write failures (WriteError / SerializationError) instead of raising,
+        # so there is nothing to roll back here: in-memory stays the truth and the
+        # next save (or the forced final save on HA stop) retries the write.
         self._data = data
-        try:
-            await self._store.async_save(data.to_dict())
-        except (OSError, HomeAssistantError):
-            self._data = previous
-            raise
+        await self._store.async_save(data.to_dict())
 
     async def remove(self) -> None:
         # Hold the load lock so an in-flight ``_load_from_disk`` cannot
@@ -197,11 +178,19 @@ class EntityStateTrackerStore:
         entry_id: str,
         local_day_iso: str,
         day_map: dict[str, dict[str, Any]],
+        last_updated_day: str | None = None,
     ) -> None:
-        """Replace ``daily[day]`` wholesale (backfill — §8 R8 replace-not-add)."""
+        """Replace ``daily[day]`` wholesale (backfill — §8 R8 replace-not-add).
+
+        ``last_updated_day`` advances the backfill marker in the SAME write, so a
+        backfilled day costs one save, and the marker can never be persisted
+        without the day it covers.
+        """
         data = await self.load()
         ledger = data.trackers[entry_id]
         ledger.daily[local_day_iso] = day_map
+        if last_updated_day is not None:
+            ledger.last_updated_day = last_updated_day
         await self.save(data)
 
     async def set_meta(
