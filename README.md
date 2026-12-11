@@ -304,7 +304,17 @@ The integration ships a custom Lovelace card, auto-registered as a Lovelace reso
 ![Card: table](assets/10_card_table.png)
 -->
 
-Incomplete frames (where data is younger than the window) render hatched and labelled "since &lt;date&gt;". On YAML-mode dashboards, where Lovelace resources are read-only, the card degrades gracefully and logs manual-add instructions.
+Incomplete frames (where data is younger than the window) render hatched and labelled "since &lt;date&gt;".
+
+**YAML-mode resources.** When Lovelace resources are managed in YAML they are read-only, so the integration can't register the card and only logs the URL. Add it yourself:
+
+```yaml
+# configuration.yaml
+lovelace:
+  resources:
+    - url: /entity_state_tracker/entity-state-tracker-card.js
+      type: module
+```
 
 Add the card from the dashboard's **visual editor** and pick your tracker from the **Tracker** dropdown — it lists every Entity State Tracker by name. The card then discovers all of that tracker's frames and metrics itself, by device, so **you can freely rename any of the tracker's sensor entity IDs without breaking the card**.
 
