@@ -265,8 +265,9 @@ def main() -> None:
     # Keys are LOWERCASED so helpers.frame_label_localized's
     # `language.lower()` lookup hits — HA's hass.config.language is
     # case-preserving BCP-47 ("zh-Hans"/"zh-Hant"), but the locale filenames
-    # (and thus our stems) are mixed-case for exactly those two. Lowercasing both
-    # the table keys here AND the card's JS fallback map keeps them in lockstep.
+    # (and thus our stems) are mixed-case for exactly those two, so the table
+    # keys are lowercased here. (The card has no locale table of its own: it
+    # shows the backend's localized frame_label attribute.)
     pre: dict[str, dict[str, str]] = {}
     for p in sorted(TR.glob("*.json")):
         loc = p.stem.lower()

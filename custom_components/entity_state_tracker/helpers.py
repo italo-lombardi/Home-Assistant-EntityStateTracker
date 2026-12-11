@@ -115,12 +115,13 @@ def is_rolling_frame(frame_key: str) -> bool:
 
 
 def _custom_frame_label(frame_key: str) -> str:
-    """Generated locale-neutral label for a custom frame (``"12h"`` → "Last 12 hours").
+    """English label for a custom frame (``"12h"`` → "Last 12 hours").
 
-    Matches the predefined rolling-frame style ("Last 24 hours"). English-stem and
-    untranslated BY DESIGN — consistent with the predefined frame labels (also
-    English in every locale) and the locale-neutral duration symbols
-    (:func:`humanize_duration`). ``frame_key`` MUST already parse (callers gate on
+    Matches the predefined rolling-frame style ("Last 24 hours"). This English
+    form feeds the entity name's ``{frame}`` placeholder and the entity_id slug,
+    which stay English in every locale. Display surfaces (config screens, the
+    card, the ``frame_label`` attribute) use :func:`frame_label_localized`
+    instead. ``frame_key`` MUST already parse (callers gate on
     :func:`parse_custom_frame` first) — one fullmatch, result used directly.
     """
     match = _CUSTOM_FRAME_RE.fullmatch(frame_key)

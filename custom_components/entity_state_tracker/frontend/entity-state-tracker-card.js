@@ -88,8 +88,9 @@ const FRAME_LABELS = {
 // add alongside the predefined frames. FRAME_ORDER is an ORDER HINT, not an
 // allowlist — a discovered sensor carrying any frame attribute is kept; unknown
 // (custom) frames sort AFTER the predefined ones, by their real duration. Mirror
-// helpers.py parse_custom_frame / _custom_frame_label so labels match the
-// backend-generated sensor names.
+// helpers.py parse_custom_frame / _custom_frame_label for the ENGLISH fallback
+// label only; when a sensor carries the backend's localized frame_label
+// attribute, frameLabelOf shows that instead.
 const _FRAME_UNIT_SECONDS = { m: 60, h: 3600, d: 86400, w: 604800 };
 const _FRAME_UNIT_WORD = { m: "minute", h: "hour", d: "day", w: "week" };
 const _CUSTOM_FRAME_RE = /^([1-9]\d*)([mhdw])$/;
