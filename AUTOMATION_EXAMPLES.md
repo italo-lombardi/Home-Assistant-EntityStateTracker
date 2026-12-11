@@ -10,11 +10,13 @@ Ready-to-adapt automations for every feature. The examples use placeholder entit
 |-------------|-------------------|
 | Duration (Today) | `sensor.entity_state_tracker_garage_light_duration_today` |
 | Duration (Last 7 days) | `sensor.entity_state_tracker_garage_light_duration_last_7_days` |
+| In a Tracked State % (Today) | `sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today` |
+| Compliance (Today) | `sensor.entity_state_tracker_garage_light_compliance_today` |
 | State Breakdown (Last 24 hours) | `sensor.entity_state_tracker_garage_light_state_breakdown_last_24_hours` |
 | In a Tracked State | `binary_sensor.entity_state_tracker_garage_light_in_a_tracked_state` |
 | Compliant (Today) | `binary_sensor.entity_state_tracker_garage_light_compliant_today` |
 
-> **Tip:** the tracked-state **percent** and **compliance percent** are attributes on each duration sensor (not their own entities). Watch them with a `template` trigger — e.g. `state_attr('sensor..._duration_today', 'percent')` — or read them in templates.
+> **Tip:** the tracked-state **percent** and the **compliance percent** are their own `%` sensors, one per enabled frame (`..._in_a_tracked_state_percent_<frame>`, and `..._compliance_<frame>` when a target is set). Watch them with a plain `numeric_state` trigger. The same values are also the `percent` and `compliance_percent` attributes of each duration sensor, for templates.
 
 ---
 
@@ -121,8 +123,8 @@ automation:
 | Kind | Trigger style | Notes |
 |------|---------------|-------|
 | New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file (HA 2025.11+) |
-| Today's percentage (specific mode) | `template` | `state_attr('sensor..._duration_today', 'percent')` |
-| Today's compliance (specific mode, target set) | `template` | `state_attr('sensor..._duration_today', 'compliance_percent')` |
+| Today's percentage (specific mode) | `numeric_state` | `sensor..._in_a_tracked_state_percent_today` |
+| Today's compliance (specific mode, target set) | `numeric_state` | `sensor..._compliance_today` |
 | Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant_<frame>` (one per enabled frame, e.g. `_compliant_today`), `on`/`off` |
 | Currently in a tracked state (specific mode) | `state` | `binary_sensor..._in_a_tracked_state`, `on`/`off` |
 | A brand-new state appeared (all-states mode) | `event` | `entity_state_tracker_new_state` |
@@ -132,7 +134,7 @@ automation:
 
 ## Percentage & compliance (specific mode)
 
-Today's percentage and compliance live as the `percent` and `compliance_percent` attributes on the today duration sensor. A `numeric_state` trigger can't watch an attribute, so use a `template` trigger.
+Each enabled frame has a percent sensor (`..._in_a_tracked_state_percent_<frame>`) and, when a target is set, a compliance sensor (`..._compliance_<frame>`). Both are 0–100 `%` sensors, so a `numeric_state` trigger watches them directly, and they keep history and long-term statistics.
 
 ---
 
@@ -144,10 +146,9 @@ Say you track `light.garage` with tracked state `on`. Warn when it has been on f
 automation:
   alias: EST — garage light on too long today
   trigger:
-    - platform: template
-      value_template: >
-        {{ state_attr('sensor.entity_state_tracker_garage_light_duration_today',
-           'percent') | float(0) > 60 }}
+    - platform: numeric_state
+      entity_id: sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today
+      above: 60
       for: "00:10:00"
   action:
     - service: notify.mobile_app_my_phone
@@ -155,8 +156,8 @@ automation:
         title: "Garage light on too much of today"
         message: >
           The garage light has been on for
-          {{ state_attr('sensor.entity_state_tracker_garage_light_duration_today',
-             'percent') }}% of today. Left on by mistake?
+          {{ states('sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today') }}%
+          of today. Left on by mistake?
 ```
 
 ---
@@ -169,18 +170,17 @@ You track `climate.living_room` with a target set of `heat` / `auto` and want to
 automation:
   alias: EST — thermostat compliance low
   trigger:
-    - platform: template
-      value_template: >
-        {{ state_attr('sensor.entity_state_tracker_living_room_thermostat_duration_today',
-           'compliance_percent') | float(100) < 80 }}
+    - platform: numeric_state
+      entity_id: sensor.entity_state_tracker_living_room_thermostat_compliance_today
+      below: 80
   action:
     - service: notify.mobile_app_my_phone
       data:
         title: Thermostat compliance low
         message: >
           Living room thermostat compliance is only
-          {{ state_attr('sensor.entity_state_tracker_living_room_thermostat_duration_today',
-             'compliance_percent') }}% today (target: heat/auto).
+          {{ states('sensor.entity_state_tracker_living_room_thermostat_compliance_today') }}%
+          today (target: heat/auto).
 ```
 
 ---
