@@ -292,8 +292,8 @@ Notes:
 
 The integration ships a custom Lovelace card, auto-registered as a Lovelace resource when the integration loads. It offers three `chart:` view types:
 
-- **Bars** (default) — a row per enabled frame with a percentage fill and a `6.2 h · 26%` label; a compliance ring/second bar when a target is set; a transition line (`opened 12× · avg 5 min`).
-- **Pie / donut** — one donut per selected frame; each donut is that frame's breakdown as slices (all-states) or in-state-vs-rest (specific mode). Each state gets a deterministic colour (hashed from the state name), so slices keep their colour as new states appear.
+- **Bars** (default) — a row per enabled frame: a bar split into one segment per state (all-states mode: every state; specific mode: each tracked state, then the rest as "other" and any gap as "No data"), with a `6.2 h · 26%` label. Hover or tap a segment for its time, share and visits. When a target is set, a compliance chip (`✓ Compliant · 82.0%` or `✗ Not compliant · 41.0%`) that opens the frame's Compliant sensor. A transition line under each bar: `on — 12 visits · avg 5 min per visit`.
+- **Pie / donut** — one donut per selected frame. All-states mode: one slice per state. Specific mode: one slice per tracked state, plus "other" for the rest of the window and "No data" for any gap. With `compliance_pie` on (and a target set), a compliance gauge sits beside each pie, green when the target is met, red when not. Each state gets a deterministic colour (hashed from the state name), so slices keep their colour as new states appear.
 - **Table** — a frame-total row per enabled frame (Frame · Duration · %, plus a Compliance column when a target is set). Turn on **Show per-state breakdown** to add a per-state table (ordered by share, biggest first) under each frame; states are capped at 5 per frame by default (the rest fold into a "… N more" row) — toggle that cap off to list every state.
 
 **Group members (optional).** If the tracked entity is a *domain-group helper* (a switch/binary_sensor/… group that exposes an `entity_id` member list), the card can list the group's members with their current live state below the chart, under any chart type. Turn it on with the **Show group members** checkbox in the card editor — the checkbox only appears when the tracked entity is actually a group. It shows live states only (not tracked history), each member links to its more-info dialog, and member/tracked states are shown with Home Assistant's own device-class labels (a moisture sensor reads `Clear (off)`, not raw `off`).
@@ -316,6 +316,8 @@ frames: [today, month]          # optional — any chart; which frames to show. 
 show_states: false              # table only — add a per-state table under each frame total
 limit_states: true              # table only — cap per-state rows at 5 (only when show_states)
 show_group_members: false       # group-tracked entities only — list the group's members + live state
+compliance_pie: false           # pie only, needs a target — add a compliance gauge beside each pie
+title: My tracker               # optional — header title (default: the tracker's device name)
 ```
 
 The `tracker_id` is the tracker's config-entry id. You normally never type it by hand — the visual editor sets it for you. To find it manually, open the tracker under **Settings → Devices & Services → Entity State Tracker**; the id is the last path segment of the config-entry URL.
