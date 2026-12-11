@@ -96,8 +96,8 @@ def disable_orphaned_entities(
     entity's states AND long-term statistics, so a reversible frame toggle would
     irreversibly destroy the user's history. Disabling clears the stranded
     ``unavailable`` state from the dashboard while preserving history, and the
-    entity comes back intact when the frame is re-enabled (setup re-adds it →
-    its unique_id is valid again → re-enabled below). An entry already disabled
+    entity comes back intact when the frame is re-enabled (its unique_id is
+    valid again → re-enabled below → HA's delayed reload adds it, ~30s). An entry already disabled
     BY THE USER is left untouched — that is their explicit choice, not an orphan.
     Conversely, an entity we previously disabled whose frame is enabled again is
     re-enabled so it starts producing without the user hunting through the UI.
@@ -123,9 +123,10 @@ def disable_orphaned_entities(
             # Frame re-enabled and we were the one who disabled it → restore.
             # NOTE: clearing disabled_by on an entity of an unload-capable entry
             # makes HA schedule a one-shot config-entry reload ~30s later
-            # (RELOAD_AFTER_UPDATE_DELAY). That's benign and converges (setup is
-            # idempotent) — the entity is back immediately; the delayed reload
-            # just re-runs setup once. The disable direction does NOT trigger it.
+            # (RELOAD_AFTER_UPDATE_DELAY). That reload is what brings the entity
+            # back: async_add_entities already skipped it as disabled this pass,
+            # so only the registry entry is re-enabled now. Benign and converges
+            # (setup is idempotent). The disable direction does NOT trigger it.
             registry.async_update_entity(reg_entry.entity_id, disabled_by=None)
 
 
