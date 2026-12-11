@@ -241,7 +241,7 @@ def test_chinese_tags_resolve_to_their_script_pack(tag: str, script: str) -> Non
     assert custom_notice_localized("added", "X", tag) == custom_notice_localized(
         "added", "X", script
     )
-    assert custom_notice_localized("added", "X", tag) != "Added 'X'."
+    assert custom_notice_localized("added", "X", tag) != 'Added "X".'
     # The two scripts really differ (else the mapping above proves nothing).
     assert frame_label_localized("7d", "zh-hans") != frame_label_localized(
         "7d", "zh-hant"
@@ -415,12 +415,12 @@ def test_strip_prefix_is_whole_word() -> None:
 
 def test_custom_notice_localized_fallback_chain() -> None:
     """exact → base → English; {frame} filled with the given label."""
-    assert custom_notice_localized("added", "X", "en") == "Added 'X'."
-    assert custom_notice_localized("added", "X", "xx") == "Added 'X'."
+    assert custom_notice_localized("added", "X", "en") == 'Added "X".'
+    assert custom_notice_localized("added", "X", "xx") == 'Added "X".'
     assert custom_notice_localized("added", "X", "de-AT") == custom_notice_localized(
         "added", "X", "de"
     )
-    assert custom_notice_localized("added", "X", "de") != "Added 'X'."
+    assert custom_notice_localized("added", "X", "de") != 'Added "X".'
     assert "X" in custom_notice_localized("exists", "X", "zh-Hans")
 
 

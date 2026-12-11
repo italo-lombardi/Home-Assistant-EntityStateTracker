@@ -205,9 +205,9 @@
     },
     "custom_notice": {
       "options": {
-        "folded": "'{frame}' matches a built-in frame — enabled it.",
-        "added": "Added '{frame}'.",
-        "exists": "'{frame}' is already one of your frames — nothing changed."
+        "folded": "\"{frame}\" matches a built-in frame — enabled it.",
+        "added": "Added \"{frame}\".",
+        "exists": "\"{frame}\" is already one of your frames — nothing changed."
       }
     }
   },

@@ -819,9 +819,9 @@ CUSTOM_NOTICE_I18N: dict[str, dict[str, str]] = {
         "exists": "Το «{frame}» υπάρχει ήδη στα πλαίσιά σας — δεν άλλαξε τίποτα.",
     },
     "en": {
-        "folded": "'{frame}' matches a built-in frame — enabled it.",
-        "added": "Added '{frame}'.",
-        "exists": "'{frame}' is already one of your frames — nothing changed.",
+        "folded": '"{frame}" matches a built-in frame — enabled it.',
+        "added": 'Added "{frame}".',
+        "exists": '"{frame}" is already one of your frames — nothing changed.',
     },
     "es": {
         "folded": "«{frame}» coincide con un periodo predefinido; se ha activado.",
