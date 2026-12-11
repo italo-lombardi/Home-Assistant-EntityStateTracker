@@ -1900,9 +1900,11 @@ async def test_update_data_queries_recorder_once_per_tick(
 ) -> None:
     """One shared today-slice query per tick regardless of frame count (P2).
 
-    Every open frame reaches the identical [today_midnight, now) window; closed
-    frames read the ledger only. So a 7-frame tracker makes ONE recorder call,
-    not seven.
+    The query spans the earliest open-frame start — the deepest rolling frame's
+    recorder floor (window start clamped to retention) or today-midnight — and
+    every open frame accumulates its sub-window from that one list; closed
+    frames read the ledger only. So an 11-frame tracker makes ONE recorder
+    call, not eleven, and its start reaches back to the rolling floor (F-21).
     """
     from custom_components.entity_state_tracker.const import (
         CONF_ENTITY as _CE,
@@ -1939,7 +1941,11 @@ async def test_update_data_queries_recorder_once_per_tick(
     now = _utc(2026, 6, 10, 12, 0)
     patch_recorder([_FakeState("on", _utc(2026, 6, 10, 0, 0))])
     c = await _make_coordinator(hass, entry)
-    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+    retention = now - dt.timedelta(days=10)  # HA default keep_days
+    with (
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+        patch.object(c, "_recorder_retention_start", return_value=retention),
+    ):
         await _first_refresh(hass, c)
         assert len(c.enabled_frames) == 11  # all frames on (incl. 365d)
         patch_recorder.mock.reset_mock()  # type: ignore[attr-defined]
@@ -1947,6 +1953,9 @@ async def test_update_data_queries_recorder_once_per_tick(
     # ≤2 per the contract; the shared-slice design makes it exactly 1.
     assert patch_recorder.mock.await_count <= 2  # type: ignore[attr-defined]
     assert patch_recorder.mock.await_count == 1  # type: ignore[attr-defined]
+    # 365d/30d floors clamp to retention, earlier than today-midnight and 24h/7d.
+    _hass, _eid, start_utc, end_utc = patch_recorder.mock.await_args.args  # type: ignore[attr-defined]
+    assert (start_utc, end_utc) == (retention, now)
     await c.async_shutdown()
 
 
