@@ -618,10 +618,11 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             # a reload already rebuilds the coordinator with _last_fold=None.)
             if self._last_fold is not None:
                 prev_state, prev_day = self._last_fold
-                row = ledger.daily.setdefault(prev_day, {}).setdefault(
-                    prev_state, {"secs": 0.0, "count": 0}
-                )
-                row["secs"] = float(row["secs"]) + total_secs
+                bucket = ledger.daily.setdefault(prev_day, {})
+                # F-13: the predecessor may itself have been capped out.
+                if prev_state in bucket or len(bucket) < LEDGER_DAY_STATE_CAP:
+                    row = bucket.setdefault(prev_state, {"secs": 0.0, "count": 0})
+                    row["secs"] = float(row["secs"]) + total_secs
             # else: leading glitch, unattributable — drop.
             return
 

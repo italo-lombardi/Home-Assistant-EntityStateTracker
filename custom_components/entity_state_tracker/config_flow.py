@@ -56,7 +56,10 @@ _ZONE_STATE_DOMAINS = ("person", "device_tracker")
 # to the recorder-derived set — the current live state and the always-offered
 # ``unavailable``/``unknown`` are added on top. custom_value=True still lets the
 # user type any state omitted by the cap.
-_SEEN_PREFILL_ROWS = 5000  # recorder rows scanned per prefill (F-32)
+# Recorder rows scanned per prefill (F-32), newest first. ponytail: a recorder
+# that applies ``limit`` before the descending sort would scan the OLDEST rows
+# instead — still bounded, only the suggestions get staler.
+_SEEN_PREFILL_ROWS = 5000
 _SEEN_PREFILL_CAP = 50
 
 # Transient config-flow keys (stripped before async_create_entry).

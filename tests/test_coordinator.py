@@ -4448,4 +4448,9 @@ async def test_fold_visit_caps_distinct_states_per_day(
     assert "overflow" not in ledger.daily["2026-06-10"]
     c._fold_visit(ledger, "s0", t0, t1)
     assert ledger.daily["2026-06-10"]["s0"]["secs"] == 61.0
+    # A glitch after a capped-out visit must not create its predecessor's key.
+    c.min_state_duration = 30
+    c._fold_visit(ledger, "overflow2", t0, t1)
+    c._fold_visit(ledger, "blip", t1, _utc(2026, 6, 10, 11, 1, 5))
+    assert len(ledger.daily["2026-06-10"]) == LEDGER_DAY_STATE_CAP
     await c.async_shutdown()
