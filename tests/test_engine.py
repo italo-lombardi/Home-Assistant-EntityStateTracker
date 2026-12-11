@@ -1433,6 +1433,22 @@ def test_balance_small_gap_overshoot_folds_into_largest_slice() -> None:
     assert fr.breakdown_pct["b"] == 33.38
 
 
+def test_balance_genuine_overcount_is_not_masked() -> None:
+    # P-15: Σreals exceeds the 43200s window by 60s (a seam over-count). The
+    # drift must NOT be folded into the largest slice — that would force the set
+    # to 100.00 and hide the overflow. Slices keep their own rounds (sum > 100).
+    fr = _frame_from_secs(
+        {
+            "a": {"secs": 21630.0, "count": 1},
+            "b": {"secs": 21630.0, "count": 1},
+        }
+    )
+    assert fr.unaccounted_seconds == 0.0
+    assert fr.breakdown_pct["unaccounted"] == 0.0
+    assert fr.breakdown_pct["a"] == fr.breakdown_pct["b"] == 50.07
+    assert round(sum(fr.breakdown_pct.values()), 2) == 100.14
+
+
 def test_balance_empty_real_states_only_unaccounted() -> None:
     # No recorded states → the whole window is unaccounted.
     fr = _frame_from_secs({})

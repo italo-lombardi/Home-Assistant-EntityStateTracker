@@ -666,7 +666,12 @@ def compute_frame(
     elif unaccounted_seconds <= _UNACCOUNTED_EPSILON_SECS:
         breakdown_pct["unaccounted"] = 0.0
         drift = round(100.0 - real_pct_sum, 2)
-        if drift and breakdown_seconds:
+        # Only rounding drift is balanced away. A genuine over-count (Σreals more
+        # than epsilon above the window — a seam bug) is left visible: folding it
+        # into the largest slice made the set sum to 100 and masked the overflow
+        # the coordinator warns about (P-15).
+        overflow = breakdown_total - window_seconds
+        if drift and breakdown_seconds and overflow <= _UNACCOUNTED_EPSILON_SECS:
             _fold_into_largest(breakdown_pct, breakdown_seconds, drift)
     else:
         drift = round(100.0 - real_pct_sum, 2)

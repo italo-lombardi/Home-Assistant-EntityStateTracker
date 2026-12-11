@@ -404,7 +404,10 @@ stay pure and the dominant can never be `"unaccounted"`. In all-states mode
 **exactly 100.00**: a genuine gap takes `100 − Σreals`; when the window is
 fully covered — or the gap is so small that the real slices' independent rounds
 already overshoot 100 (a 1–5 s commit lag can sum to 100.01) — the tiny rounding
-drift is folded into the largest real slice instead. A
+drift is folded into the largest real slice instead. A genuine **over-count**
+(the real slices exceed the window by more than 1 s — a seam bug) is *not*
+balanced: the slices keep their own rounds and may sum above 100, so the overflow
+stays visible next to the coordinator's warning instead of being folded away. A
 state that holds real time but rounds to 0.0% is floored to a 0.01% sentinel so a
 tiny-but-present state never renders as exactly zero.
 
@@ -420,7 +423,10 @@ and don't flap tick to tick. The 1.0% gate applies only while the previous
 dominant is still present in the window; if it has aged out entirely (zero
 seconds this window), the new leader takes over immediately with no gate. The
 dominant is picked only from real states (never
-the unaccounted remainder). This hysteresis lives in the frame math, so by the
+the unaccounted remainder). An open frame seeds the live state at 0 s so it
+renders at once, so on a brand-new or just-reset open window that seeded state
+can be the dominant while holding 0 s; only a window with no state at all, or a
+closed frame with no data, reports `None`. This hysteresis lives in the frame math, so by the
 time an edge reaches the trigger emitter it is already debounced — no second
 debounce is applied there.
 
@@ -517,7 +523,8 @@ dominant is not meaningful seconds after it opens.
 
 **Invariant B — dominant real → real (all-states only).** `dominant_changed`
 fires only when all hold: the tracker is in all-states mode; both the previous
-and current dominant are real states (not `None`, which happens at count zero);
+and current dominant are real states (not `None`, which means the window holds
+no state at all);
 and they differ. Firing into or out of `None` is not a meaningful flip. It is
 gated to all-states mode because the dominant is only surfaced as an entity (the
 breakdown sensor) in that mode; in specific mode the user has no dominant entity.
