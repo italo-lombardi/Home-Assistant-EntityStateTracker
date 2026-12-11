@@ -338,3 +338,24 @@ test("selectedFrames: keeps custom keys (not an allowlist), ordered", () => {
   assert.deepEqual(selectedFrames({ frame: "3d" }), ["3d"]);
   assert.deepEqual(selectedFrames({}), []);
 });
+
+// --------------------------------------------------------------------------
+// F-40: "since <date>" uses the server time zone, not the browser's
+// --------------------------------------------------------------------------
+
+import { fmtDate } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+const SERVER_MIDNIGHT = "2026-03-01T00:00:00+01:00"; // Mar 1 in Europe/Rome
+
+test("fmtDate: server-local midnight renders as that day in the server zone", () => {
+  // In a UTC-5 browser this instant is Feb 28; the server zone keeps Mar 1.
+  assert.match(fmtDate(SERVER_MIDNIGHT, "Europe/Rome"), /1/);
+  assert.doesNotMatch(fmtDate(SERVER_MIDNIGHT, "Europe/Rome"), /28/);
+  assert.match(fmtDate(SERVER_MIDNIGHT, "America/New_York"), /28/);
+});
+
+test("fmtDate: unknown zone falls back instead of throwing; empty/invalid input", () => {
+  assert.equal(typeof fmtDate(SERVER_MIDNIGHT, "Not/AZone"), "string");
+  assert.equal(fmtDate("", "UTC"), "");
+  assert.equal(fmtDate("garbage", "UTC"), "garbage");
+});

@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Card, Editor } from "./_harness.mjs";
+import { fmtDate } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
 
 const DOMAIN = "entity_state_tracker";
 const DEV = "dev1";
@@ -276,4 +277,42 @@ test("tooltip flips left past the midline and up near the bottom", () => {
     "left:288px;top:238px;transform:translate(-100%, -100%);"
   );
   assert.match(c._renderTip().__html, /left:288px;top:238px/);
+});
+
+// --- F-40: the card passes the server zone (or the browser's, if the user's
+// profile says "local") to the "since" date ---------------------------------
+
+function gapHass(config, locale) {
+  const hass = makeHass({ config });
+  hass.locale = locale;
+  hass.states[DUR] = st("3600", {
+    frame: "today",
+    source_entity: SOURCE,
+    window_seconds: 7200,
+    unaccounted_seconds: 3600,
+    has_gap: true,
+    window_coverage: 0.5,
+    data_start: "2026-03-01T00:00:00+01:00",
+  });
+  return hass;
+}
+
+test("render: 'since' date uses hass.config.time_zone (F-40)", () => {
+  const out = card(gapHass({ time_zone: "Europe/Rome" })).render().__html;
+  assert.match(out, /since [^<]*\b1\b/);
+  const ny = card(gapHass({ time_zone: "America/New_York" })).render().__html;
+  assert.match(ny, /since [^<]*28/);
+});
+
+test("render: profile time_zone 'local' uses the browser zone", () => {
+  const out = card(
+    gapHass({ time_zone: "Asia/Tokyo" }, { time_zone: "local" })
+  ).render().__html;
+  const iso = "2026-03-01T00:00:00+01:00";
+  const browser = fmtDate(iso, undefined);
+  assert.ok(out.includes(`since ${browser}`), out);
+  // Where the browser zone gives a different day (e.g. UTC CI), prove the
+  // server zone was NOT used.
+  const server = fmtDate(iso, "Asia/Tokyo");
+  if (browser !== server) assert.ok(!out.includes(`since ${server}`), out);
 });

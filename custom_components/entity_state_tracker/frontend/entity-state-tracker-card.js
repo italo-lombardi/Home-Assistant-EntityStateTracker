@@ -306,15 +306,27 @@ function fmtPct(pct) {
   return `${n.toFixed(1)}%`;
 }
 
-function fmtDate(iso) {
+// The time zone dates are shown in, as HA's own frontend resolves it: the
+// server's zone unless the user's profile picks "local" (the browser's zone).
+// The backend's data_start is a SERVER-local midnight, so formatting it in the
+// browser's zone could show the previous day.
+function displayTimeZone(hass) {
+  if (hass?.locale?.time_zone === "local") return undefined;
+  return hass?.config?.time_zone || undefined;
+}
+
+// Exported for unit tests (harmless in-browser named export).
+export function fmtDate(iso, timeZone) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return String(iso);
-  return d.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const opts = { year: "numeric", month: "short", day: "numeric" };
+  try {
+    return d.toLocaleDateString(undefined, { ...opts, timeZone });
+  } catch (e) {
+    // Unknown zone name (RangeError): fall back to the browser's zone.
+    return d.toLocaleDateString(undefined, opts);
+  }
 }
 
 // Compact "changed 2 h ago" / "since 14:32"-style suffix for the source
@@ -1573,7 +1585,7 @@ class EntityStateTrackerCard extends LitElement {
           <span class="value"
             >${fmtDuration(durSecs)} · ${fmtPct(pct)}${incomplete && a.data_start
               ? html`<span class="since"
-                  >since ${fmtDate(a.data_start)}</span
+                  >since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span
                 >`
               : nothing}</span
           >
@@ -2010,7 +2022,7 @@ class EntityStateTrackerCard extends LitElement {
         : nothing;
     const stateCaption = html`<div class="frame-picker">
       ${frameLabelOf(pick.frame, a)}${incomplete && a.data_start
-        ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
+        ? html`<span class="since">since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span>`
         : nothing}
     </div>`;
     // Legend beside the donut whenever the beside slot is free. Frames stack
@@ -2212,7 +2224,7 @@ class EntityStateTrackerCard extends LitElement {
     return html`<tr class="frame-row">
       <td class="state-col">
         ${frameLabelOf(s.frame, s.attrs)}${this._incomplete(a) && a.data_start
-          ? html`<span class="since">since ${fmtDate(a.data_start)}</span>`
+          ? html`<span class="since">since ${fmtDate(a.data_start, displayTimeZone(this.hass))}</span>`
           : nothing}
       </td>
       <td class="cell-primary">${fmtDuration(secs)}</td>
