@@ -2461,6 +2461,17 @@ class EntityStateTrackerCardEditor extends LitElement {
                   });
                 }}
               >
+                <!-- Placeholder (G-06): with no tracker_id, the browser would
+                  otherwise show the first tracker as chosen, and picking it
+                  would fire no change event. Hidden + disabled: it shows as
+                  blank, can't be picked, and makes every real option a
+                  change. No text, so nothing to translate. -->
+                <option
+                  value=""
+                  disabled
+                  hidden
+                  ?selected=${!this._config.tracker_id}
+                ></option>
                 ${this._config.tracker_id &&
                 !options.some((o) => o.trackerId === this._config.tracker_id)
                   ? html`<option value=${this._config.tracker_id} selected>

@@ -316,3 +316,42 @@ test("render: profile time_zone 'local' uses the browser zone", () => {
   const server = fmtDate(iso, "Asia/Tokyo");
   if (browser !== server) assert.ok(!out.includes(`since ${server}`), out);
 });
+
+// --- G-06: editor tracker <select> has an empty placeholder -----------------
+
+function editor(config, hass = makeHass()) {
+  const e = new Editor();
+  e.hass = hass;
+  e.setConfig(config);
+  return e;
+}
+
+test("editor: no tracker_id selects the blank placeholder, not the first tracker (G-06)", () => {
+  const out = editor({ type: "custom:entity-state-tracker-card" }).render().__html;
+  assert.match(out, /<option\s+value=""\s+disabled\s+hidden\s+\?selected=true/);
+  assert.match(out, /value=entry1\s+\?selected=false/);
+});
+
+test("editor: a set tracker_id selects it, the placeholder is not selected", () => {
+  const out = editor({ tracker_id: "entry1" }).render().__html;
+  assert.match(out, /<option\s+value=""\s+disabled\s+hidden\s+\?selected=false/);
+  assert.match(out, /value=entry1\s+\?selected=true/);
+});
+
+test("editor: picking the only tracker writes tracker_id and its frames", () => {
+  const e = editor({ type: "custom:entity-state-tracker-card" });
+  let fired = null;
+  e.dispatchEvent = (ev) => (fired = ev.detail.config);
+  globalThis.CustomEvent ??= class {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+  e._updateConfig({ tracker_id: "entry1", frames: ["today"], frame: undefined });
+  assert.deepEqual(fired, {
+    type: "custom:entity-state-tracker-card",
+    tracker_id: "entry1",
+    frames: ["today"],
+  });
+});
