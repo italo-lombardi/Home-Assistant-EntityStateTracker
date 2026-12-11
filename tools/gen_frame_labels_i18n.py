@@ -1,15 +1,19 @@
 """Generate custom_components/entity_state_tracker/frame_labels_i18n.py.
 
-Two tables, consumed by helpers.frame_label_localized (display only — never the
-entity_id slug):
+Three tables, consumed by helpers.frame_label_localized and
+helpers.custom_notice_localized (display only — never the entity_id slug):
 
 * FRAME_LABELS_I18N[lang][predefined_key] — AUTO-derived from each locale's
   selector.frame.options block (already translated; previously vestigial).
 * CUSTOM_LABEL_I18N[lang] = {"template": "...{n}...{unit}...",
-  "units": {unit: {"one": sing, "other": plur}}} — the "Last N unit" builder for
-  custom frames. Template + BOTH singular and plural unit words are authored in
+  "units": {unit: {"one": sing, "other": plur}}, "tu": {unit: {form: tmpl}}} —
+  the "Last N unit" builder for custom frames; ``tu`` optionally overrides the
+  template per unit and plural form (gendered determiners, e.g. de/fi/el). Template + BOTH singular and plural unit words are authored in
   the CUSTOM table below (the only genuinely-new translation data this feature
   adds); the locale files' selector.custom_unit.options are NOT consumed.
+* CUSTOM_NOTICE_I18N[lang][kind] — the custom-frame step's per-submit notice
+  sentence (``folded``/``added``/``exists``, ``{frame}`` placeholder), read from
+  each locale file's selector.custom_notice.options.
 
 Two-form plural (one iff n==1). ponytail: imperfect for Slavic n=2..4 vs 5+ on
 custom frames only; upgrade to CLDR/babel if reported.

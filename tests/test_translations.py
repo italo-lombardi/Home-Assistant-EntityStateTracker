@@ -155,21 +155,20 @@ def test_frame_labels_i18n_module_matches_generator() -> None:
     # parsed data, not byte-for-byte (the committed file is ruff-formatted).
     import ast
 
+    names = ("FRAME_LABELS_I18N", "CUSTOM_LABEL_I18N", "CUSTOM_NOTICE_I18N")
+
     def _tables(src: str) -> tuple:
         tree = ast.parse(src)
         ns: dict = {}
         for node in tree.body:
             if isinstance(node, ast.Assign):
                 name = node.targets[0]
-                if isinstance(name, ast.Name) and name.id in (
-                    "FRAME_LABELS_I18N",
-                    "CUSTOM_LABEL_I18N",
-                ):
+                if isinstance(name, ast.Name) and name.id in names:
                     ns[name.id] = ast.literal_eval(node.value)
             elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                if node.target.id in ("FRAME_LABELS_I18N", "CUSTOM_LABEL_I18N"):
+                if node.target.id in names:
                     ns[node.target.id] = ast.literal_eval(node.value)
-        return ns["FRAME_LABELS_I18N"], ns["CUSTOM_LABEL_I18N"]
+        return tuple(ns[n] for n in names)
 
     assert _tables(committed) == _tables(fresh), (
         "frame_labels_i18n.py is stale — regenerate with tools/gen_frame_labels_i18n.py"

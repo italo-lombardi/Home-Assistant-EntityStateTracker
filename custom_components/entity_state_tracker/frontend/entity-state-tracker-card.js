@@ -13,8 +13,8 @@ const CARD_VERSION = "0.3.1";
 // Every user-visible string the card renders. `{name}` = interpolated value.
 // Count-bearing strings are plural families `<base>_<category>`, one key per
 // CLDR plural category of the locale (Intl.PluralRules); `_other` is required.
-// Only `en` ships here; other locales (same key set, same placeholders — a test
-// enforces it) are added from translator output. Entity ids, state values and
+// All 29 integration locales ship here, each with the same key set and
+// placeholders as `en` (a test enforces it). Entity ids, state values and
 // frame labels are NOT in here: HA / the backend already localize those.
 export const CARD_STRINGS = {
   en: {
@@ -2032,6 +2032,8 @@ function cardLocale(hass) {
   if (CARD_STRINGS[lang]) return lang;
   if (CARD_STRINGS[base]) return base;
   if (base === "zh" && CARD_STRINGS[zh]) return zh;
+  // Norwegian: HA ships Bokmål as "nb"; "nn" (Nynorsk) and bare "no" read it.
+  if ((base === "nn" || base === "no") && CARD_STRINGS.nb) return "nb";
   return "en";
 }
 
