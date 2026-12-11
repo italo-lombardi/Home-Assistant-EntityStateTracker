@@ -12,9 +12,10 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, PLATFORMS
-from .coordinator import EntityStateTrackerCoordinator
+from .coordinator import _RECORDER_OFF_ISSUE, EntityStateTrackerCoordinator
 from .storage import EntityStateTrackerStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +51,18 @@ def _get_version() -> str:
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Entity State Tracker integration."""
     await _async_purge_orphaned_storage(hass)
+    # Serve the card JS from integration load, not from the first successful
+    # entry setup: the Lovelace resource persists in .storage, so a route that
+    # only exists after a first refresh 404s while entries retry/fail (G-07).
+    # http is only an after_dependency, so it may be absent.
+    if hass.http is not None:
+        source = Path(__file__).parent / "frontend" / CARD_FILENAME
+        try:
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(CARD_URL, str(source), True)]
+            )
+        except Exception:  # cosmetic: must never fail the integration
+            _LOGGER.warning("Could not serve card at %s", CARD_URL, exc_info=True)
     return True
 
 
@@ -83,8 +96,8 @@ def disable_orphaned_entities(
     entity's states AND long-term statistics, so a reversible frame toggle would
     irreversibly destroy the user's history. Disabling clears the stranded
     ``unavailable`` state from the dashboard while preserving history, and the
-    entity comes back intact when the frame is re-enabled (setup re-adds it →
-    its unique_id is valid again → re-enabled below). An entry already disabled
+    entity comes back intact when the frame is re-enabled (its unique_id is
+    valid again → re-enabled below → HA's delayed reload adds it, ~30s). An entry already disabled
     BY THE USER is left untouched — that is their explicit choice, not an orphan.
     Conversely, an entity we previously disabled whose frame is enabled again is
     re-enabled so it starts producing without the user hunting through the UI.
@@ -99,13 +112,21 @@ def disable_orphaned_entities(
             registry.async_update_entity(
                 reg_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
             )
-        elif is_valid and reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+        elif (
+            is_valid
+            and reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+            # HA disables new entities with the same INTEGRATION disabler when
+            # the entry's "Enable newly added entities" option is off; we can't
+            # tell those from our orphans, so the user's choice wins (G-04).
+            and not entry.pref_disable_new_entities
+        ):
             # Frame re-enabled and we were the one who disabled it → restore.
             # NOTE: clearing disabled_by on an entity of an unload-capable entry
             # makes HA schedule a one-shot config-entry reload ~30s later
-            # (RELOAD_AFTER_UPDATE_DELAY). That's benign and converges (setup is
-            # idempotent) — the entity is back immediately; the delayed reload
-            # just re-runs setup once. The disable direction does NOT trigger it.
+            # (RELOAD_AFTER_UPDATE_DELAY). That reload is what brings the entity
+            # back: async_add_entities already skipped it as disabled this pass,
+            # so only the registry entry is re-enabled now. Benign and converges
+            # (setup is idempotent). The disable direction does NOT trigger it.
             registry.async_update_entity(reg_entry.entity_id, disabled_by=None)
 
 
@@ -122,10 +143,16 @@ async def _async_purge_orphaned_storage(hass: HomeAssistant) -> None:
     def _scan() -> list[Path]:
         if not storage_dir.is_dir():
             return []
+        # A further "." in the suffix means it is not a bare ledger file: HA's
+        # Store quarantines a corrupt one as "<key>.corrupt.<isotime>" (and the
+        # repair issue points the user at it), or the user kept a ".bak" copy.
+        # Entry ids never contain ".", so never delete those (F-01).
         return [
             p
             for p in storage_dir.iterdir()
-            if p.name.startswith(prefix) and p.name[len(prefix) :] not in known_ids
+            if p.name.startswith(prefix)
+            and "." not in (suffix := p.name[len(prefix) :])
+            and suffix not in known_ids
         ]
 
     orphans = await hass.async_add_executor_job(_scan)
@@ -155,7 +182,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    entry.async_on_unload(coordinator.async_shutdown)
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
 
     # The Lovelace card is cosmetic — a packaging fault (corrupt/unreadable
@@ -180,7 +206,7 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
 
 
 async def _async_install_card(hass: HomeAssistant) -> None:
-    """Serve card JS from component dir and register as Lovelace resource."""
+    """Register the card JS (served from async_setup) as a Lovelace resource."""
     domain_data = hass.data.setdefault(DOMAIN, {})
     version = await hass.async_add_executor_job(_get_version)
     if domain_data.get(_CARD_INSTALLED_KEY) == version:
@@ -188,8 +214,7 @@ async def _async_install_card(hass: HomeAssistant) -> None:
 
     # Claim the slot before proceeding so concurrent entry setups skip this
     # block. Two racing callers may both read version before either claims, but
-    # static-path registration and Lovelace resource update are both idempotent
-    # so a duplicate run is harmless.
+    # the Lovelace resource update is idempotent so a duplicate run is harmless.
     domain_data[_CARD_INSTALLED_KEY] = version
 
     source = Path(__file__).parent / "frontend" / CARD_FILENAME
@@ -197,13 +222,6 @@ async def _async_install_card(hass: HomeAssistant) -> None:
         _LOGGER.warning("Card JS not found at %s", source)
         domain_data.pop(_CARD_INSTALLED_KEY, None)
         return
-
-    try:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(CARD_URL, str(source), True)]
-        )
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("Static path %s already registered", CARD_URL)
 
     try:
         await _async_register_lovelace_resource(hass, version)
@@ -285,7 +303,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if e.state is ConfigEntryState.LOADED and e.entry_id != entry.entry_id
     ]
     if not remaining:
-        hass.data.get(DOMAIN, {}).pop(_CARD_INSTALLED_KEY, None)
+        domain_data = hass.data.get(DOMAIN, {})
+        domain_data.pop(_CARD_INSTALLED_KEY, None)
+        # The domain-wide recorder_off issue is cleared only by a live tick; with
+        # no tracker left nothing ever would (G-01). A reload re-raises it.
+        domain_data.pop(_RECORDER_OFF_ISSUE, None)
+        ir.async_delete_issue(hass, DOMAIN, _RECORDER_OFF_ISSUE)
 
     return unload_ok
 
@@ -294,3 +317,24 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete the ledger file when the config entry is removed."""
     await EntityStateTrackerStore(hass, entry.entry_id).remove()
     _LOGGER.debug("Entity State Tracker: removed storage for entry %s", entry.entry_id)
+    if any(
+        e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)
+    ):
+        return
+    # Last tracker gone: drop the Lovelace resource we auto-added, so dashboards
+    # stop loading a card nobody provides (P-11). Storage mode only, and only our
+    # exact auto-added URL form; a resource the user added by hand is theirs.
+    resources = getattr(hass.data.get("lovelace"), "resources", None)
+    if not isinstance(resources, ResourceStorageCollection):
+        return
+    try:
+        if not resources.loaded:
+            await resources.async_load()
+        for r in resources.async_items():
+            if r.get("url", "").startswith(f"{CARD_URL}?automatically-added&"):
+                await resources.async_delete_item(r["id"])
+                _LOGGER.info("Removed Lovelace resource %s", r["url"])
+    except Exception:  # cosmetic: the entry is already gone
+        _LOGGER.warning(
+            "Could not remove Lovelace resource %s", CARD_URL, exc_info=True
+        )

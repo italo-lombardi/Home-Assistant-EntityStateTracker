@@ -10,17 +10,29 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # The tag reaches shell only through env, never ${{ }} interpolation into
+    # run: (a ref name may contain $( ) — P-14).
+    env:
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Extract version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      # A tag whose base version (pre-release suffix stripped, so v0.3.1-beta1
+      # → 0.3.1) differs from manifest.json would ship a mislabelled release.
+      - name: Check tag matches manifest version
+        run: |
+          BASE="${TAG#v}"
+          BASE="${BASE%%-*}"
+          MANIFEST=$(jq -r .version custom_components/entity_state_tracker/manifest.json)
+          if [ "$BASE" != "$MANIFEST" ]; then
+            echo "::error::tag $TAG (base $BASE) != manifest version $MANIFEST"
+            exit 1
+          fi
 
       - name: Determine prerelease
         id: pre
         run: |
-          if [[ "${{ github.ref_name }}" == *-* ]]; then
+          if [[ "$TAG" == *-* ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
@@ -33,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          BODY=$(gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" --json body -q .body 2>/dev/null || true)
+          BODY=$(gh release view "$TAG" --repo "${{ github.repository }}" --json body -q .body 2>/dev/null || true)
           if [ -n "${BODY//[[:space:]]/}" ]; then
             echo "preserve=true" >> "$GITHUB_OUTPUT"
             echo "Existing non-empty release body found — preserving it, not regenerating."
@@ -47,10 +59,14 @@ jobs:
         id: notes
         if: steps.existing.outputs.preserve != 'true'
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          VERSION="${TAG#v}"
           # Strip pre-release suffix (e.g. 0.4.0-beta.1 → 0.4.0) for changelog lookup
           BASE_VERSION="${VERSION%%-*}"
           CHANGES=$(awk "/^## \[$BASE_VERSION\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md)
+          if [ -z "${CHANGES//[[:space:]]/}" ]; then
+            echo "::error::CHANGELOG.md has no non-empty '## [$BASE_VERSION]' section"
+            exit 1
+          fi
           REPO_URL="${{ github.server_url }}/${{ github.repository }}"
           {
             echo "> ⭐ **Find this useful? [Star the repo]($REPO_URL)** — it helps others discover it and keeps development going."

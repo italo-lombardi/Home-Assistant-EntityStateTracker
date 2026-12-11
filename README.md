@@ -1,6 +1,6 @@
 # Entity State Tracker for Home Assistant
 
-<a href="https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker/releases"><img src="https://img.shields.io/badge/release-v0.2.0-blue" alt="Release"></a>
+<a href="https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker/releases"><img src="https://img.shields.io/github/v/release/italo-lombardi/Home-Assistant-EntityStateTracker?label=release" alt="Release"></a>
 <a href="https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.entity_state_tracker.total&label=installs&color=41BDF5" alt="Marketplace Installs"></a>
 <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.8%2B-blue.svg" alt="Home Assistant"></a>
 <a href="https://github.com/italo-lombardi/Home-Assistant-EntityStateTracker/blob/main/LICENSE"><img src="https://img.shields.io/github/license/italo-lombardi/Home-Assistant-EntityStateTracker?logo=gnu&logoColor=white" alt="License"></a>
@@ -13,7 +13,7 @@
 
 **Track how long any entity spends in each of its states — across many time frames at once — and keep those numbers even after the recorder purges its history.**
 
-Point Entity State Tracker at one entity, pick a mode, and it produces a bundle of duration, percentage, compliance, and transition sensors for `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, and `year` — all from a single config-flow pick. It keeps its own persisted daily-bucket ledger, so a `30d`, `month`, or `year` window stays correct **past the recorder's ~10-day retention** instead of silently going incomplete. A custom Lovelace card renders it as bars, a pie/donut, or a dense multi-frame table.
+Point Entity State Tracker at one entity, pick a mode, and it produces duration, percentage and compliance sensors (or a per-state breakdown sensor) for `today`, `yesterday`, `24h`, `week`, `last_week`, `7d`, `30d`, `month`, `last_month`, `year`, `365d` and any custom rolling frames you add — all from a single config-flow pick, with transition metrics as attributes. It keeps its own persisted daily-bucket ledger, so a `30d`, `month`, or `year` window stays correct **past the recorder's ~10-day retention** instead of silently going incomplete. A custom Lovelace card renders it as bars, a pie/donut, or a dense multi-frame table.
 
 ---
 
@@ -24,10 +24,10 @@ Point Entity State Tracker at one entity, pick a mode, and it produces a bundle 
 - **Custom rolling frames** — define your own rolling windows (e.g. `Last 12 hours`, `Last 3 days`) when the built-ins don't fit: pick an amount and unit (minutes/hours/days/weeks), 1 minute to 365 days. Add as many as you like; each gets its own sensors. See [custom rolling frames](#step-custom-rolling-frames-optional).
 - **Survives recorder purge** — a self-managed daily-bucket ledger (via HA `Store`) accumulates closed days, so long windows keep working past the recorder's default ~10-day retention. Data-since-date and gap flags mean a partial window is never silently wrong.
 - **Compliance** (specific mode) — declare a *target* set of desired states (`heat` **or** `auto`), and the percentage becomes a compliance score with an optional threshold that spawns a `compliant` binary sensor.
-- **Transitions** — per-state entry count, average visit duration, last-seen, and previous-state — riding the same event stream, near-zero extra machinery.
+- **Transitions** — per-state entry count, average visit duration, last entered/exited times, and previous state, as attributes on each frame sensor — riding the same event stream, near-zero extra machinery.
 - **Auto-discovered breakdown** — all-states mode emits one breakdown sensor per frame whose attributes hold `breakdown_seconds`, `breakdown_pct`, `counts`, and `avg_duration_seconds` per state. A brand-new state at runtime just becomes a new key — no restart, no config change — and fires an `entity_state_tracker_new_state` event.
 - **DST-correct** — every percentage uses the real elapsed seconds of the window as its denominator, so a 23-hour or 25-hour DST day still reads 100%.
-- **Recorder-friendly** — the churny per-state breakdown dicts and the live percent/coverage attributes are marked unrecorded, so each stored history row is just the sensor state plus a few static config attributes. Open-frame sensors still record a small row per update interval (their window grows each tick), but the rows stay tiny; budgeted at ~250–400 KB/yr per tracker. The ledger — not HA's recorder — is the long-run history store.
+- **Recorder-friendly** — the churny per-state breakdown dicts and the live percent/coverage attributes are marked unrecorded, so each stored history row is just the sensor state plus a few static config attributes. Open-frame duration sensors still record a small row whenever their value changes (it grows each poll while a tracked state is held), but the rows stay tiny; see [Reducing recorder usage](#reducing-recorder-usage-optional) for the numbers. The ledger — not HA's recorder — is the long-run history store.
 - **Custom Lovelace card** — bars, pie/donut, or table view; deterministic per-state colours; auto-installed as a Lovelace resource.
 - **Survives HA restarts** — closed days persist in `.storage`; the open window is recomputed fresh from the recorder on start, with backfill for days missed while HA was down.
 
@@ -51,6 +51,8 @@ The only real equivalent for state-duration in Home Assistant is the native `his
 ---
 
 ## Installation
+
+Requires **Home Assistant 2026.8** or newer.
 
 ### Marketplace (Recommended)
 
@@ -117,7 +119,7 @@ No state pick and no compliance — every state is discovered automatically.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each built-in frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, and `year` are off by default because they exceed recorder retention and fill in over time via the ledger. |
+| Frames | `today`, `yesterday`, `24h`, `7d` on | Toggle each built-in frame on or off. `week` and `last_week` are off by default to keep the default set lean; `30d`, `month`, `last_month`, `year`, and `365d` are off by default because they exceed recorder retention and fill in over time via the ledger. |
 | Add custom rolling time frames | off | When on, submitting opens a short add screen (below) where you define your own rolling windows in addition to the built-ins. |
 | Remove custom frames | — | Shown only when the tracker already has custom frames; tick any to delete. |
 | Minimum state duration (seconds) | `0` (disabled) | Glitch filter. Contiguous visits shorter than this merge into the preceding block, so momentary flaps don't count as real visits or inflate transition counts. |
@@ -141,7 +143,7 @@ A custom frame always ends *now* and looks back by its duration (rolling, like `
 
 ### Options Flow
 
-All settings can be edited after creation via **Settings > Devices & Services > Entity State Tracker > Configure**. Editing is **within-mode only** — changing the mode means creating a new tracker (a different mode produces a different output shape that would break existing consumers). Frame and target changes reload the entry automatically. Changing the glitch filter re-backfills the ledger so history reflects the new threshold.
+All settings can be edited after creation via **Settings > Devices & Services > Entity State Tracker > Configure**. Editing is **within-mode only** — changing the mode means creating a new tracker (a different mode produces a different output shape that would break existing consumers). Frame and target changes reload the entry automatically. Changing the glitch filter re-backfills the ledger so history reflects the new threshold. What each change does: [Behavior reference §14](BEHAVIOR_REFERENCE.md#14-configuration-and-options-lifecycle).
 
 <!-- ![Options Flow](assets/05_options.png) — TODO: capture 05_options.png -->
 
@@ -149,7 +151,7 @@ All settings can be edited after creation via **Settings > Devices & Services > 
 
 ## Sensors created
 
-All entities attach to a per-tracker device (`Entity State Tracker — <label>`). The exact set depends on the mode.
+All entities attach to a per-tracker device (`Entity State Tracker — <label>`). The exact set depends on the mode. Every attribute, and whether it is recorded: [Behavior reference §3](BEHAVIOR_REFERENCE.md#3-the-sensors-and-binary-sensors). How entity ids are built: [§13](BEHAVIOR_REFERENCE.md#13-entity-naming-and-id-stability).
 
 ### Specific-states mode
 
@@ -157,7 +159,7 @@ Per **enabled frame**, one **duration sensor**:
 
 | Aspect | Value |
 |--------|-------|
-| State | Seconds spent in the tracked states during the frame (`device_class: duration`, unit seconds, suggested display in hours, 1 dp) |
+| State | Seconds spent in the tracked states during the frame (`device_class: duration`, unit seconds, suggested display in hours, 2 dp) |
 | `state_class` | `measurement` |
 | Key attributes | `source_entity`, `frame`, `percent`, `compliance_percent` and `target_threshold` (when a target is set), `tracked_states`, `target_states`, `window_start`, `data_start`, `window_coverage`, `has_gap`, plus transition metrics (`counts`, `avg_duration_seconds`, `previous_state`, `last_entered`, `last_exited`), `duration_seconds`, `window_seconds`, `unaccounted_seconds`, and the humanized `duration_text` / `breakdown_text` (see [Humanized durations](#humanized-durations)) |
 
@@ -200,7 +202,7 @@ Each `compliant` binary sensor also exposes `source_entity`, `compliance_percent
 The duration sensor's **state** is seconds (`device_class: duration`), so Home Assistant converts it for display — a template reading the raw state gets a number, not the pretty string the UI shows:
 
 ```jinja
-{{ states('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week') }}
+{{ states('sensor.entity_state_tracker_front_door_duration_this_week') }}
 {# → "18.55"  (hours, after HA's unit conversion — not "18h 33m") #}
 ```
 
@@ -220,10 +222,10 @@ duration_text:
 Pick whichever representation fits (dot or bracket access both work):
 
 ```jinja
-{{ state_attr('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week', 'duration_text').hm }}
+{{ state_attr('sensor.entity_state_tracker_front_door_duration_this_week', 'duration_text').hm }}
 {# → "18h 33m" #}
 
-{{ state_attr('sensor.entity_state_tracker_working_from_home_for_italo_specific_states_duration_this_week', 'duration_text')['wd'] }}
+{{ state_attr('sensor.entity_state_tracker_front_door_duration_this_week', 'duration_text')['wd'] }}
 {# → "0w 0d" #}
 ```
 
@@ -241,7 +243,7 @@ The `w`/`d`/`h`/`m`/`s` suffixes are locale-neutral unit symbols (like `%` or `k
 
 ### Frames
 
-Every duration/breakdown sensor exists per **enabled frame**:
+Every duration/breakdown sensor exists per **enabled frame** (details: [Behavior reference §1](BEHAVIOR_REFERENCE.md#1-what-a-tracker-does); partial windows: [§7](BEHAVIOR_REFERENCE.md#7-coverage-and-fill-in)):
 
 | Frame | Kind | Window |
 |-------|------|--------|
@@ -264,7 +266,7 @@ All rolling frames (`24h`/`7d`/`30d`/`365d` **and any custom frame**) are true-r
 
 ### Reducing recorder usage (optional)
 
-An **open-frame** duration/breakdown sensor (`today`, `week`, `month`, `year`, `24h`, `7d`, `30d`, `365d`) updates its live value every poll — its window `now − start` grows continuously — so it records roughly **one small history row per update interval** (~175/day measured at the default 1-minute poll), whether or not the tracked entity changed state. **Closed** frames (`yesterday`, `last_week`, `last_month`) are static and record only a handful of rows per day. The rows are tiny (the churny breakdown/percent/window attributes are unrecorded — only the state and a few static config attributes are stored), which is why the footprint stays within ~250–400 KB/yr per tracker.
+An **open-frame** duration sensor (`today`, `week`, `month`, `year`, `24h`, `7d`, `30d`, `365d`, custom frames) recomputes every poll, and its value grows while a tracked state is held, even with no state change. Home Assistant records a row whenever the value changes, so each such sensor records **up to one small row per poll**: at most 1,440 a day at the default 1-minute poll, about 175 a day measured on a typical entity. **Closed** frames (`yesterday`, `last_week`, `last_month`) are static and record only a handful of rows per day. The rows are tiny (the churny breakdown/percent/window attributes are unrecorded — only the state and a few static config attributes are stored). The recorder purges rows older than `purge_keep_days`, so this is a steady-state footprint, not yearly growth: about 250–400 KB per tracker at the default 10-day retention, scaling with `purge_keep_days`.
 
 This is inseparable from the live card refresh: in Home Assistant a sensor's recorder row and its UI update are the same `state_changed` event, so a continuously-updating window sensor inherently writes per tick. The integration keeps its **own** daily-totals ledger as the real long-run history store — Home Assistant's recorder is not needed for the numbers to stay correct.
 
@@ -290,8 +292,8 @@ Notes:
 
 The integration ships a custom Lovelace card, auto-registered as a Lovelace resource when the integration loads. It offers three `chart:` view types:
 
-- **Bars** (default) — a row per enabled frame with a percentage fill and a `6.2 h · 26%` label; a compliance ring/second bar when a target is set; a transition line (`opened 12× · avg 5 min`).
-- **Pie / donut** — one donut per selected frame; each donut is that frame's breakdown as slices (all-states) or in-state-vs-rest (specific mode). Each state gets a deterministic colour (hashed from the state name), so slices keep their colour as new states appear.
+- **Bars** (default) — a row per enabled frame: a bar split into one segment per state (all-states mode: every state; specific mode: each tracked state, then the rest as "other" and any gap as "No data"), with a `6.2 h · 26%` label. Hover or tap a segment for its time, share and visits. When a target is set, a compliance chip (`✓ Compliant · 82.0%` or `✗ Not compliant · 41.0%`) that opens the frame's Compliant sensor. A transition line under each bar: `on — 12 visits · avg 5 min per visit`.
+- **Pie / donut** — one donut per selected frame. All-states mode: one slice per state. Specific mode: one slice per tracked state, plus "other" for the rest of the window and "No data" for any gap. With `compliance_pie` on (and a target set), a compliance gauge sits beside each pie, green when the target is met, red when not. Each state gets a deterministic colour (hashed from the state name), so slices keep their colour as new states appear.
 - **Table** — a frame-total row per enabled frame (Frame · Duration · %, plus a Compliance column when a target is set). Turn on **Show per-state breakdown** to add a per-state table (ordered by share, biggest first) under each frame; states are capped at 5 per frame by default (the rest fold into a "… N more" row) — toggle that cap off to list every state.
 
 **Group members (optional).** If the tracked entity is a *domain-group helper* (a switch/binary_sensor/… group that exposes an `entity_id` member list), the card can list the group's members with their current live state below the chart, under any chart type. Turn it on with the **Show group members** checkbox in the card editor — the checkbox only appears when the tracked entity is actually a group. It shows live states only (not tracked history), each member links to its more-info dialog, and member/tracked states are shown with Home Assistant's own device-class labels (a moisture sensor reads `Clear (off)`, not raw `off`).
@@ -302,7 +304,17 @@ The integration ships a custom Lovelace card, auto-registered as a Lovelace reso
 ![Card: table](assets/10_card_table.png)
 -->
 
-Incomplete frames (where data is younger than the window) render hatched and labelled "since &lt;date&gt;". On YAML-mode dashboards, where Lovelace resources are read-only, the card degrades gracefully and logs manual-add instructions.
+Incomplete frames (where data is younger than the window) render hatched and labelled "since &lt;date&gt;".
+
+**YAML-mode resources.** When Lovelace resources are managed in YAML they are read-only, so the integration can't register the card and only logs the URL. Add it yourself:
+
+```yaml
+# configuration.yaml
+lovelace:
+  resources:
+    - url: /entity_state_tracker/entity-state-tracker-card.js
+      type: module
+```
 
 Add the card from the dashboard's **visual editor** and pick your tracker from the **Tracker** dropdown — it lists every Entity State Tracker by name. The card then discovers all of that tracker's frames and metrics itself, by device, so **you can freely rename any of the tracker's sensor entity IDs without breaking the card**.
 
@@ -314,6 +326,8 @@ frames: [today, month]          # optional — any chart; which frames to show. 
 show_states: false              # table only — add a per-state table under each frame total
 limit_states: true              # table only — cap per-state rows at 5 (only when show_states)
 show_group_members: false       # group-tracked entities only — list the group's members + live state
+compliance_pie: false           # pie only, needs a target — add a compliance gauge beside each pie
+title: My tracker               # optional — header title (default: the tracker's device name)
 ```
 
 The `tracker_id` is the tracker's config-entry id. You normally never type it by hand — the visual editor sets it for you. To find it manually, open the tracker under **Settings → Devices & Services → Entity State Tracker**; the id is the last path segment of the config-entry URL.
@@ -322,7 +336,7 @@ The `tracker_id` is the tracker's config-entry id. You normally never type it by
 
 ## Named automation triggers
 
-> **Requires Home Assistant 2025.11 or newer** — the named triggers use the class-based trigger platform. (Older releases keep working via the `entity_state_tracker_new_state` bus event.)
+> The named triggers use Home Assistant's class-based trigger platform. The integration's minimum, **Home Assistant 2026.8**, already includes it.
 
 The integration ships **UI-discoverable automation triggers** — pick them in the
 automation editor's trigger list (each with its own icon) instead of typing a
@@ -341,13 +355,37 @@ to a single time frame; leave the scope blank to fire for any tracker/frame.
 The payload is exposed to the automation as `{{ trigger.<field> }}`. Ready-to-adapt
 automations for all four triggers are at the top of **[AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md)**.
 The `entity_state_tracker_new_state` bus event still fires as before — the **New
-state seen** trigger is just a friendlier way to subscribe to it.
+state seen** trigger is just a friendlier way to subscribe to it. Exactly when each
+event fires, and when it is suppressed: [Behavior reference §2](BEHAVIOR_REFERENCE.md#2-the-four-events),
+[§6](BEHAVIOR_REFERENCE.md#6-edge-emission--invariants-a-b-c-d) and
+[§11](BEHAVIOR_REFERENCE.md#11-triggers-diagnostics-and-logbook).
 
 ---
 
+## How it behaves
+
+**[BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md)** is the single source of truth for runtime behavior. If the README and the reference disagree, the reference wins. Sections:
+
+| Topic | Section |
+|---|---|
+| Modes, frames, custom frames | [§1 What a tracker does](BEHAVIOR_REFERENCE.md#1-what-a-tracker-does) |
+| Events and their payloads | [§2 The four events](BEHAVIOR_REFERENCE.md#2-the-four-events) |
+| Entities and attributes, recorded or not | [§3 The sensors and binary sensors](BEHAVIOR_REFERENCE.md#3-the-sensors-and-binary-sensors) |
+| How the numbers are computed | [§4 How time-in-state is computed](BEHAVIOR_REFERENCE.md#4-how-time-in-state-is-computed) |
+| Dominant state across a restart | [§5 Dominant hysteresis across a restart](BEHAVIOR_REFERENCE.md#5-dominant-hysteresis-across-a-restart) |
+| When an event fires, and when it is suppressed | [§6 Edge emission](BEHAVIOR_REFERENCE.md#6-edge-emission--invariants-a-b-c-d) |
+| Partial windows ("since <date>") | [§7 Coverage and fill-in](BEHAVIOR_REFERENCE.md#7-coverage-and-fill-in) |
+| Storage, restart, disk writes | [§8 Persistence, restart, and write cadence](BEHAVIOR_REFERENCE.md#8-persistence-restart-and-write-cadence) |
+| Failures | [§9 When something goes wrong](BEHAVIOR_REFERENCE.md#9-when-something-goes-wrong) |
+| Repair issues | [§10 Repair issues](BEHAVIOR_REFERENCE.md#10-repair-issues) |
+| Triggers, diagnostics, logbook | [§11 Triggers, diagnostics and logbook](BEHAVIOR_REFERENCE.md#11-triggers-diagnostics-and-logbook) |
+| Languages | [§12 Localization](BEHAVIOR_REFERENCE.md#12-localization) |
+| Entity names and ids | [§13 Entity naming and id stability](BEHAVIOR_REFERENCE.md#13-entity-naming-and-id-stability) |
+| What each option change does | [§14 Configuration and options lifecycle](BEHAVIOR_REFERENCE.md#14-configuration-and-options-lifecycle) |
+
 ## Automation examples
 
-See **[AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md)** for ready-to-adapt YAML covering every feature: the four **named automation triggers** (at the top), `template` triggers on the today `percent` / `compliance_percent` attributes, reacting to the `compliant` and `in_a_tracked_state` binary sensors, catching new states via the `entity_state_tracker_new_state` event, reading `breakdown_pct` / `counts` / `avg_duration_seconds` off a breakdown sensor, and guarding on `has_gap` / `window_coverage` — plus Telegram/TTS channels and cooldown patterns.
+See **[AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md)** for ready-to-adapt YAML covering every feature: the four **named automation triggers** (at the top), `numeric_state` triggers on the today percent / compliance `%` sensors, reacting to the `compliant` and `in_a_tracked_state` binary sensors, catching new states via the `entity_state_tracker_new_state` event, reading `breakdown_pct` / `counts` / `avg_duration_seconds` off a breakdown sensor, and guarding on `has_gap` / `window_coverage` — plus Telegram/TTS channels and cooldown patterns.
 
 ---
 
@@ -387,6 +425,8 @@ Contributions are welcome! Please:
 2. Create a feature branch (`git checkout -b feature/my-feature`).
 3. Commit your changes with clear commit messages.
 4. Open a Pull Request against `main`.
+
+**Behavior changes update [BEHAVIOR_REFERENCE.md](BEHAVIOR_REFERENCE.md) in the same PR.** A PR that changes anything a user can observe at runtime (an event or its payload, an entity, an attribute or whether it is recorded, a frame's numbers, a Repair issue, what an option does, entity naming, persistence) edits the matching section in the same PR. The reference describes current behavior only; history goes in `CHANGELOG.md`. `tests/test_docs_contract.py` checks the reference's tables and every documentation YAML example against the code, and must stay green.
 
 ### Running Tests
 

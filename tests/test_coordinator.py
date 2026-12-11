@@ -1,6 +1,6 @@
 """100% line+branch coverage for :mod:`coordinator`.
 
-The coordinator is the convergence point (§6.6, §8, §15). These tests drive it
+The coordinator is the convergence point (§8, §9). These tests drive it
 against a mocked recorder (``coordinator.query_recorder`` patched per-test) and
 a real ``EntityStateTrackerStore`` on ``hass``'s tmp storage, exercising:
 
@@ -13,7 +13,7 @@ a real ``EntityStateTrackerStore`` on ``hass``'s tmp storage, exercising:
 * recorder-off fallback + the once-only Repair issue,
 * flush on stop / shutdown, prune, carry-forward, debounce coalescing.
 
-Event-capture follows §16.2: a fresh per-test list, ``async_block_till_done``
+Event-capture pattern: a fresh per-test list, ``async_block_till_done``
 before every assert, and a filtered ``any(...)`` match (never ``events[-1]``).
 Time is driven by patching ``coordinator.dt_util.utcnow`` (the coordinator's
 sole clock) — not the wall clock — so local-day math stays deterministic.
@@ -32,7 +32,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant.common import MockConfigEntry
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 
 from custom_components.entity_state_tracker import coordinator as coord_mod
 from custom_components.entity_state_tracker.const import (
@@ -85,7 +86,7 @@ def patch_recorder():
     """Patch ``coordinator.query_recorder``; yields a setter for its return.
 
     Default: an empty recorder result (recorder on, no rows). Pass ``None`` to
-    simulate a disabled recorder (§15), or set ``.mock.side_effect`` directly.
+    simulate a disabled recorder (§9), or set ``.mock.side_effect`` directly.
     """
     with patch.object(
         coord_mod, "query_recorder", new_callable=AsyncMock
@@ -214,9 +215,20 @@ async def test_init_time_zone_fallback(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:
     """A missing zone name falls back to DEFAULT_TIME_ZONE (or branch)."""
+    c = await _make_coordinator(hass, specific_config_entry)
     with patch.object(coord_mod.dt_util, "get_time_zone", return_value=None):
-        c = await _make_coordinator(hass, specific_config_entry)
-    assert c.tz is coord_mod.dt_util.DEFAULT_TIME_ZONE
+        assert c.tz is coord_mod.dt_util.DEFAULT_TIME_ZONE
+
+
+async def test_tz_follows_runtime_time_zone_change(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """F-39: a timezone change in HA settings applies without a reload."""
+    await hass.config.async_set_time_zone("UTC")
+    c = await _make_coordinator(hass, specific_config_entry)
+    assert c.tz == coord_mod.dt_util.get_time_zone("UTC")
+    await hass.config.async_set_time_zone("Europe/Rome")
+    assert c.tz == coord_mod.dt_util.get_time_zone("Europe/Rome")
 
 
 # --------------------------------------------------------------------------- #
@@ -245,7 +257,258 @@ async def test_first_refresh_backfills_closed_days(
     # last_updated_day advanced to the last closed day (yesterday) after flush.
     assert ledger.last_updated_day == "2026-06-09"
     assert ledger.daily
-    assert all(day < "2026-06-10" for day in ledger.daily)
+    # Closed days, plus today's install-time head (F-05), which does NOT move
+    # the watermark.
+    assert all(day <= "2026-06-10" for day in ledger.daily)
+    assert "2026-06-10" in ledger.daily
+    await c.async_shutdown()
+
+
+_CLIMATE = "climate.living_room"
+
+
+def _today_head_recorder(patch_recorder: Callable[[Any], None], rows: list[Any]):
+    """Recorder: ``rows`` for the install-day window, nothing for closed days."""
+    midnight = _utc(2026, 6, 10, 0, 0)
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        rows if start == midnight else []
+    )
+
+
+async def test_first_setup_backfills_today_head_without_the_watermark(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-05: first-ever setup bakes [midnight, now) into today's bucket so the
+    install day is complete once it closes; the watermark stays on yesterday."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    _today_head_recorder(
+        patch_recorder,
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+        ],
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    led = c._ledger
+    assert led.daily["2026-06-10"] == {
+        "heat": {"secs": 9 * 3600.0, "count": 0},  # held in from before midnight
+        "off": {"secs": 3 * 3600.0, "count": 1},
+    }
+    assert led.last_updated_day == "2026-06-09"
+    assert c._head_end == now
+    # The open visit is re-anchored on what the recorder had in force at head end.
+    assert led.last_state == "off"
+    assert led.last_changed_ts == now.isoformat()
+    await c.async_shutdown()
+
+
+async def test_install_day_head_and_live_folds_never_overlap(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The seed anchors where the head stopped; the first live fold continues the
+    head's last visit (no second count) and adds only [anchor, t)."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    _today_head_recorder(
+        patch_recorder,
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+        ],
+    )
+    hass.states.async_set(
+        _CLIMATE, "off", timestamp=_utc(2026, 6, 10, 9, 0).timestamp()
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == now.isoformat()
+    c._handle_state_change(_state_event(_CLIMATE, "heat", _utc(2026, 6, 10, 13, 0)))
+    bucket = c._ledger.daily["2026-06-10"]
+    # 9h→12h from the head + 12h→13h live = 4h, ONE entry into 'off'.
+    assert bucket["off"] == {"secs": 4 * 3600.0, "count": 1}
+    assert bucket["heat"]["secs"] == 9 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_seed_anchors_at_head_end_not_at_the_later_subscribe_time(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Time passes between the head query and the at-start seed; the anchor must
+    be the head's end, or [head_end, seed) belongs to nobody."""
+    await hass.config.async_set_time_zone("UTC")
+    ticks = iter(_utc(2026, 6, 10, 12, m) for m in range(59))
+    _today_head_recorder(patch_recorder, [_FakeState("heat", _utc(2026, 6, 10, 0, 0))])
+    hass.states.async_set(
+        _CLIMATE, "heat", timestamp=_utc(2026, 6, 10, 1, 0).timestamp()
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", side_effect=lambda: next(ticks)):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._head_end is not None
+    assert c._ledger.last_changed_ts == c._head_end.isoformat()
+    await c.async_shutdown()
+
+
+async def _backfill_with_recorder(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    *,
+    last_state: str | None,
+    watermark: str | None,
+    rows: list[Any],
+) -> tuple[EntityStateTrackerCoordinator, list[dt.datetime]]:
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _ledger_coordinator(hass, entry)
+    c._ledger.last_state = last_state
+    c._ledger.last_changed_ts = (
+        _utc(2026, 6, 10, 9, 0).isoformat() if last_state else None
+    )
+    c._ledger.last_updated_day = watermark
+    queried: list[dt.datetime] = []
+
+    def _capture(_h, _e, start, _end):
+        queried.append(start)
+        return rows if start == _utc(2026, 6, 10, 0, 0) else []
+
+    patch_recorder.mock.side_effect = _capture  # type: ignore[attr-defined]
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        await c._async_backfill()
+    return c, queried
+
+
+async def test_head_not_backfilled_when_a_live_visit_is_already_folding(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A watermark AND a restored open visit: live folds own today — no head."""
+    c, queried = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state="heat",
+        watermark="2026-06-09",
+        rows=[],
+    )
+    assert _utc(2026, 6, 10, 0, 0) not in queried
+    assert c._head_end is None
+    await c.async_shutdown()
+
+
+async def test_min_state_duration_rebuild_bakes_todays_head(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A rebuild's daily.clear() wiped today's bucket too; visits that closed
+    earlier today must be baked back, and the open visit re-anchored at the head's
+    end (no overlap with the live fold that follows)."""
+    rows = [
+        _FakeState("heat", _utc(2026, 6, 10, 0, 0)),
+        _FakeState("off", _utc(2026, 6, 10, 9, 0)),
+    ]
+    c, _ = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state="off",
+        watermark=None,  # reset by the rebuild
+        rows=rows,
+    )
+    led = c._ledger
+    assert led.daily["2026-06-10"]["heat"] == {"secs": 9 * 3600.0, "count": 0}
+    assert led.daily["2026-06-10"]["off"] == {"secs": 3 * 3600.0, "count": 1}
+    assert led.last_updated_day == "2026-06-09"
+    assert led.last_state == "off"
+    assert led.last_changed_ts == _utc(2026, 6, 10, 12, 0).isoformat()  # not 09:00
+    await c.async_shutdown()
+
+
+async def test_setup_retry_before_the_head_still_bakes_it(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A ConfigEntryNotReady retry leaves a watermark but no seeded open visit
+    (``last_state`` None): the head is still owed, and replace-not-add makes a
+    second bake harmless."""
+    rows = [_FakeState("heat", _utc(2026, 6, 10, 0, 0))]
+    c, queried = await _backfill_with_recorder(
+        hass,
+        specific_config_entry,
+        patch_recorder,
+        last_state=None,
+        watermark="2026-06-08",
+        rows=rows,
+    )
+    assert _utc(2026, 6, 10, 0, 0) in queried
+    assert c._ledger.daily["2026-06-10"]["heat"]["secs"] == 12 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_state_changed_between_head_and_subscribe_is_folded_to_the_old_state(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Slow boot: the head ends in 'heat' at 12:00, the entity went 'off' at 12:30,
+    and the at-start subscribe happens at 13:00. [12:00, 12:30) belongs to 'heat'
+    (the state in force), not to the new state."""
+    await hass.config.async_set_time_zone("UTC")
+    rows = [_FakeState("heat", _utc(2026, 6, 10, 0, 0))]
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        rows if start == _utc(2026, 6, 10, 0, 0) else []
+    )
+    hass.states.async_set(
+        _CLIMATE, "off", timestamp=_utc(2026, 6, 10, 12, 30).timestamp()
+    )
+    with patch.object(
+        coord_mod.dt_util, "utcnow", return_value=_utc(2026, 6, 10, 12, 0)
+    ):
+        c = await _make_coordinator(hass, specific_config_entry)
+        c._unsub_state = None
+        await c._async_load_and_backfill()
+    assert c._ledger.last_state == "heat"  # from the head, not the live state
+    c._async_subscribe_at_start(hass)
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 12, 30).isoformat()
+    assert c._ledger.daily["2026-06-10"]["heat"] == {
+        "secs": 12.5 * 3600.0,
+        "count": 0,  # held in from before midnight; the fold continues the head
+    }
+    await c.async_shutdown()
+
+
+async def test_head_skipped_when_recorder_goes_away(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Recorder unavailable for the head query → no bucket, no anchor override."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 12, 0)
+    midnight = _utc(2026, 6, 10, 0, 0)
+    patch_recorder.mock.side_effect = lambda _h, _e, start, _end: (  # type: ignore[attr-defined]
+        None if start == midnight else []
+    )
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c = await _make_coordinator(hass, specific_config_entry)
+        await _first_refresh(hass, c)
+    assert c._head_end is None
+    assert "2026-06-10" not in c._ledger.daily
     await c.async_shutdown()
 
 
@@ -284,9 +547,10 @@ async def test_backfill_replace_not_add_on_crash_restart(
     specific_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """R8: a crash after ``replace_day`` but before ``set_meta`` re-runs the
-    same day on restart — the bucket is counted EXACTLY ONCE because the day is
-    replaced wholesale, not added to."""
+    """R8: re-running an already-backfilled day (stale marker, e.g. a crash
+    before the write landed) counts its bucket EXACTLY ONCE, because the day
+    is replaced wholesale, not added to. The day and its marker are now one
+    write (F-25), so the marker can never be persisted without the day."""
     now = _utc(2026, 6, 10, 12, 0)
     specific_config_entry.add_to_hass(hass)
     c = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -296,22 +560,21 @@ async def test_backfill_replace_not_add_on_crash_restart(
     await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
     c._ledger = (await c.store.load()).trackers[c._entry_id]
 
+    # A genuine entry 1h into the day (a row AT the window start would be the
+    # recorder's start row = a continuation, count 0).
     patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
-        _FakeState("heat", a[2])
+        _FakeState("heat", a[2] + dt.timedelta(hours=1))
     ]
 
-    # First run: crash — the marker flush (set_meta) is dropped after replace_day.
-    with (
-        patch.object(c.store, "set_meta", AsyncMock()) as broken_meta,
-        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
-    ):
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
         await c._async_backfill()
-    assert broken_meta.await_count == 1  # tried to advance; we swallowed it
+    ledger = (await c.store.load()).trackers[c._entry_id]
+    assert ledger.last_updated_day == "2026-06-09"  # marker rode in the day's write
+    ledger.last_updated_day = "2026-06-08"  # stale marker → 06-09 re-runs
 
     ledger = (await c.store.load()).trackers[c._entry_id]
     first_secs = ledger.daily["2026-06-09"]["heat"]["secs"]
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
-    assert ledger.last_updated_day == "2026-06-08"  # never advanced
 
     # Restart: fresh coordinator, SAME store file. Backfill re-runs 06-09.
     c2 = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -324,6 +587,65 @@ async def test_backfill_replace_not_add_on_crash_restart(
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
     assert ledger.daily["2026-06-09"]["heat"]["secs"] == first_secs
     assert ledger.last_updated_day == "2026-06-09"
+
+
+async def test_backfill_one_save_per_day(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-25: a backfilled day and its marker are ONE write, not two."""
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _make_coordinator(hass, specific_config_entry)
+    await c.store.get_or_create_tracker(
+        c._entry_id, c.entity_id, c.mode, c.tracked_states, c.target_states
+    )
+    await c.store.set_meta(
+        c._entry_id, last_updated_day="2026-06-07", last_state="heat"
+    )
+    c._ledger = (await c.store.load()).trackers[c._entry_id]
+    patch_recorder.mock.side_effect = lambda *a, **k: [  # type: ignore[attr-defined]
+        _FakeState("heat", a[2])
+    ]
+    with (
+        patch.object(c.store._store, "async_save", AsyncMock()) as save,
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+    ):
+        await c._async_backfill()
+    assert save.await_count == 2  # 06-08 and 06-09, one write each
+
+
+async def test_first_refresh_recorder_error_is_not_ready(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-12: a recorder failure during setup backfill raises ConfigEntryNotReady
+    (HA retries setup) instead of failing the entry permanently."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+    from sqlalchemy.exc import OperationalError
+
+    patch_recorder.mock.side_effect = OperationalError("q", {}, Exception("locked"))  # type: ignore[attr-defined]
+    c = await _make_coordinator(hass, specific_config_entry)
+    with pytest.raises(ConfigEntryNotReady):
+        await _first_refresh(hass, c)
+
+
+async def test_stop_flush_saves_even_when_not_dirty(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-38: HA's Store swallows write errors, so a failed earlier write leaves
+    _dirty False. The HA-stop flush is forced so that change is retried."""
+    patch_recorder([])
+    c = await _make_coordinator(hass, specific_config_entry)
+    await _first_refresh(hass, c)
+    c._dirty = False
+    with patch.object(c.store, "save", AsyncMock()) as save:
+        await c._async_flush_on_stop(Event(EVENT_HOMEASSISTANT_STOP))
+    save.assert_awaited_once()
+    await c.async_shutdown()
 
 
 async def test_backfill_seeds_from_prune_cutoff_when_no_marker(
@@ -351,7 +673,7 @@ async def test_backfill_stops_when_recorder_off(
     specific_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """Recorder off during backfill → no days folded, no marker advance (§15)."""
+    """Recorder off during backfill → no days folded, no marker advance (§9)."""
     now = _utc(2026, 6, 10, 12, 0)
     patch_recorder(None)
     with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
@@ -378,7 +700,7 @@ async def test_backfill_carry_forward_across_gap(
     patch_recorder: Callable[[Any], None],
 ) -> None:
     """A closed day whose only recorder row is the start-of-window carry-forward
-    attributes the whole day to that state (§8, R4)."""
+    attributes the whole day to that state (§4, R4)."""
     now = _utc(2026, 6, 10, 12, 0)
     specific_config_entry.add_to_hass(hass)
     c = EntityStateTrackerCoordinator(hass, specific_config_entry)
@@ -388,8 +710,10 @@ async def test_backfill_carry_forward_across_gap(
     await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
     c._ledger = (await c.store.load()).trackers[c._entry_id]
 
-    # One carried "heat" row stamped at the day-start window bound; no further
-    # transitions across 06-09 → the whole day is heat.
+    # One carried "heat" row stamped at the day-start window bound (exactly the
+    # real recorder's include-start-time row); no further transitions across
+    # 06-09 → the whole day is heat, but it is a CONTINUATION (count 0): the
+    # visit began on an earlier day and was counted there (P-01).
     def _one_row(_hass, _eid, start, _end):
         return [_FakeState("heat", start)]
 
@@ -399,7 +723,7 @@ async def test_backfill_carry_forward_across_gap(
 
     ledger = (await c.store.load()).trackers[c._entry_id]
     assert ledger.daily["2026-06-09"]["heat"]["secs"] == pytest.approx(86400.0)
-    assert ledger.daily["2026-06-09"]["heat"]["count"] == 1
+    assert ledger.daily["2026-06-09"]["heat"]["count"] == 0
 
 
 # --------------------------------------------------------------------------- #
@@ -835,6 +1159,34 @@ async def test_frame_failure_with_no_prior_is_skipped(
     await c.async_shutdown()
 
 
+async def test_frame_fail_issue_names_the_frame_by_localized_label(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """G-03: the Repair text shows the frame in the server language, while the
+    issue id keeps the stable frame key."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.entity_state_tracker.const import DOMAIN
+    from custom_components.entity_state_tracker.helpers import (
+        frame_label_localized,
+    )
+
+    hass.config.language = "de"
+    patch_recorder([_FakeState("heat", _utc(2026, 6, 10, 0, 0))])
+    c = await _make_coordinator(hass, specific_config_entry)
+    c._raise_frame_fail_issue("24h", 10)
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"frame_fail_{specific_config_entry.entry_id}_24h"
+    )
+    assert issue is not None
+    label = frame_label_localized("24h", "de")
+    assert label != "24h"
+    assert issue.translation_placeholders["frame"] == label
+    await c.async_shutdown()
+
+
 async def test_persistent_frame_failure_raises_and_clears_repair_issue(
     hass: HomeAssistant,
     specific_config_entry: MockConfigEntry,
@@ -988,7 +1340,7 @@ async def test_live_fold_splits_across_midnight_counts_once(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """A visit spanning local midnight folds both days but counts once (§6.2)."""
+    """A visit spanning local midnight folds both days but counts once (§4)."""
     # The test hass runs in US/Pacific (UTC-7 in June); local midnight is 07:00Z.
     now = _utc(2026, 6, 10, 8, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
@@ -1285,7 +1637,7 @@ async def test_transition_stamps_last_entered_and_exited(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """A transition A→B stamps last_exited[A] and last_entered[B] at now (§7)."""
+    """A transition A→B stamps last_exited[A] and last_entered[B] at now (§3)."""
     now = _utc(2026, 6, 10, 12, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
     ledger = c._ledger
@@ -1464,7 +1816,10 @@ async def test_live_fold_glitch_matches_backfill(
         _FakeState("on", t_on2),
         _FakeState("off", t_off_final),
     ]
-    expected = coord_mod.accumulate_blocks(rows, t_on1, t_off_final, 60.0, now)
+    # Window opens an hour BEFORE the first row so `on @ 10:00` is a genuine
+    # entry (a first row at window_start would be a continuation, count 0).
+    window_start = t_on1 - dt.timedelta(hours=1)
+    expected = coord_mod.accumulate_blocks(rows, window_start, t_off_final, 60.0, now)
 
     live = ledger.daily["2026-06-10"]
     # The glitch "off" never earns its own secs/count; "on" absorbs it.
@@ -1558,7 +1913,7 @@ async def test_new_state_fires_event_and_logs(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """First-seen state in all_states mode fires EVENT_NEW_STATE with an exact
-    payload and logs at INFO (§16.2: fresh list, block, filtered any())."""
+    payload and logs at INFO (fresh list, block, filtered any())."""
     now = _utc(2026, 6, 10, 12, 0)
     c = await _prime(hass, all_states_config_entry, now, patch_recorder)
 
@@ -1798,9 +2153,11 @@ async def test_update_data_queries_recorder_once_per_tick(
 ) -> None:
     """One shared today-slice query per tick regardless of frame count (P2).
 
-    Every open frame reaches the identical [today_midnight, now) window; closed
-    frames read the ledger only. So a 7-frame tracker makes ONE recorder call,
-    not seven.
+    The query spans the earliest open-frame start — the deepest rolling frame's
+    recorder floor (window start clamped to retention) or today-midnight — and
+    every open frame accumulates its sub-window from that one list; closed
+    frames read the ledger only. So an 11-frame tracker makes ONE recorder
+    call, not eleven, and its start reaches back to the rolling floor (F-21).
     """
     from custom_components.entity_state_tracker.const import (
         CONF_ENTITY as _CE,
@@ -1837,7 +2194,11 @@ async def test_update_data_queries_recorder_once_per_tick(
     now = _utc(2026, 6, 10, 12, 0)
     patch_recorder([_FakeState("on", _utc(2026, 6, 10, 0, 0))])
     c = await _make_coordinator(hass, entry)
-    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+    retention = now - dt.timedelta(days=10)  # HA default keep_days
+    with (
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+        patch.object(c, "_recorder_retention_start", return_value=retention),
+    ):
         await _first_refresh(hass, c)
         assert len(c.enabled_frames) == 11  # all frames on (incl. 365d)
         patch_recorder.mock.reset_mock()  # type: ignore[attr-defined]
@@ -1845,6 +2206,11 @@ async def test_update_data_queries_recorder_once_per_tick(
     # ≤2 per the contract; the shared-slice design makes it exactly 1.
     assert patch_recorder.mock.await_count <= 2  # type: ignore[attr-defined]
     assert patch_recorder.mock.await_count == 1  # type: ignore[attr-defined]
+    # 365d/30d floors clamp to retention, snapped UP to the next local midnight
+    # (F-02: the ledger owns the whole retention-start day) — still earlier than
+    # today-midnight and 24h/7d, so it is the single query's start (F-21).
+    _hass, _eid, start_utc, end_utc = patch_recorder.mock.await_args.args  # type: ignore[attr-defined]
+    assert (start_utc, end_utc) == (coord_mod.next_local_midnight(retention, c.tz), now)
     await c.async_shutdown()
 
 
@@ -2262,7 +2628,7 @@ async def test_overlay_dst_fall_back_straddle_real_elapsed(
     wall-clock repeat.
     """
     c = await _ledger_coordinator(hass, all_states_config_entry)
-    c.tz = coord_mod.dt_util.get_time_zone("US/Pacific")
+    await hass.config.async_set_time_zone("US/Pacific")
     open_ts = _utc(2026, 11, 1, 8, 30)
     now = _utc(2026, 11, 1, 9, 30)
     # Window start = local midnight of the open day (well before open_ts).
@@ -2356,6 +2722,7 @@ async def test_subscribe_at_start_wires_listener(
         c._async_subscribe_at_start(hass)
     track.assert_called_once()
     assert c._unsub_state is not None
+    await c.async_shutdown()
 
 
 # --------------------------------------------------------------------------- #
@@ -2414,6 +2781,69 @@ async def test_seed_open_visit_first_transition_folds_initial_block(
     await c.async_shutdown()
 
 
+async def test_attribute_only_event_is_not_a_transition(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-04: a same-state (attribute-only) event leaves everything untouched.
+
+    HA fires state_changed for attribute updates; folding them set
+    previous_state / last_exited to the CURRENT state, rewound the anchor and
+    scheduled a recorder query + ledger save per update.
+    """
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _prime(hass, all_states_config_entry, now, patch_recorder)
+    _unsub_live(c)
+    c._ledger.last_state = "off"
+    c._ledger.last_changed_ts = now.isoformat()
+    c._previous_state = "on"
+    c._dirty = False
+
+    attr_only = Event(
+        "state_changed",
+        {
+            "entity_id": "binary_sensor.front_door",
+            "new_state": State(
+                "binary_sensor.front_door",
+                "off",
+                {"battery": 50},
+                last_changed=now,
+            ),
+            "old_state": State(
+                "binary_sensor.front_door", "off", {"battery": 51}, last_changed=now
+            ),
+        },
+    )
+    with patch.object(c._debouncer, "async_schedule_call") as schedule:
+        c._handle_state_change(attr_only)
+
+    assert c._previous_state == "on"
+    assert c._ledger.last_exited == {}
+    assert c._ledger.last_changed_ts == now.isoformat()
+    assert c._ledger.daily == {}
+    assert c._dirty is False
+    schedule.assert_not_called()
+
+    # A real transition (old != new) is still folded.
+    real = Event(
+        "state_changed",
+        {
+            "entity_id": "binary_sensor.front_door",
+            "new_state": State(
+                "binary_sensor.front_door", "on", last_changed=_utc(2026, 6, 10, 12, 30)
+            ),
+            "old_state": State("binary_sensor.front_door", "off", last_changed=now),
+        },
+    )
+    with patch.object(c._debouncer, "async_schedule_call") as schedule:
+        c._handle_state_change(real)
+    assert c._previous_state == "off"
+    assert c._ledger.daily["2026-06-10"]["off"]["secs"] == 1800.0
+    schedule.assert_called_once()
+    await c.async_shutdown()
+
+
 async def test_seed_open_visit_skips_when_ledger_restored(
     hass: HomeAssistant,
     all_states_config_entry: MockConfigEntry,
@@ -2450,6 +2880,235 @@ async def test_seed_open_visit_skips_when_no_live_state(
 
     assert c._ledger.last_state is None
     assert c._dirty is False
+    await c.async_shutdown()
+
+
+# --------------------------------------------------------------------------- #
+# Subscribe-time reconcile of a restored anchor with the live state (F-03)
+# --------------------------------------------------------------------------- #
+
+_DOOR = "binary_sensor.front_door"
+
+
+async def _restored(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    state: str,
+    ts: dt.datetime | None,
+) -> EntityStateTrackerCoordinator:
+    """A primed coordinator whose ledger was RESTORED as ``state`` since ``ts``."""
+    await hass.config.async_set_time_zone("UTC")
+    c = await _prime(hass, entry, _utc(2026, 6, 10, 12, 0), patch_recorder)
+    _unsub_live(c)
+    c._ledger.last_state = state
+    c._ledger.last_changed_ts = ts.isoformat() if ts else None
+    c._seen.add(state)  # a restored anchor's state is in the durable seen-set
+    c._dirty = False
+    return c
+
+
+async def test_reconcile_restored_heat_live_off_folds_and_reanchors(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-03: restored 'heat' since 06:00, live is 'off' since 10:00 → the gap is
+    credited to 'heat' and the anchor moves to the live state."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    events = async_capture_events(hass, EVENT_NEW_STATE)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+
+    c._reconcile_live_state()
+
+    led = c._ledger
+    assert led.last_state == "off"
+    assert led.last_changed_ts == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert led.daily["2026-06-10"]["heat"] == {"secs": 4 * 3600.0, "count": 1}
+    assert led.last_exited["heat"] == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert led.last_entered["off"] == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert c._previous_state == "heat"
+    assert c._dirty is True
+    # Seen first at subscribe: same first-seen path as an event.
+    await hass.async_block_till_done()
+    assert [e.data["state"] for e in events] == ["off"]
+    await c.async_shutdown()
+
+
+async def test_reconcile_matching_state_leaves_anchor_untouched(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Same state (case-insensitive) → no fold, anchor and stamps unchanged."""
+    ts = _utc(2026, 6, 10, 6, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", ts)
+    daily_before = {d: dict(b) for d, b in c._ledger.daily.items()}
+    hass.states.async_set(_DOOR, "HEAT", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "heat"
+    assert c._ledger.last_changed_ts == ts.isoformat()
+    assert c._ledger.daily == daily_before
+    assert c._dirty is False
+    await c.async_shutdown()
+
+
+async def test_reconcile_without_live_state_is_a_noop(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """hass.states.get() is None (entity absent at start) → today's behaviour."""
+    ts = _utc(2026, 6, 10, 6, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", ts)
+    assert hass.states.get(_DOOR) is None
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "heat"
+    assert c._ledger.last_changed_ts == ts.isoformat()
+    assert c._dirty is False
+    await c.async_shutdown()
+
+
+async def test_reconcile_unavailable_is_a_state_like_any_other(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Live 'unavailable' at start goes through the same transition path."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    hass.states.async_set(
+        _DOOR, "unavailable", timestamp=_utc(2026, 6, 10, 9, 0).timestamp()
+    )
+
+    c._reconcile_live_state()
+
+    assert c._ledger.last_state == "unavailable"
+    assert "unavailable" in c._seen
+    assert c._ledger.daily["2026-06-10"]["heat"]["secs"] == 3 * 3600.0
+    await c.async_shutdown()
+
+
+async def test_reconcile_never_folds_backwards(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Live last_changed OLDER than the anchor: clamp to the anchor — nothing is
+    folded and the anchor does not move back. A missing anchor adopts the live
+    state's own last_changed."""
+    anchor = _utc(2026, 6, 10, 11, 0)
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", anchor)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 8, 0).timestamp())
+    c._reconcile_live_state()
+    assert c._ledger.last_state == "off"
+    assert c._ledger.last_changed_ts == anchor.isoformat()
+    assert "heat" not in c._ledger.daily.get("2026-06-10", {})
+    await c.async_shutdown()
+
+
+async def test_reconcile_without_anchor_adopts_live_last_changed(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    c = await _restored(hass, all_states_config_entry, patch_recorder, "heat", None)
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 8, 0).timestamp())
+    c._reconcile_live_state()
+    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 8, 0).isoformat()
+    assert "2026-06-10" not in c._ledger.daily
+    await c.async_shutdown()
+
+
+async def test_fresh_tracker_refreshes_once_the_open_visit_is_seeded(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """EC52: the first refresh runs BEFORE the at-start seed. With the recorder
+    not committed yet it sees an empty window (dominant None); without a refresh
+    after the seed the breakdown sensor stays unknown until the next 60 s poll.
+    Before F-04 an attribute-only update happened to trigger that refresh."""
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    patch_recorder([])  # the recorder has not committed the entity's first row
+    hass.states.async_set(_DOOR, "alpha", {"friendly_name": "x"})
+    c = await _make_coordinator(hass, all_states_config_entry)
+    await _first_refresh(hass, c)
+    assert c.data.frames["today"].dominant is None  # computed pre-seed
+
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=2))
+    await hass.async_block_till_done()
+
+    assert c.data.frames["today"].dominant == "alpha"
+    await c.async_shutdown()
+
+
+async def test_subscribe_at_start_reconciles_before_subscribing(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The at-start callback reconciles, THEN subscribes, with nothing between."""
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+    order: list[str] = []
+    real = c._reconcile_live_state
+
+    def _spy() -> None:
+        order.append("reconcile")
+        real()
+
+    def _track(*_a: Any, **_k: Any):
+        order.append("subscribe")
+        return lambda: None
+
+    with (
+        patch.object(c, "_reconcile_live_state", _spy),
+        patch.object(coord_mod, "async_track_state_change_event", _track),
+    ):
+        c._async_subscribe_at_start(hass)
+
+    assert order == ["reconcile", "subscribe"]
+    assert c._ledger.last_state == "off"
+    await c.async_shutdown()
+
+
+async def test_reconcile_end_to_end_today_shows_the_real_visit(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """The EC35 shape: restored 'heat' anchor, recorder knows heat→off at 10:00.
+    Without the reconcile the overlay paints 'heat' over the 'off' rows and
+    today reads 6h heat / 0 off."""
+    now = _utc(2026, 6, 10, 12, 0)
+    c = await _restored(
+        hass, all_states_config_entry, patch_recorder, "heat", _utc(2026, 6, 10, 6, 0)
+    )
+    patch_recorder(
+        [
+            _FakeState("heat", _utc(2026, 6, 10, 6, 0)),
+            _FakeState("off", _utc(2026, 6, 10, 10, 0)),
+        ]
+    )
+    hass.states.async_set(_DOOR, "off", timestamp=_utc(2026, 6, 10, 10, 0).timestamp())
+    with patch.object(coord_mod, "async_track_state_change_event"):
+        c._async_subscribe_at_start(hass)
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        data = await c._async_update_data()
+    today = data.frames["today"].breakdown_seconds
+    assert today["heat"] == pytest.approx(4 * 3600.0)
+    assert today["off"] == pytest.approx(2 * 3600.0)
     await c.async_shutdown()
 
 
@@ -2567,14 +3226,17 @@ async def test_rolling_short_retention_ledger_fills_head(
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """keep_days=5 < 7d: recorder covers [now-5d, now); the purged head
-    [now-7d, now-5d) falls to the ledger as WHOLE days below recorder_floor.
+    """keep_days=5 < 7d: the head the recorder purged falls to the ledger as
+    WHOLE days, and no stretch of the window is owned by neither source (F-02).
 
-    Asserts no double-count at the seam (the recorder_floor day's own bucket is
-    excluded — the recorder owns it), the far-edge window-start partial day is
-    also excluded (its whole bucket would over-count the sub-day slice the window
-    covers), and no crash.
+    Recorder retention starts 06-05 15:00 (mid-day). The floor snaps UP to the
+    next local midnight (06-06 00:00): the recorder owns [06-06 00:00, now) and
+    the ledger owns every whole day below 06-06 — including 06-05, whose
+    [00:00, 15:00) head the recorder no longer has. Only the window's own
+    far-edge partial day (06-03) is dropped, and the recorder-owned seam day
+    (06-06) is never double-counted.
     """
+    await hass.config.async_set_time_zone("UTC")
     now = _utc(2026, 6, 10, 15, 0)
     # Recorder returns "on" continuously across whatever it's asked for.
     patch_recorder([_FakeState("on", _utc(2026, 6, 5, 0, 0))])
@@ -2583,23 +3245,61 @@ async def test_rolling_short_retention_ledger_fills_head(
         await _first_refresh(hass, c)
         c._ledger.last_state = "on"
         c._ledger.last_changed_ts = _utc(2026, 6, 5, 0, 0).isoformat()
-        # 7d window_start = now-7d = 2026-06-03 15:00 (mid-day); recorder_floor =
-        # now-5d = 2026-06-05 15:00 → seam day 2026-06-05. The window-start day
-        # (06-03) is a PARTIAL far-edge day → excluded; the seam day (06-05) is
-        # recorder-owned → excluded; only the whole in-between day (06-04) sums.
         c._ledger.daily = {
-            "2026-06-03": {"off": {"secs": 3600.0, "count": 1}},  # far-edge — excluded
+            "2026-06-03": {"off": {"secs": 3600.0, "count": 1}},  # far-edge — dropped
             "2026-06-04": {"off": {"secs": 3600.0, "count": 1}},  # whole — summed
-            "2026-06-05": {"off": {"secs": 99999.0, "count": 9}},  # seam — excluded
+            "2026-06-05": {"off": {"secs": 7200.0, "count": 1}},  # head — summed
+            "2026-06-06": {"off": {"secs": 99999.0, "count": 9}},  # seam — recorder's
         }
         with _patch_retention(5):
             data = await c._async_update_data()
     fr = data.frames["7d"]
-    # off = only the single whole in-window day (06-04); the far-edge start day
-    # (06-03) and the seam day (06-05) are both excluded.
-    assert fr.breakdown_seconds.get("off", 0.0) == pytest.approx(3600.0)
+    assert fr.breakdown_seconds.get("off", 0.0) == pytest.approx(3600.0 + 7200.0)
+    # Recorder slice: 06-06 00:00 → 06-10 15:00 = 4.625 d, all "on".
+    assert fr.breakdown_seconds.get("on", 0.0) == pytest.approx(4.625 * 86400.0)
     assert sum(fr.breakdown_seconds.values()) <= fr.window_seconds + 1.0
     assert fr.unaccounted_seconds >= 0.0
+    await c.async_shutdown()
+
+
+async def test_rolling_floor_snap_rules(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-02 snap: only when retention-limited AND the floor day is not the
+    window's own far-edge day; never past ``now``."""
+    await hass.config.async_set_time_zone("UTC")
+    now = _utc(2026, 6, 10, 15, 0)
+    patch_recorder([_FakeState("on", _utc(2026, 6, 3, 0, 0))])
+    c = await _make_coordinator(hass, all_states_config_entry)
+    with _patch_retention(7):  # retention covers the window → untouched
+        assert c._rolling_floors(["7d"], now)["7d"] == now - dt.timedelta(days=7)
+    with _patch_retention(6):  # retention-limited, floor day 06-04 > start day
+        assert c._rolling_floors(["7d"], now)["7d"] == _utc(2026, 6, 5, 0, 0)
+    with _patch_retention(1):  # 25h window: floor day == far-edge day → no snap
+        assert c._rolling_floors(["25h"], now)["25h"] == now - dt.timedelta(days=1)
+    # Retention start already ON a midnight → that midnight is the floor.
+    with _patch_retention(5):
+        at_midnight = _utc(2026, 6, 10, 0, 0)
+        assert c._rolling_floors(["7d"], at_midnight)["7d"] == _utc(2026, 6, 5, 0, 0)
+    await c.async_shutdown()
+
+
+async def test_rolling_floor_snap_not_past_now_on_dst_long_day(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """A 25h fall-back day can put the next local midnight AFTER now; the floor
+    then stays at retention_start rather than snapping into the future."""
+    await hass.config.async_set_time_zone("America/Los_Angeles")
+    patch_recorder([])
+    c = await _make_coordinator(hass, all_states_config_entry)
+    # 2026-11-01 is 25h in Los Angeles: 00:00 PDT = 07:00Z, next 00:00 PST = 08:00Z.
+    now = _utc(2026, 11, 2, 7, 30)  # 23:30 PST on 11-01
+    with _patch_retention(1):
+        assert c._rolling_floors(["7d"], now)["7d"] == now - dt.timedelta(days=1)
     await c.async_shutdown()
 
 
@@ -2904,3 +3604,413 @@ async def test_custom_frame_uses_recorder_seam_branch(
         f"custom frame '6h' took the calendar else-path "
         f"(ledger_upper_local_day={seen['6h']!r}); expected the recorder-seam branch"
     )
+    await c.async_shutdown()
+
+
+# --------------------------------------------------------------------------- #
+# Edge emission through the REAL tick (P-03 / P-04 / F-20) + hysteresis window
+# scoping (F-22) + persistence (F-49) + flush race (F-50)
+# --------------------------------------------------------------------------- #
+
+
+def _local_midnight_utc(hass: HomeAssistant, y: int, m: int, d: int) -> dt.datetime:
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    return dt.datetime(y, m, d, tzinfo=tz).astimezone(dt.UTC)
+
+
+async def _edge_coord(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+    frames: list[str],
+    prime_at: dt.datetime,
+) -> tuple[EntityStateTrackerCoordinator, list[Event]]:
+    """A primed all-states coordinator limited to ``frames`` + a dominant-edge log."""
+    c = await _prime(hass, entry, prime_at, patch_recorder)
+    _unsub_live(c)
+    c.enabled_frames = frames
+    c._ledger.last_state = None  # no open visit: rows come from the fake recorder
+    c._ledger.last_changed_ts = None
+    seen: list[Event] = []
+    hass.bus.async_listen(coord_mod.EVENT_DOMINANT_CHANGED, seen.append)
+    return c, seen
+
+
+async def _tick(
+    hass: HomeAssistant,
+    c: EntityStateTrackerCoordinator,
+    patch_recorder: Callable[[Any], None],
+    rows: list[_FakeState],
+    now: dt.datetime,
+) -> None:
+    """Run one REAL ``_async_update_data`` at ``now`` and commit it as ``c.data``."""
+    patch_recorder(rows)
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        c.data = await c._async_update_data()
+    await hass.async_block_till_done()
+
+
+async def test_failed_tick_fires_nothing_then_fires_once(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-04: edges are fired only after the whole tick succeeds.
+
+    ``today`` flips on -> off in tick 2, but ``7d`` (computed after it) raises an
+    error the per-frame isolation does not catch. Before the fix ``today``'s edge
+    was already on the bus when the tick failed, and — ``self.data`` keeping the
+    old frames — it re-fired on every retry. Now the failed tick fires nothing and
+    the first successful tick fires the edge exactly once.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today", "7d"], m + hour
+    )
+    rows = [_FakeState("on", m - hour), _FakeState("off", m + 2 * hour)]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)  # baseline: on leads
+    assert seen == []
+
+    real = coord_mod.compute_frame
+
+    def _boom_on_7d(frame_key, *a, **k):
+        if frame_key == "7d":
+            raise TypeError("not a data anomaly")
+        return real(frame_key, *a, **k)
+
+    with patch.object(coord_mod, "compute_frame", side_effect=_boom_on_7d):
+        for _ in range(2):  # persistent failure: retried every tick
+            with pytest.raises(TypeError):
+                await _tick(hass, c, patch_recorder, rows, m + 5 * hour)
+    await hass.async_block_till_done()
+    assert seen == []  # nothing fired by a failed tick, however often retried
+
+    await _tick(hass, c, patch_recorder, rows, m + 5 * hour)  # recovers
+    assert [e.data["dominant"] for e in seen] == ["off"]
+    await _tick(hass, c, patch_recorder, rows, m + 6 * hour)  # steady: no repeat
+    assert len(seen) == 1
+    await c.async_shutdown()
+
+
+async def test_edges_fire_even_when_the_flush_fails(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-04: a failing disk must not silence automations (edges are independent
+    of the flush; the in-memory ledger/frames are truth)."""
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m + hour
+    )
+    rows = [_FakeState("on", m - hour), _FakeState("off", m + 2 * hour)]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)
+    with patch.object(c, "_async_flush", side_effect=OSError("disk full")):
+        await _tick(hass, c, patch_recorder, rows, m + 5 * hour)
+    assert [e.data["dominant"] for e in seen] == ["off"]
+    await c.async_shutdown()
+
+
+async def test_midnight_blip_multi_tick_fires_no_phantom_edge(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """P-03: the reset tick is unsettled; its blip-skewed result must not become
+    the baseline the next (settled) tick compares against.
+
+    ``today`` resets at local midnight M. An entity held ``on`` blips ``off`` at
+    M+5s..M+41s. Tick 1 (M+40s) sees ``off`` leading a 40 s-old window; tick 2
+    (M+100s, a normal 60 s poll later) sees ``on`` leading. Before the fix tick 1
+    was stored as prior and tick 2 fired a phantom ``off -> on``.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    c, seen = await _edge_coord(
+        hass,
+        all_states_config_entry,
+        patch_recorder,
+        ["today"],
+        m - dt.timedelta(hours=1),
+    )
+    s = dt.timedelta(seconds=1)
+    rows = [
+        _FakeState("on", m - dt.timedelta(hours=1)),
+        _FakeState("off", m + 5 * s),
+        _FakeState("on", m + 41 * s),
+    ]
+    for age in (40, 100, 160):
+        await _tick(hass, c, patch_recorder, rows, m + age * s)
+    assert seen == [], [e.data for e in seen]
+    assert c.data.frames["today"].dominant == "on"
+    await c.async_shutdown()
+
+
+async def test_settled_ticks_still_fire_a_genuine_dominant_edge(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-20: a real tick DOES fire a real edge once both ticks are settled.
+
+    Pins the other side of the Invariant-D gate: a coordinator that never fires
+    (or forces ``window_settled`` False) passes every "no phantom" test.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    hour = dt.timedelta(hours=1)
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m + hour
+    )
+    rows = [
+        _FakeState("on", m - hour),
+        _FakeState("off", m + 2 * hour),
+    ]
+    await _tick(hass, c, patch_recorder, rows, m + 3 * hour)  # on 2h vs off 1h
+    assert c.data.frames["today"].dominant == "on"
+    assert seen == []  # baseline tick: no prior edge
+    await _tick(hass, c, patch_recorder, rows, m + 5 * hour)  # on 2h vs off 3h
+    assert c.data.frames["today"].dominant == "off"
+    assert [e.data["frame"] for e in seen] == ["today"]
+    assert seen[0].data["dominant"] == "off"
+    assert seen[0].data["previous_dominant"] == "on"
+    await c.async_shutdown()
+
+
+async def test_baseline_tick_exactly_at_settle_age_counts_as_settled(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-20: age == DOMINANT_SETTLE is settled (``>=``, not ``>``).
+
+    The tick at exactly DOMINANT_SETTLE after the reset must become the baseline,
+    so a genuine flip on the next tick fires. With ``>`` it is unsettled, no
+    baseline is stored, and the flip is silently swallowed.
+    """
+    m = _local_midnight_utc(hass, 2026, 6, 10)
+    s = dt.timedelta(seconds=1)
+    settle = coord_mod.DOMINANT_SETTLE
+    c, seen = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["today"], m - 3600 * s
+    )
+    rows = [
+        _FakeState("on", m - 3600 * s),
+        _FakeState("off", m + 10 * s),
+        _FakeState("on", m + settle + 30 * s),
+    ]
+    # Tick 1 at EXACTLY settle age: off (50 s) leads on (10 s).
+    await _tick(hass, c, patch_recorder, rows, m + settle)
+    assert c.data.frames["today"].dominant == "off"
+    # Tick 2 later: on (580 s) overtakes off (80 s).
+    await _tick(hass, c, patch_recorder, rows, m + settle + 600 * s)
+    assert c.data.frames["today"].dominant == "on"
+    assert [e.data["dominant"] for e in seen] == ["on"]
+    await c.async_shutdown()
+
+
+async def _yesterday_tick(
+    hass: HomeAssistant,
+    c: EntityStateTrackerCoordinator,
+    patch_recorder: Callable[[Any], None],
+    day: str,
+    buckets: dict[str, dict[str, float]],
+    now: dt.datetime,
+) -> TrackerData:
+    """One real tick of ``yesterday`` with ``day``'s closed ledger bucket set."""
+    c._ledger.daily = {day: {k: {"secs": v, "count": 1} for k, v in buckets.items()}}
+    c._ledger.last_updated_day = day
+    patch_recorder([])
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        return await c._async_update_data()
+
+
+async def test_hysteresis_does_not_carry_across_a_calendar_roll(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22: `yesterday` rolls to a DISJOINT day; the previous day's dominant is
+    not an incumbent. A near-tie (on leads by 0.7% < the 1% margin) must report
+    the TRUE leader, exactly like a freshly reloaded instance would."""
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    n11 = n10 + dt.timedelta(days=1)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday"], n10
+    )
+    r1 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 60000.0, "on": 26400.0}, n10
+    )
+    assert r1.frames["yesterday"].dominant == "off"
+    c.data = r1
+    # Next day: near-tie, on ahead by 600 s of 86400 (0.69%).
+    r2 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-10", {"on": 43500.0, "off": 42900.0}, n11
+    )
+    assert r2.frames["yesterday"].dominant == "on"
+    await c.async_shutdown()
+
+
+async def test_hysteresis_still_carries_within_the_same_calendar_window(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22 anti-over-reach: inside ONE window the incumbent is still defended
+    (near-tie keeps the incumbent) — only a roll resets it."""
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday"], n10
+    )
+    r1 = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 43200.0, "on": 43200.0}, n10
+    )
+    c.data = r1
+    incumbent = r1.frames["yesterday"].dominant
+    other = "on" if incumbent == "off" else "off"
+    r2 = await _yesterday_tick(
+        hass,
+        c,
+        patch_recorder,
+        "2026-06-09",
+        {incumbent: 42900.0, other: 43500.0},  # challenger leads by 0.69% < 1%
+        n10 + dt.timedelta(minutes=1),
+    )
+    assert r2.frames["yesterday"].dominant == incumbent
+    await c.async_shutdown()
+
+
+async def test_restart_reseeds_incumbent_only_for_the_same_calendar_window(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-22 persistence: ``last_dominant_window`` scopes the restart re-seed.
+
+    Same window recorded -> incumbent defended; different window, or a legacy
+    store with no window at all -> stale, the raw leader wins (once).
+    """
+    n11 = _local_midnight_utc(hass, 2026, 6, 11) + dt.timedelta(hours=12)
+    ws = "2026-06-10T00:00:00" + dt_util.as_local(n11).isoformat()[-6:]
+    near_tie = {"on": 43500.0, "off": 42900.0}  # on leads by 0.69% < 1%
+    outcomes = {}
+    for label, windows in (
+        ("same", {"yesterday": ws}),
+        ("other", {"yesterday": "2026-06-09T00:00:00" + ws[-6:]}),
+        ("legacy", {}),
+    ):
+        c, _ = await _edge_coord(
+            hass, all_states_config_entry, patch_recorder, ["yesterday"], n11
+        )
+        c.data = None  # restart boundary: no in-memory prior
+        c._ledger.last_dominant = {"yesterday": "off"}
+        c._ledger.last_dominant_window = dict(windows)
+        r = await _yesterday_tick(hass, c, patch_recorder, "2026-06-10", near_tie, n11)
+        outcomes[label] = r.frames["yesterday"].dominant
+        assert r.frames["yesterday"].window_start == ws
+        await c.async_shutdown()
+    assert outcomes == {"same": "off", "other": "on", "legacy": "on"}
+
+
+async def test_dominant_and_its_window_are_persisted_through_a_fresh_store(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-49: a CHANGED dominant (and its window) must be marked dirty and reach
+    disk — read through a brand-new store instance, not the cached one."""
+    from custom_components.entity_state_tracker.storage import EntityStateTrackerStore
+
+    n10 = _local_midnight_utc(hass, 2026, 6, 10) + dt.timedelta(hours=12)
+    c, _ = await _edge_coord(
+        hass, all_states_config_entry, patch_recorder, ["yesterday", "7d"], n10
+    )
+    await c._async_flush()  # settle priming writes
+    assert c._dirty is False
+    c._ledger.last_dominant = {}
+    c._ledger.last_dominant_window = {}
+    r = await _yesterday_tick(
+        hass, c, patch_recorder, "2026-06-09", {"off": 60000.0, "on": 26400.0}, n10
+    )
+    fresh = EntityStateTrackerStore(hass, c._entry_id)
+    on_disk = (await fresh.load()).trackers[c._entry_id]
+    assert on_disk.last_dominant["yesterday"] == "off"
+    assert (
+        on_disk.last_dominant_window["yesterday"] == r.frames["yesterday"].window_start
+    )
+    assert "7d" not in on_disk.last_dominant_window  # rolling: no window recorded
+    await c.async_shutdown()
+
+
+async def test_legacy_store_without_dominant_window_loads_clean() -> None:
+    """F-22: a store written before ``last_dominant_window`` loads with {}."""
+    from custom_components.entity_state_tracker.models import TrackerLedger
+
+    legacy = TrackerLedger.from_dict(
+        {"entity_id": "e.x", "mode": "all_states", "last_dominant": {"today": "on"}}
+    )
+    assert legacy.last_dominant == {"today": "on"}
+    assert legacy.last_dominant_window == {}
+    assert TrackerLedger.from_dict(legacy.to_dict()).last_dominant_window == {}
+
+
+async def test_flush_clears_dirty_before_the_save_so_a_fold_during_it_survives(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-50 (F2): ``_dirty`` is cleared BEFORE awaiting the save. A fold that
+    lands while the save is in flight re-dirties the ledger for the next flush;
+    clearing after the await would silently drop it."""
+    c, _ = await _edge_coord(
+        hass,
+        all_states_config_entry,
+        patch_recorder,
+        ["today"],
+        _utc(2026, 6, 10, 12, 0),
+    )
+    c._ledger.last_state = "off"
+    c._ledger.last_changed_ts = _utc(2026, 6, 10, 12, 0).isoformat()
+    c._dirty = True
+
+    async def _save_with_a_fold_in_flight(_data: Any) -> None:
+        with patch.object(c._debouncer, "async_schedule_call"):
+            c._handle_state_change(
+                _state_event("binary_sensor.front_door", "on", _utc(2026, 6, 10, 12, 5))
+            )
+
+    with patch.object(c.store, "save", side_effect=_save_with_a_fold_in_flight):
+        await c._async_flush()
+    assert c._dirty is True  # the in-flight fold is still owed a write
+    await c.async_shutdown()
+
+
+async def test_tick_resuming_after_shutdown_does_not_flush(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """F-37: a tick suspended on the recorder when the entry unloads must not
+    fire edges, prune or flush its stale ledger over the reloaded one."""
+    now = _utc(2026, 6, 10, 12)
+    c = await _prime(hass, all_states_config_entry, now, patch_recorder)
+    _unsub_live(c)
+    before = c.data
+
+    async def _query_then_unload(*_args: Any) -> list:
+        c._shutdown_requested = True  # unload landed mid-query
+        return []
+
+    patch_recorder.mock.side_effect = _query_then_unload
+    c._dirty = True
+    with (
+        patch.object(c, "_async_flush", new=AsyncMock()) as flush,
+        patch.object(c, "_prune_ledger") as prune,
+        patch.object(coord_mod.dt_util, "utcnow", return_value=now),
+    ):
+        result = await c._async_update_data()
+
+    assert result is before
+    flush.assert_not_awaited()
+    prune.assert_not_called()  # edges fire after prune, so none fired either
+    await c.async_shutdown()

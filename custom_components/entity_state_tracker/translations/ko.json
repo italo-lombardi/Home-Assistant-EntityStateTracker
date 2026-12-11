@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "추적할 상태를 하나 이상 선택하세요.",
-      "no_target_selected": "목표 상태를 하나 이상 선택하거나 준수 점수를 끄세요.",
+      "no_target_selected": "목표 상태를 하나 이상 선택하세요.",
       "no_frames_selected": "추적할 기간을 하나 이상 선택하세요.",
       "invalid_custom_frame": "기간이 범위를 벗어났습니다(1분~365일)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "목표 상태를 하나 이상 선택하거나 준수 점수를 끄세요.",
+      "no_target_selected": "목표 상태를 하나 이상 선택하세요.",
       "no_frames_selected": "추적할 기간을 하나 이상 선택하세요.",
       "no_states_selected": "추적할 상태를 하나 이상 선택하세요.",
       "invalid_custom_frame": "기간이 범위를 벗어났습니다(1분~365일)."
@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "특정 상태",
-        "all_states": "모든 상태"
-      }
-    },
     "frame": {
       "options": {
         "today": "오늘",
@@ -208,16 +202,23 @@
         "d": "일",
         "w": "주"
       }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "'{frame}'은(는) 기본 제공 기간과 같으므로 해당 기간을 활성화했습니다.",
+        "added": "'{frame}'을(를) 추가했습니다.",
+        "exists": "'{frame}'은(는) 이미 추가된 기간이므로 변경된 사항이 없습니다."
+      }
     }
   },
   "triggers": {
     "new_state": {
       "name": "새 상태 관측됨",
-      "description": "모든 상태 트래커가 이전에 본 적 없는 상태를 관측할 때 실행됩니다.",
+      "description": "모든 상태 추적기가 이전에 본 적 없는 상태를 관측할 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         }
       }
     },
@@ -226,8 +227,8 @@
       "description": "시간대에서 가장 오래 유지된 상태가 (히스테리시스 여유 범위를 지나) 변경될 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",
@@ -240,8 +241,8 @@
       "description": "시간대의 준수율이 상승하여 구성된 임계값에 도달할 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",
@@ -254,8 +255,8 @@
       "description": "시간대의 준수율이 구성된 임계값 아래로 떨어질 때 실행됩니다.",
       "fields": {
         "config_entry_id": {
-          "name": "트래커",
-          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 트래커에 대해 실행됩니다."
+          "name": "추적기",
+          "description": "이 트리거를 단일 Entity State Tracker 항목으로 제한합니다. 비워 두면 모든 추적기에 대해 실행됩니다."
         },
         "frame": {
           "name": "시간대",

@@ -5,7 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0]
+## [0.3.1] - 2026-12-11
+
+A correctness and robustness release: a full audit of the engine, restart handling, config flows, card and docs. Home Assistant 2026.8 remains the minimum.
+
+### Fixed
+- **Numbers that could be wrong**
+  - **Held states are no longer re-counted** — a state held across several windows or days (for example `on` all weekend) was counted as a new visit in each window, inflating *Visits* and the average duration. It now counts once, on the day it started. Days already stored keep the old counts; they heal forward as new days close and the old ones age out (nothing is rewritten retroactively).
+  - **A state change while Home Assistant was down or booting is now picked up** — after a restart the tracker kept crediting the stale state until the next live change, so `Today`/`24h`/`7d` showed the old state and the gap was later booked to it. At start the tracker now compares its stored state with the entity's current one, credits the elapsed time to the stale state and re-anchors on the live one. Changes that flapped *during* the outage are still not visible to the ledger.
+  - **The install day is now complete** — on first setup, `Yesterday`, `This week` and `This month` were missing everything from midnight until the install moment. That first stretch of the day is now filled in from the recorder.
+  - **`30d`, `365d` and long custom frames may read up to ~1 day higher** than before when your recorder keeps less history than the frame spans (for example `30d` with `keep_days` below 30). The day recorder retention started in used to fall between the recorder and the stored days and was lost; the recorder now starts at the next local midnight and the stored day fills the rest. This is a correction, not a regression.
+  - **`Yesterday` and other calendar frames no longer read 0% on a day whose midnight does not exist** (clocks that jump at 00:00, such as `Atlantic/Azores` and `America/Santiago`).
+  - **A brand-new tracker now reports a coverage gap** for frames reaching further back than the data it holds, instead of claiming a full window.
+  - A leading block cut by the window start is no longer discarded as a "glitch" when a minimum state duration is set; the per-state percentages still sum to exactly 100.00 when a tiny real gap would round them to 100.01 (a genuine over-count is still shown, not hidden); attribute-only updates (GPS, temperature, …) no longer touch the ledger or cost a recorder query.
+  - A timezone change in Home Assistant settings now applies without reloading the integration (new days use the new zone; stored days keep the day they were recorded under).
+- **Automation triggers and events**
+  - Dominant/compliance events fire only after the whole refresh has succeeded and are compared against the last settled result, so a failed or half-built tick can no longer fire a phantom edge or swallow a real one.
+  - A calendar frame's remembered dominant is scoped to its own period, so a near-tie in a new day/week/month is no longer decided by the previous period's winner.
+  - The trigger editor's frame field accepts a typed custom frame (for example `12h`), and clearing the tracker scope in the editor means "any tracker".
+- **Setup and storage**
+  - A locked or migrating recorder, or a temporarily unreadable store, now retries setup instead of failing the tracker for good; a backfilled day and its marker are one write.
+  - The cleanup of leftover storage files no longer deletes Home Assistant's `.corrupt` quarantine file or your own `.bak` copies of a ledger.
+  - A refresh that resumes after the tracker was reloaded can no longer overwrite the new ledger with stale data.
+  - Re-enabling a tracker's entities honours your "Enable newly added entities" setting, and the "recorder is off" Repair issue clears with the last tracker.
+- **Config flow** — the compliance threshold can be cleared; tracked/target states made only of separators (`___`) are rejected; custom frame keys accept ASCII digits only and a fractional amount is an error rather than silently ending the list; the options form keeps your input after a validation error; the integration-name prefix is stripped only as a whole word; the minimum-duration field shows `s` as its unit.
+- **Card**
+  - Re-renders on every entity it shows (the source entity, group members, zones, registry changes), so it no longer freezes on stale numbers when its sensors go unavailable.
+  - The "since" date is shown in the server's time zone; durations round before choosing a unit (3599 s no longer reads `60 min` next to a smaller unit, 86399 s no longer reads `24.0 h`); the hover tooltip no longer re-renders the whole card; touch tap-to-pin toggles off; `frames:` given as a single string works; the editor's tracker picker has a placeholder.
+  - The card's static path is registered at integration setup (no 404 while entries retry), and the card's Lovelace resource is removed with the last tracker (storage mode only; setup takes over any card resource, including one you added by hand, so that one is removed too).
+- **Privacy** — diagnostics for `person`/`device_tracker` trackers now redact the location history (zone names, timings, entry title).
+- **Repair text** names the failing frame by its localized label instead of the raw key.
+
+### Changed
+- **Card strings are translated and the card says when its sensors are unavailable** — every card string is translated into the Home Assistant user language, with correct plural forms for counts, and when every sensor of a tracker is unavailable the card now says so instead of claiming no sensors exist.
+- **Documentation** — `BEHAVIOR_REFERENCE.md` is now the tested single source of truth, living at the repo root; the README, examples and `info.md` were corrected against it (units, frame lists, recorder budget, minimum version) and its known limitations are written down (fold collisions between look-alike state names, unbounded per-day state keys in all-states mode).
+
+### Localization
+- New card and config strings translated in all 29 locales.
+- The custom-frame setup notice is shown in your language and now says when the frame you typed is already one of your frames.
+- Custom frame names read grammatically in every language for every unit, using each language's full plural rules (for example `Letzter 1 Tag`, `2 dernières heures`, `Останні 2 години`, `Ultimele 20 de minute`); the Slovak and Croatian compliance step shows its full description.
+
+## [0.3.0] - 2026-11-30
 
 ### Added
 - **Custom rolling time frames** — define your own rolling windows (1 minute to 365 days) alongside the built-ins. Enable **Add custom rolling time frames** on the time-frames screen, then enter an amount + unit (e.g. `Last 12 hours`); **Add another** for several, amount 0 to finish. Each gets its own sensors and appears in the card after the predefined frames. A duration matching a built-in just enables that built-in instead of duplicating.
@@ -25,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0]
 
 ### Added
-- **Named automation triggers** — the integration's events are now UI-discoverable triggers in the automation editor (no raw event strings): **New state seen**, **Dominant state changed** (carries `previous_dominant`/`dominant`/`dominant_pct`), and **Compliant turned on/off** (carries `compliance_percent`/`threshold`). Scopeable per tracker, and the per-frame ones per frame; blank scope fires for any. The compliance triggers share the `compliant` binary sensor's verdict. The existing `entity_state_tracker_new_state` bus event is unchanged. Translated across all 29 locales. **Requires Home Assistant 2025.11+** (class-based trigger platform).
+- **Named automation triggers** — the integration's events are now UI-discoverable triggers in the automation editor (no raw event strings): **New state seen**, **Dominant state changed** (carries `previous_dominant`/`dominant`/`dominant_pct`), and **Compliant turned on/off** (carries `compliance_percent`/`threshold`). Scopeable per tracker, and the per-frame ones per frame; blank scope fires for any. The compliance triggers share the `compliant` binary sensor's verdict. The existing `entity_state_tracker_new_state` bus event is unchanged. Translated across all 29 locales. Uses the class-based trigger platform, which the integration's minimum (Home Assistant 2026.8) includes.
 - **Diagnostics now include per-frame per-state `breakdown_seconds` and `unaccounted_seconds`** — the config-entry diagnostics dump previously reported only the per-frame state *count*; it now includes each frame's full per-state seconds attribution (and the window's unaccounted remainder), so a downloaded dump captures the exact per-state picture at that tick. Observability only — no behaviour change — to aid investigation of transient or seam-related frame-value reports.
 
 ### Fixed

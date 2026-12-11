@@ -35,7 +35,7 @@
       },
       "compliance": {
         "title": "Koja se stanja računaju kao usklađena?",
-        "description": "Usklađenost se boduje kao postotak svakog vremenskog razdoblja koji je entitet proveo u bilo kojem od stanja koja ovdje odaberete.",
+        "description": "Usklađenost se boduje kao postotak vremena u svakom vremenskom razdoblju koje je entitet proveo u bilo kojem od stanja koja ovdje odabereš. Ta su stanja neovisna o praćenim stanjima — usklađenost možeš bodovati i za stanje koje inače ne pratiš (na primjer, prati koliko je dugo difuzor 'on', ali označi 'off' kao usklađeno/željeno stanje). Radi praktičnosti unaprijed su odabrana tvoja praćena stanja; slobodno ih promijeni. Možeš upisati i prilagođeno stanje koje nije navedeno.",
         "data": {
           "target": "Usklađeno(a) stanje(a)",
           "target_threshold": "Prag usklađenosti (%, neobavezno)"
@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Odaberi barem jedno stanje za praćenje.",
-      "no_target_selected": "Odaberi barem jedno ciljno stanje ili isključi bodovanje usklađenosti.",
+      "no_target_selected": "Odaberi barem jedno ciljno stanje.",
       "no_frames_selected": "Odaberi barem jedno vremensko razdoblje za praćenje.",
       "invalid_custom_frame": "Trajanje je izvan raspona (od 1 minute do 365 dana)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Odaberi barem jedno ciljno stanje ili isključi bodovanje usklađenosti.",
+      "no_target_selected": "Odaberi barem jedno ciljno stanje.",
       "no_frames_selected": "Odaberi barem jedno vremensko razdoblje za praćenje.",
       "no_states_selected": "Odaberi barem jedno stanje za praćenje.",
       "invalid_custom_frame": "Trajanje je izvan raspona (od 1 minute do 365 dana)."
@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Određena stanja",
-        "all_states": "Sva stanja"
-      }
-    },
     "frame": {
       "options": {
         "today": "Danas",
@@ -207,6 +201,13 @@
         "h": "Sati",
         "d": "Dani",
         "w": "Tjedni"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "„{frame}” odgovara ugrađenom razdoblju — to je razdoblje uključeno.",
+        "added": "Dodano: „{frame}”.",
+        "exists": "„{frame}” već je jedno od tvojih razdoblja — ništa nije promijenjeno."
       }
     }
   },

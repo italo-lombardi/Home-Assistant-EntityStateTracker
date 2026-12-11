@@ -1,4 +1,4 @@
-"""Named automation triggers for Entity State Tracker (§5.4).
+"""Named automation triggers for Entity State Tracker (§11).
 
 Surfaces the integration's bus events as UI-discoverable automation triggers so
 a user picks "Dominant state changed" / "Compliant turned on" / … in the
@@ -6,9 +6,10 @@ automation editor instead of typing a raw ``entity_state_tracker_*`` event
 string. Mirrors the sibling WashWise pattern and HA core's ``moon`` example.
 
 Requires the HA class-based Trigger platform (``async_attach_runner`` surface),
-which landed in HA Core 2025.11.0 — the integration's enforced min version
-(``hacs.json``). HA auto-discovers this module and ``triggers.yaml`` by presence;
-there is no registration step in ``__init__.py``.
+which landed in HA Core 2025.11.0. The integration's enforced minimum is
+2026.8.0 (``hacs.json``), so it is always present. HA auto-discovers this module
+and ``triggers.yaml`` by presence; there is no registration step in
+``__init__.py``.
 
 Each trigger is a thin relay over a bus event the coordinator already fires: it
 subscribes, filters by the optional entry/frame scope carried in the event
@@ -91,7 +92,7 @@ class _EventTrigger(Trigger):
         """
         options = vol.Schema(cls._options_schema())(config.get(CONF_OPTIONS) or {})
         entry_id = options.get(CONF_CONFIG_ENTRY_ID)
-        if entry_id is not None:
+        if entry_id:
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry is None or entry.domain != DOMAIN:
                 raise vol.Invalid(

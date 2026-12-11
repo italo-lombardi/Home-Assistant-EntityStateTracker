@@ -23,11 +23,15 @@ from .const import (
     TRANSLATION_KEY_DURATION,
     TRANSLATION_KEY_PERCENT,
 )
-from .frame_labels_i18n import CUSTOM_LABEL_I18N, FRAME_LABELS_I18N
+from .frame_labels_i18n import (
+    CUSTOM_LABEL_I18N,
+    CUSTOM_NOTICE_I18N,
+    FRAME_LABELS_I18N,
+)
 
 # Human labels per frame. Plain nouns for calendar frames; the rolling frames
 # name their span ("Last 24 hours"/"Last 7 days") without a "(rolling)" tag.
-# "30d" is last-30-whole-days (not true rolling past retention — §6.4).
+# "30d" is true rolling (now − 30 days → now), like 24h/7d/365d.
 _FRAME_LABELS: dict[str, str] = {
     "today": "Today",
     "yesterday": "Yesterday",
@@ -43,7 +47,7 @@ _FRAME_LABELS: dict[str, str] = {
 }
 
 
-# Custom rolling frames (§3, issue #61). A user may define arbitrary rolling
+# Custom rolling frames (§1, issue #61). A user may define arbitrary rolling
 # windows as "<N><unit>" keys (e.g. "12h", "3d") alongside the predefined FRAMES.
 # The unit table mirrors the suffix vocabulary of humanize_duration's
 # _DURATION_REPS (w/d/h/m/s) so one vocab is single-sourced; "s" is intentionally
@@ -58,7 +62,7 @@ _FRAME_UNIT_WORD: dict[str, str] = {
 }
 # Magnitude is a positive integer with NO leading zero (so "012h" never aliases
 # "12h" into a duplicate key via a hand-edited store); unit is one of m/h/d/w.
-_CUSTOM_FRAME_RE = re.compile(r"^([1-9]\d*)([mhdw])$")
+_CUSTOM_FRAME_RE = re.compile(r"^([1-9][0-9]*)([mhdw])$")  # ASCII only (P-05)
 _CUSTOM_FRAME_MIN_SECONDS = int(SCAN_INTERVAL.total_seconds())  # 60s — one poll
 _CUSTOM_FRAME_MAX_SECONDS = CUSTOM_FRAME_MAX_DAYS * 86400  # 365d
 
@@ -115,12 +119,13 @@ def is_rolling_frame(frame_key: str) -> bool:
 
 
 def _custom_frame_label(frame_key: str) -> str:
-    """Generated locale-neutral label for a custom frame (``"12h"`` → "Last 12 hours").
+    """English label for a custom frame (``"12h"`` → "Last 12 hours").
 
-    Matches the predefined rolling-frame style ("Last 24 hours"). English-stem and
-    untranslated BY DESIGN — consistent with the predefined frame labels (also
-    English in every locale) and the locale-neutral duration symbols
-    (:func:`humanize_duration`). ``frame_key`` MUST already parse (callers gate on
+    Matches the predefined rolling-frame style ("Last 24 hours"). This English
+    form feeds the entity name's ``{frame}`` placeholder and the entity_id slug,
+    which stay English in every locale. Display surfaces (config screens, the
+    card, the ``frame_label`` attribute) use :func:`frame_label_localized`
+    instead. ``frame_key`` MUST already parse (callers gate on
     :func:`parse_custom_frame` first) — one fullmatch, result used directly.
     """
     match = _CUSTOM_FRAME_RE.fullmatch(frame_key)
@@ -145,7 +150,16 @@ def _strip_integration_prefix(label: str) -> str:
     stripped = label.strip()
     prefix = "entity state tracker"
     low = stripped.lower()
-    if low.startswith(prefix):
+    # Whole-word prefix only: "Entity State Trackers X" is the user's own name,
+    # not our prefix + "s X" (G-05).
+    if low.startswith(prefix) and low[len(prefix) : len(prefix) + 1] in (
+        "",
+        " ",
+        "-",
+        "—",
+        "–",
+        ":",
+    ):
         rest = stripped[len(prefix) :].lstrip(" -—–:")
         if rest:
             return rest
@@ -153,7 +167,7 @@ def _strip_integration_prefix(label: str) -> str:
 
 
 def tracker_device_name(entity_label: str) -> str:
-    """Return the tracker's device name: ``Entity State Tracker — <label>`` (§5).
+    """Return the tracker's device name: ``Entity State Tracker — <label>`` (§13).
 
     The device name is mode-independent by design — one device per config entry
     regardless of mode — so it takes only the entity label. Any leading
@@ -263,7 +277,7 @@ def zone_label_map(zone_friendly_names: list[str]) -> dict[str, str]:
 
 
 def frame_label(frame_key: str) -> str:
-    """Return the ENGLISH human label for a frame (§3).
+    """Return the ENGLISH human label for a frame (§1).
 
     Predefined keys use the ``_FRAME_LABELS`` map; a valid custom rolling key
     (``"12h"``) gets a generated "Last N unit" label. Unknown keys fall back to
@@ -282,6 +296,73 @@ def frame_label(frame_key: str) -> str:
     return frame_key
 
 
+_ZH_HANT_RE = re.compile(r"zh-(hant|tw|hk|mo)\b")
+
+
+def _locale_codes(lang: str) -> tuple[str, ...]:
+    """Lookup chain for a lowercased language tag, mirroring the card's
+    ``cardLocale``: exact, base, then — for Chinese only — the script pack
+    (``zh-tw``/``zh-hk``/``zh-mo``/``zh-hant*`` → ``zh-hant``, any other ``zh`` →
+    ``zh-hans``). The packs are keyed by script, so a bare ``zh`` or a regional
+    tag would otherwise miss and fall back to English."""
+    base = lang.split("-")[0]
+    if base != "zh":
+        return (lang, base)
+    return (lang, base, "zh-hant" if _ZH_HANT_RE.match(lang) else "zh-hans")
+
+
+def custom_notice_localized(kind: str, label: str, language: str | None) -> str:
+    """The custom-frame step's one-line notice (``folded``/``added``/``exists``)
+    in ``language``, with ``{frame}`` filled by the (already localized) ``label``.
+
+    Same lookup chain as :func:`frame_label_localized` (exact → base → English).
+    The sentences live in each locale file's ``selector.custom_notice.options``
+    and are generated into ``CUSTOM_NOTICE_I18N``.
+    """
+    lang = (language or "en").lower()
+    for code in (*_locale_codes(lang), "en"):
+        template = CUSTOM_NOTICE_I18N.get(code, {}).get(kind)
+        if template:
+            return template.replace("{frame}", label)
+    return label  # pragma: no cover - en always carries every kind
+
+
+def plural_category(language: str, n: int) -> str:
+    """CLDR cardinal plural category of a non-negative integer ``n`` in ``language``.
+
+    Integer-only subset of the CLDR rules (custom frame magnitudes are positive
+    integers), mirroring the card's ``Intl.PluralRules``. Languages not listed
+    use the one/other rule; ja/ko/zh have a single ``other`` form.
+    """
+    base = language.lower().split("-")[0]
+    m10, m100 = n % 10, n % 100
+    if base in ("ja", "ko", "zh"):
+        return "other"
+    if base in ("ru", "uk", "hr", "pl"):
+        if base != "pl" and m10 == 1 and m100 != 11:
+            return "one"
+        if base == "pl" and n == 1:
+            return "one"
+        if 2 <= m10 <= 4 and not 12 <= m100 <= 14:
+            return "few"
+        return "other" if base == "hr" else "many"
+    if base in ("cs", "sk"):
+        return "one" if n == 1 else "few" if 2 <= n <= 4 else "other"
+    if base == "lt":
+        if 11 <= m100 <= 19:
+            return "other"
+        return "one" if m10 == 1 else "few" if m10 >= 2 else "other"
+    if base == "lv":
+        if m10 == 0 or 11 <= m100 <= 19:
+            return "zero"
+        return "one" if m10 == 1 else "other"
+    if base == "ro":
+        return "one" if n == 1 else "few" if n == 0 or 1 <= m100 <= 19 else "other"
+    if base in ("fr", "pt"):
+        return "one" if n in (0, 1) else "other"
+    return "one" if n == 1 else "other"
+
+
 def frame_label_localized(frame_key: str, language: str | None) -> str:
     """Return a DISPLAY label for a frame in ``language`` (falls back to English).
 
@@ -293,7 +374,8 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     - Predefined keys → the per-locale label from ``FRAME_LABELS_I18N`` (derived
       from the locale files), else English.
     - Custom keys (``"12h"``) → a localized "Last N unit" built from the locale's
-      template + singular/plural unit word (two-form: ``one`` iff n == 1).
+      template + the unit word for n's CLDR plural category
+      (:func:`plural_category`).
     - Unknown keys → raw key.
 
     Fallback chain per lookup: exact language → base language (``pt-BR`` → ``pt``)
@@ -305,9 +387,10 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     base = lang.split("-")[0]
     if base == "en":
         return frame_label(frame_key)
+    codes = _locale_codes(lang)
 
     if frame_key in _FRAME_LABELS:
-        for code in (lang, base):
+        for code in codes:
             label = FRAME_LABELS_I18N.get(code, {}).get(frame_key)
             if label:
                 return label
@@ -320,25 +403,20 @@ def frame_label_localized(frame_key: str, language: str | None) -> str:
     assert match is not None  # parse_custom_frame already matched this exact regex
     magnitude = int(match.group(1))
     unit = match.group(2)
-    # ``one`` form iff magnitude == 1, else ``other`` (two-form plural). ponytail:
-    # this two-form rule is grammatically imperfect for languages with richer
-    # plural/gender agreement — Slavic few/many (ru/pl/cs/sk/uk/bg/hr/lt/lv, n=2..4
-    # vs 5+) and gendered Romance adjective agreement — on CUSTOM frames only (a
-    # thin slice); intelligible everywhere. Upgrade to CLDR via babel if reported.
-    form = "one" if magnitude == 1 else "other"
-    for code in (lang, base):
+    for code in codes:
         pack = CUSTOM_LABEL_I18N.get(code)
         if pack is not None:
-            # Direct index: packs are COMPLETE (all 4 units × both forms),
-            # enforced by test_frame_labels_i18n_tables_complete — a partial pack
-            # is a build/CI error, never a runtime path, so no per-key guard here.
-            word = pack["units"][unit][form]
-            return pack["template"].format(n=magnitude, unit=word)
+            # Packs are COMPLETE: all 4 units carry every CLDR category the
+            # locale's rule can return (test_frame_labels_i18n_tables_complete).
+            cat = plural_category(code, magnitude)
+            word = pack["units"][unit][cat]
+            tmpl = pack["tu"].get(unit, {}).get(cat, pack["template"])
+            return tmpl.format(n=magnitude, unit=word)
     return _custom_frame_label(frame_key)  # English fallback (unknown language)
 
 
 def unique_id(entry_id: str, frame: str, metric: str) -> str:
-    """Build an entity unique_id: ``<entry_id>_<frame>_<metric>`` (§5)."""
+    """Build an entity unique_id: ``<entry_id>_<frame>_<metric>`` (§13)."""
     return f"{entry_id}_{frame}_{metric}"
 
 
@@ -358,7 +436,7 @@ _DURATION_REPS: tuple[tuple[str, str, int, str, int], ...] = (
 
 
 def humanize_duration(seconds: float) -> dict[str, str]:
-    """Humanize a seconds duration into fixed representations (§5).
+    """Humanize a seconds duration into fixed representations (§3).
 
     The sensor STATE is seconds (``device_class: duration``); HA pretty-prints it
     in the FRONTEND only, so a template reading ``states(...)`` gets a raw number
@@ -514,22 +592,23 @@ if __name__ == "__main__":  # pragma: no cover
     # Prefix-doubling guard: a label already carrying the integration name must not
     # double it in the device name or the entity_id slug (the reported bug).
     assert (
-        _strip_integration_prefix("Entity State Tracker - Italo - All") == "Italo - All"
+        _strip_integration_prefix("Entity State Tracker - Person A - All")
+        == "Person A - All"
     )
     assert _strip_integration_prefix("entity state tracker — Foo") == "Foo"
     assert _strip_integration_prefix("Living Room") == "Living Room"
     assert _strip_integration_prefix("Entity State Tracker") == "Entity State Tracker"
     assert (
-        tracker_device_name("Entity State Tracker - Italo - All States")
-        == "Entity State Tracker — Italo - All States"
+        tracker_device_name("Entity State Tracker - Person A - All States")
+        == "Entity State Tracker — Person A - All States"
     )
     assert (
         frame_entity_id(
-            "Entity State Tracker - Italo - All States",
+            "Entity State Tracker - Person A - All States",
             "7d",
             TRANSLATION_KEY_DURATION,
         )
-        == "sensor.entity_state_tracker_italo_all_states_duration_last_7_days"
+        == "sensor.entity_state_tracker_person_a_all_states_duration_last_7_days"
     )
     assert frame_label("24h") == "Last 24 hours"
     assert frame_label("today") == "Today"

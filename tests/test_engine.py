@@ -1,4 +1,4 @@
-"""Correctness guards for :mod:`engine` — the shared spine (§12 R1-R10).
+"""Correctness guards for :mod:`engine` — the shared spine (R1-R10).
 
 Pure-function tests: freezegun is unnecessary because every ``engine`` function
 takes ``now``/``tz`` explicitly, so time is injected as plain arguments. The
@@ -26,7 +26,13 @@ DST_FALL = dt.datetime(2026, 11, 1, 12, 0, tzinfo=NY)
 
 
 class FakeState:
-    """Minimal stand-in for ``homeassistant.core.State`` (only fields used)."""
+    """Minimal stand-in for ``homeassistant.core.State`` (only fields used).
+
+    Shape caveat (P-01): the REAL recorder's include-start-time row has
+    ``last_changed == window_start`` — never older. A first row with an older
+    ``last_changed`` is still a continuation here, but does not mirror what the
+    recorder returns; ``tests/test_engine_recorder.py`` pins the real shape.
+    """
 
     def __init__(self, state: str, last_changed: dt.datetime) -> None:
         self.state = state
@@ -547,7 +553,9 @@ def test_accumulate_row_starting_after_measure_end_breaks() -> None:
         FakeState("off", _utc(2026, 1, 15, 2)),  # begins after measure_end → break
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks == {"on": {"secs": 3600.0, "count": 1}}
+    # A row AT window_start is the recorder's include-start-time row: a
+    # continuation (count 0), never a fresh entry (P-01).
+    assert blocks == {"on": {"secs": 3600.0, "count": 0}}
 
 
 def test_accumulate_zero_length_row_skipped() -> None:
@@ -572,7 +580,9 @@ def test_accumulate_consecutive_same_state_merged() -> None:
         FakeState("off", _utc(2026, 1, 15, 2)),
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks["on"] == {"secs": 7200.0, "count": 1}
+    # The leading `on` sits AT window_start (continuation → count 0); the merged
+    # duplicate row is the same visit, not a second entry.
+    assert blocks["on"] == {"secs": 7200.0, "count": 0}
     assert blocks["off"] == {"secs": 3600.0, "count": 1}
 
 
@@ -594,14 +604,18 @@ def test_e1_leading_in_force_block_has_no_count() -> None:
     assert blocks["on"]["count"] == 0
 
 
-def test_e1_entry_at_window_start_is_counted() -> None:
-    # First row's last_changed == window_start → a genuine entry at the edge,
-    # counted (not a pre-window continuation).
+def test_e1_row_at_window_start_is_a_continuation() -> None:
+    # The real recorder's include-start-time row carries last_changed ==
+    # window_start (P-01), so a first row AT window_start is a continuation and
+    # is NOT counted. A genuine entry is strictly after the window start.
     start = _utc(2026, 1, 15, 0)
     now = _utc(2026, 1, 15, 6)
-    states = [FakeState("on", start)]
-    blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks["on"]["count"] == 1
+    at_start = E.accumulate_blocks([FakeState("on", start)], start, now, 0.0, now)
+    assert at_start["on"]["count"] == 0
+    just_after = E.accumulate_blocks(
+        [FakeState("on", start + dt.timedelta(seconds=1))], start, now, 0.0, now
+    )
+    assert just_after["on"]["count"] == 1
 
 
 def test_e1_second_state_after_continuation_is_counted() -> None:
@@ -703,7 +717,10 @@ def test_r6_glitch_dropped_from_secs_and_count() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks  # dropped entirely
-    assert blocks["on"] == {"secs": 3600.0, "count": 1}  # one contiguous visit
+    # One contiguous visit: the leading `on` (at window_start = continuation,
+    # count 0) absorbs the glitch and the `on` after it — had the glitch split
+    # them, the second `on` would have counted 1.
+    assert blocks["on"] == {"secs": 3600.0, "count": 0}
 
 
 def test_r6_no_filter_keeps_glitch() -> None:
@@ -716,7 +733,9 @@ def test_r6_no_filter_keeps_glitch() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
     assert blocks["off"] == {"secs": 2.0, "count": 1}
-    assert blocks["on"] == {"secs": 3598.0, "count": 2}
+    # Leading `on` at window_start is a continuation (0); the `on` after the
+    # un-filtered 2s `off` is a genuine second entry (1).
+    assert blocks["on"] == {"secs": 3598.0, "count": 1}
 
 
 def test_r6_glitch_boundary_exactly_at_threshold_is_kept() -> None:
@@ -733,8 +752,9 @@ def test_r6_glitch_boundary_exactly_at_threshold_is_kept() -> None:
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     # off lasted exactly 5s == threshold → KEPT (not merged into on).
     assert blocks["off"] == {"secs": 5.0, "count": 1}
-    # on is two separate visits — the exact-threshold off really separated them.
-    assert blocks["on"]["count"] == 2
+    # on is two separate visits — the exact-threshold off really separated them
+    # (leading one is the window_start continuation → 0; the second counts → 1).
+    assert blocks["on"]["count"] == 1
 
 
 def test_r6_glitch_just_under_threshold_is_dropped() -> None:
@@ -750,20 +770,47 @@ def test_r6_glitch_just_under_threshold_is_dropped() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
-    assert blocks["on"]["count"] == 1  # one contiguous visit
+    # One contiguous visit (the window_start continuation, count 0) — a split
+    # would have counted the second `on` as 1.
+    assert blocks["on"]["count"] == 0
 
 
 def test_r6_leading_glitch_dropped() -> None:
     # First block is a sub-threshold glitch with no predecessor → dropped.
     start = _utc(2026, 1, 15, 0, 0)
     now = _utc(2026, 1, 15, 1, 0)
+    # (First row strictly AFTER window_start: a row AT window_start is the
+    # recorder's start row = a continuation, which is never a glitch — F-06.)
     states = [
-        FakeState("off", start),  # 3s glitch, no predecessor
-        FakeState("on", start + dt.timedelta(seconds=3)),
+        FakeState("off", start + dt.timedelta(seconds=1)),  # 3s glitch, no predecessor
+        FakeState("on", start + dt.timedelta(seconds=4)),
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
     assert blocks["on"]["count"] == 1
+
+
+def test_f06_leading_continuation_is_never_a_glitch() -> None:
+    # `on` began 8h before the window; only 120s of it falls inside before `off`.
+    # With min_state_duration=300 the clamped 120s slice must NOT be dropped as a
+    # leading glitch — the visit is long, and the live fold keeps it (F-06).
+    start = _utc(2026, 1, 15, 0, 0)
+    now = _utc(2026, 1, 15, 1, 0)
+    states = [
+        FakeState("on", start),  # recorder start row (continuation)
+        FakeState("off", start + dt.timedelta(seconds=120)),
+    ]
+    blocks = E.accumulate_blocks(states, start, now, 300.0, now)
+    assert blocks["on"] == {"secs": 120.0, "count": 0}
+    assert blocks["off"] == {"secs": 3480.0, "count": 1}
+    # A glitch AFTER the continuation merges into it (predecessor exists).
+    states = [
+        FakeState("on", start),
+        FakeState("off", start + dt.timedelta(seconds=120)),  # 2s glitch (< 300)
+        FakeState("on", start + dt.timedelta(seconds=122)),
+    ]
+    blocks = E.accumulate_blocks(states, start, now, 300.0, now)
+    assert blocks == {"on": {"secs": 3600.0, "count": 0}}
 
 
 def test_r6_glitch_between_different_states_no_coalesce() -> None:
@@ -777,7 +824,7 @@ def test_r6_glitch_between_different_states_no_coalesce() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 5.0, now)
     assert "off" not in blocks
-    assert blocks["on"]["count"] == 1
+    assert blocks["on"]["count"] == 0  # window_start continuation
     assert blocks["cool"]["count"] == 1
 
 
@@ -1364,6 +1411,42 @@ def test_balance_gap_unaccounted_absorbs_balance() -> None:
     assert fr.breakdown_pct["off"] == 0.56
     assert fr.breakdown_pct["unaccounted"] == 99.30  # balance, not naive 99.31
     assert round(sum(fr.breakdown_pct.values()), 2) == 100.00
+
+
+def test_balance_small_gap_overshoot_folds_into_largest_slice() -> None:
+    # F-24: a 2s real gap (> the 1s epsilon → genuine-gap branch) while the three
+    # slices' independent 2-dp rounds sum to 100.01 (33.25 + 33.38 + 33.38).
+    # "unaccounted" cannot go negative; before the fix it was clamped to 0.0 and
+    # the set summed to 100.01. The overshoot now folds into the largest slice.
+    fr = _frame_from_secs(
+        {
+            "a": {"secs": 14362.0, "count": 1},
+            "b": {"secs": 14418.0, "count": 1},
+            "c": {"secs": 14418.0, "count": 1},
+        }
+    )
+    assert fr.unaccounted_seconds == pytest.approx(2.0)
+    assert round(sum(fr.breakdown_pct.values()), 2) == 100.00
+    assert fr.breakdown_pct["unaccounted"] == 0.0
+    # Tie on seconds between b and c → name breaks it (max key → "c" absorbs).
+    assert fr.breakdown_pct["c"] == 33.37
+    assert fr.breakdown_pct["b"] == 33.38
+
+
+def test_balance_genuine_overcount_is_not_masked() -> None:
+    # P-15: Σreals exceeds the 43200s window by 60s (a seam over-count). The
+    # drift must NOT be folded into the largest slice — that would force the set
+    # to 100.00 and hide the overflow. Slices keep their own rounds (sum > 100).
+    fr = _frame_from_secs(
+        {
+            "a": {"secs": 21630.0, "count": 1},
+            "b": {"secs": 21630.0, "count": 1},
+        }
+    )
+    assert fr.unaccounted_seconds == 0.0
+    assert fr.breakdown_pct["unaccounted"] == 0.0
+    assert fr.breakdown_pct["a"] == fr.breakdown_pct["b"] == 50.07
+    assert round(sum(fr.breakdown_pct.values()), 2) == 100.14
 
 
 def test_balance_empty_real_states_only_unaccounted() -> None:
@@ -2162,7 +2245,7 @@ def test_closed_frame_ledger_seam_dst_straddle() -> None:
     over.
     """
     now = dt.datetime(2026, 12, 10, 9, 30, tzinfo=NY)
-    start_utc, end_utc = E.resolve_frame_bounds("last_month", now, NY)  # November
+    start_utc, _end_utc = E.resolve_frame_bounds("last_month", now, NY)  # November
     ledger: dict[str, dict[str, dict[str, float]]] = {}
     day = start_utc.astimezone(NY).date() - dt.timedelta(days=2)
     while day <= now.date():
@@ -2350,3 +2433,85 @@ def test_invariant_guard_clamps_overflow_to_zero() -> None:
     assert fr.unaccounted_seconds == 0.0
     # The breakdown itself is untouched (clamp only affects unaccounted).
     assert fr.breakdown_seconds["on"] == pytest.approx(200000.0)
+
+
+@pytest.mark.parametrize(
+    ("zone", "now_args", "yesterday_key"),
+    [
+        # Clocks jump 00:00 → 01:00 on the transition day, so that day's local
+        # "midnight" does not exist and its first instant reads 01:00.
+        ("Atlantic/Azores", (2026, 3, 30, 12, 0), "2026-03-29"),
+        ("America/Santiago", (2026, 9, 7, 12, 0), "2026-09-06"),
+    ],
+)
+def test_calendar_frame_on_skipped_midnight_day_keeps_its_ledger_day(
+    zone: str, now_args: tuple[int, ...], yesterday_key: str
+) -> None:
+    """F-07: a calendar frame is not "rolling" just because its first instant
+    reads 01:00; its single ledger day must still be summed, not dropped."""
+    tz = ZoneInfo(zone)
+    now = dt.datetime(*now_args, tzinfo=tz)
+    fr = E.compute_frame(
+        "yesterday",
+        now,
+        tz,
+        {},
+        {yesterday_key: {"on": {"secs": 3600.0, "count": 1}}},
+        None,
+        mode="all_states",
+        tracked_states=None,
+        target_states=None,
+        prior_dominant=None,
+    )
+    assert fr.breakdown_seconds == {"on": 3600.0}
+    assert fr.dominant == "on"
+
+
+def test_rolling_frame_start_on_day_first_instant_is_whole_day() -> None:
+    """A rolling start that IS the local day's first instant keeps that day; a
+    mid-day start drops it (far-edge guard)."""
+    ledger = {"2026-06-03": {"off": {"secs": 100.0, "count": 1}}}
+    kw = {
+        "mode": "all_states",
+        "tracked_states": None,
+        "target_states": None,
+        "prior_dominant": None,
+        "ledger_upper_local_day": "2026-06-04",
+    }
+    midnight = dt.datetime(2026, 6, 4, 0, 0, tzinfo=UTC)  # 24h → start 06-03 00:00
+    whole = E.compute_frame("24h", midnight, UTC, {}, ledger, None, **kw)
+    assert whole.breakdown_seconds == {"off": 100.0}
+    midday = dt.datetime(2026, 6, 4, 12, 0, tzinfo=UTC)  # 24h → start 06-03 12:00
+    partial = E.compute_frame("24h", midday, UTC, {}, ledger, None, **kw)
+    assert partial.breakdown_seconds == {}
+
+
+@pytest.mark.parametrize(
+    ("frame", "upper", "has_gap", "coverage"),
+    [
+        ("week", None, True, 0.2),  # Mon 00:00 → Wed 12:00 = 60h; only today's 12h held
+        ("yesterday", None, True, 0.0),  # closed before the seam: nothing held
+        ("today", None, False, 1.0),  # recorder slice covers it entirely
+        ("7d", "2026-06-03", False, 1.0),  # recorder reaches the window start
+    ],
+)
+def test_empty_ledger_reports_the_gap(
+    frame: str, upper: str | None, has_gap: bool, coverage: float
+) -> None:
+    """F-23: an empty ledger no longer claims a fully covered window."""
+    now = dt.datetime(2026, 6, 10, 12, 0, tzinfo=UTC)
+    fr = E.compute_frame(
+        frame,
+        now,
+        UTC,
+        {"on": {"secs": 100.0, "count": 1}},
+        {},
+        None,
+        mode="all_states",
+        tracked_states=None,
+        target_states=None,
+        prior_dominant=None,
+        ledger_upper_local_day=upper,
+    )
+    assert fr.has_gap is has_gap
+    assert fr.window_coverage == pytest.approx(coverage)

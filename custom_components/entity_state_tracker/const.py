@@ -11,12 +11,12 @@ DOMAIN = "entity_state_tracker"
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
-# Modes (config-flow branch point — §4)
+# Modes (config-flow branch point — §1)
 MODE_SPECIFIC = "specific_states"
 MODE_ALL = "all_states"
 Mode = Literal["specific_states", "all_states"]
 
-# Frames (canonical set — §3). Each frame is either calendar-aligned
+# Frames (canonical set — §1). Each frame is either calendar-aligned
 # (bounded by local midnight/1st/Jan 1) or rolling (now − delta → now).
 FrameKind = Literal["calendar", "rolling"]
 
@@ -55,10 +55,10 @@ DEFAULT_MIN_STATE_DURATION = 0  # seconds — glitch filter opt-in
 STORAGE_VERSION = 1
 STORAGE_KEY_FMT = "entity_state_tracker.{entry_id}"
 
-# Coordinator base-class poll cadence (§6.6) — advances open blocks.
+# Coordinator base-class poll cadence (§8) — advances open blocks.
 SCAN_INTERVAL = timedelta(minutes=1)
 
-# Prune ceiling: buckets older than this many days are dropped (§6.2).
+# Prune ceiling: buckets older than this many days are dropped (§4).
 LEDGER_MAX_DAYS = 400
 
 # Custom rolling-frame duration ceiling (days). A user-defined frame (e.g. 12h,
@@ -68,19 +68,19 @@ LEDGER_MAX_DAYS = 400
 # helpers.parse_custom_frame.
 CUSTOM_FRAME_MAX_DAYS = 365
 
-# Dominant-state hysteresis margin in percent of window (§6.6, guards R10).
+# Dominant-state hysteresis margin in percent of window (§4, guards R10).
 DOMINANT_HYSTERESIS_PCT = 1.0
 
 # Fresh calendar-window settling period: dominant/compliance edges are
 # suppressed until a frame's window is at least this old, so the first poll of a
 # new day/week/month/year cannot fire a phantom edge off a transient state that
-# briefly leads a near-empty window (§5.4 named-trigger edge emission).
+# briefly leads a near-empty window (§6 named-trigger edge emission).
 DOMINANT_SETTLE = SCAN_INTERVAL
 
-# Bus event fired when an all-states tracker sees a previously unseen state (§5.2).
+# Bus event fired when an all-states tracker sees a previously unseen state (§2).
 EVENT_NEW_STATE = "entity_state_tracker_new_state"
 
-# Per-frame edge events backing the named automation triggers (§5.4). Fired from
+# Per-frame edge events backing the named automation triggers (§2). Fired from
 # the coordinator's per-frame compute loop when a frame's verdict flips.
 EVENT_DOMINANT_CHANGED = "entity_state_tracker_dominant_changed"
 EVENT_COMPLIANT_ON = "entity_state_tracker_compliant_on"
@@ -92,7 +92,7 @@ EVENT_COMPLIANT_OFF = "entity_state_tracker_compliant_off"
 CONF_CONFIG_ENTRY_ID = "config_entry_id"
 CONF_FRAME = "frame"
 
-# Translation keys per metric (§5, §11) — one per emitted entity kind.
+# Translation keys per metric (§3, §12) — one per emitted entity kind.
 TRANSLATION_KEY_DURATION = "duration"
 TRANSLATION_KEY_PERCENT = "percent"
 TRANSLATION_KEY_COMPLIANCE = "compliance"

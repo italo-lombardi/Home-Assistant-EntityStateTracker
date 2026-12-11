@@ -1,4 +1,4 @@
-"""Tests for the sensor platform (§5 output, §7 transitions, §16.2).
+"""Tests for the sensor platform (§3 output and transitions).
 
 Entities are constructed against a fake coordinator whose ``data`` is a
 :class:`TrackerData` we build directly, so we assert the exact per-mode entity
@@ -208,7 +208,7 @@ async def test_setup_device_name_falls_back_to_entity_id(hass) -> None:
 
 
 def test_device_info_name_identical_across_platforms() -> None:
-    """sensor + binary_sensor build the SAME device name for one entry (§5, S1).
+    """sensor + binary_sensor build the SAME device name for one entry (§13, S1).
 
     Both platforms register {(DOMAIN, entry_id)} as the same device; a differing
     name would flap the device's display name on reload by setup order.
@@ -456,7 +456,7 @@ def test_open_frame_tick_advances_value_and_window() -> None:
 
 
 def test_duration_entity_descriptors() -> None:
-    """Duration sensor carries the §5.1 descriptor contract."""
+    """Duration sensor carries the §3 descriptor contract."""
     coord = _duration_coord()
     sensor = DurationSensor(coord, "today")
     assert sensor.device_class == SensorDeviceClass.DURATION
@@ -577,7 +577,7 @@ def test_duration_attributes_without_target() -> None:
 
 
 def test_duration_text_humanized_total() -> None:
-    """duration_text is the humanized tracked total, ordered s→wd (§5).
+    """duration_text is the humanized tracked total, ordered s→wd (§3).
 
     Tracked heat 1800 + auto 600 = 2400s = 40m. Built from RAW tracked seconds so
     it matches HA's own frontend duration formatter (which floors each unit).
@@ -702,7 +702,7 @@ def test_last_entered_exited_exposed_on_both_sensors() -> None:
     """Both sensors expose last_entered/last_exited as flat {state: iso} dicts.
 
     They are tracker-global (frame-independent) → sourced whole from
-    coordinator.data, identical on the duration and breakdown sensors (§7).
+    coordinator.data, identical on the duration and breakdown sensors (§3).
     """
     entered = {"heat": "2026-08-31T10:00:00+00:00", "off": "2026-08-31T09:00:00+00:00"}
     exited = {"off": "2026-08-31T10:00:00+00:00"}
@@ -751,7 +751,7 @@ def test_last_entered_exited_default_empty_when_no_data() -> None:
 
 
 def test_duration_unrecorded_attributes_covers_volatile_keys() -> None:
-    """DurationSensor strips its churny attributes from the recorder (§5.3)."""
+    """DurationSensor strips its churny attributes from the recorder (§3)."""
     unrecorded = DurationSensor._unrecorded_attributes
     # The volatile keys must all be excluded from recorded state_attributes.
     assert {
@@ -781,6 +781,28 @@ def test_duration_unrecorded_attributes_covers_volatile_keys() -> None:
     assert "source_entity" not in unrecorded
     # last_seen was dropped entirely — replaced by last_entered/last_exited.
     assert "last_seen" not in unrecorded
+
+
+def test_every_emitted_attribute_is_stable_or_unrecorded() -> None:
+    """P-16: a NEW churny attribute must be added to _unrecorded_attributes.
+
+    Derived from what the sensors actually emit (fullest config: compliance
+    on), so an attribute added to extra_state_attributes but not stripped from
+    the recorder fails here; a hardcoded subset check could not see it.
+    """
+    stable = {
+        "source_entity",
+        "frame",
+        "tracked_states",
+        "target_states",
+        "target_threshold",
+    }
+    for cls, coord in (
+        (DurationSensor, _duration_coord(tracked=("heat",), target=("heat",))),
+        (BreakdownSensor, _breakdown_coord()),
+    ):
+        emitted = set(cls(coord, "today").extra_state_attributes)
+        assert emitted - stable <= cls._unrecorded_attributes, cls.__name__
 
 
 # --------------------------------------------------------------------------
@@ -820,7 +842,7 @@ def test_breakdown_native_value_none_before_data() -> None:
 
 
 def test_breakdown_unrecorded_attributes_exact_set() -> None:
-    """_unrecorded_attributes is the EXACT churny-key set (§5.3)."""
+    """_unrecorded_attributes is the EXACT churny-key set (§3)."""
     assert BreakdownSensor._unrecorded_attributes == frozenset(
         {
             "frame_label",
@@ -866,7 +888,7 @@ def test_breakdown_attributes_sorted_by_seconds_desc() -> None:
 
 def test_breakdown_text_per_state_humanized() -> None:
     """breakdown_text mirrors breakdown_seconds in all-states mode — same desc
-    order + keys, each value the humanized ms→wd dict (§5)."""
+    order + keys, each value the humanized ms→wd dict (§3)."""
     coord = _breakdown_coord()
     sensor = BreakdownSensor(coord, "today")
     attrs = sensor.extra_state_attributes
@@ -917,7 +939,7 @@ def test_breakdown_pct_carries_unaccounted_key_but_others_stay_pure() -> None:
 
 
 def test_breakdown_special_states_are_ordinary_rows() -> None:
-    """unavailable/unknown/none appear as ordinary breakdown rows (§5.2)."""
+    """unavailable/unknown/none appear as ordinary breakdown rows (§3)."""
     result = _frame_result(
         breakdown_seconds={"unavailable": 900.0, "unknown": 300.0, "none": 100.0},
         breakdown_pct={"unavailable": 69.2, "unknown": 23.1, "none": 7.7},
@@ -954,12 +976,12 @@ def test_breakdown_previous_state_none_passthrough() -> None:
 
 
 # --------------------------------------------------------------------------
-# PercentSensor / ComplianceSensor (specific-mode, standalone % entities §5.1)
+# PercentSensor / ComplianceSensor (specific-mode, standalone % entities §3)
 # --------------------------------------------------------------------------
 
 
 def test_percent_sensor_descriptors() -> None:
-    """Percent sensor carries the §5.1 HA-correct % measurement contract."""
+    """Percent sensor carries the §3 HA-correct % measurement contract."""
     coord = _duration_coord(tracked=("heat", "auto"))
     sensor = PercentSensor(coord, "today")
     assert sensor.native_unit_of_measurement == PERCENTAGE
@@ -969,7 +991,7 @@ def test_percent_sensor_descriptors() -> None:
     assert sensor.device_class is None
     assert sensor.suggested_display_precision == 1
     assert sensor.entity_category == EntityCategory.DIAGNOSTIC
-    # DIAGNOSTIC, NOT disabled-by-default (§5 decision): a disabled MEASUREMENT
+    # DIAGNOSTIC, NOT disabled-by-default (§3 decision): a disabled MEASUREMENT
     # sensor accrues no Statistics until manually enabled.
     assert sensor.entity_registry_enabled_default is True
 
@@ -1001,7 +1023,7 @@ def test_compliance_native_value_equals_frame_compliance() -> None:
 
 
 def test_percent_native_value_rounds_to_one_dp() -> None:
-    """A drifting ratio is rounded to 1 dp so idle ticks hash-dedup (§5)."""
+    """A drifting ratio is rounded to 1 dp so idle ticks hash-dedup (§3)."""
     result = _frame_result(percent=66.6666, compliance_percent=33.3333)
     coord = _fake_coordinator(
         mode=MODE_SPECIFIC,
@@ -1068,7 +1090,7 @@ def test_percent_and_compliance_entity_ids_pinned() -> None:
 
 
 def test_percent_and_compliance_carry_no_extra_attributes() -> None:
-    """The % sensors publish their STATE only — no volatile attribute churn (§8)."""
+    """The % sensors publish their STATE only — no volatile attribute churn (§3)."""
     coord = _duration_coord(tracked=("heat",), target=("heat",))
     assert PercentSensor(coord, "today").extra_state_attributes is None
     assert ComplianceSensor(coord, "today").extra_state_attributes is None
@@ -1076,7 +1098,7 @@ def test_percent_and_compliance_carry_no_extra_attributes() -> None:
 
 @pytest.mark.asyncio
 async def test_percent_absent_in_all_states_mode(hass) -> None:
-    """ALL_STATES emits neither PercentSensor nor ComplianceSensor (§5.1)."""
+    """ALL_STATES emits neither PercentSensor nor ComplianceSensor (§3)."""
     frames = ["today", "yesterday"]
     data = TrackerData(frames={f: _frame_result() for f in frames})
     coord = _fake_coordinator(
@@ -1175,7 +1197,7 @@ def test_breakdown_frame_label_attr_localizes_under_non_english() -> None:
     custom = BreakdownSensor(coord, "12h")
     # frame_label attribute is Italian…
     assert today.extra_state_attributes["frame_label"] == "Oggi"
-    assert custom.extra_state_attributes["frame_label"] == "Ultimi 12 ore"
+    assert custom.extra_state_attributes["frame_label"] == "Ultime 12 ore"
     # …but the entity_id slug stays English (locale-invariant id).
     assert today.entity_id.endswith("_today")
     assert custom.entity_id.endswith("_last_12_hours")

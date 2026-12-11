@@ -397,6 +397,7 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "day", "other": "days"},
             "w": {"one": "week", "other": "weeks"},
         },
+        "tu": {},
     },
     "it": {
         "template": "Ultimi {n} {unit}",
@@ -405,6 +406,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "h": {"one": "ora", "other": "ore"},
             "d": {"one": "giorno", "other": "giorni"},
             "w": {"one": "settimana", "other": "settimane"},
+        },
+        "tu": {
+            "m": {"one": "Ultimo {n} {unit}", "other": "Ultimi {n} {unit}"},
+            "h": {"one": "Ultima {n} {unit}", "other": "Ultime {n} {unit}"},
+            "d": {"one": "Ultimo {n} {unit}", "other": "Ultimi {n} {unit}"},
+            "w": {"one": "Ultima {n} {unit}", "other": "Ultime {n} {unit}"},
         },
     },
     "de": {
@@ -415,14 +422,21 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "Tag", "other": "Tage"},
             "w": {"one": "Woche", "other": "Wochen"},
         },
+        "tu": {"d": {"one": "Letzter {n} {unit}", "other": "Letzte {n} {unit}"}},
     },
     "fr": {
-        "template": "Derniers {n} {unit}",
+        "template": "{n} derniers {unit}",
         "units": {
             "m": {"one": "minute", "other": "minutes"},
             "h": {"one": "heure", "other": "heures"},
             "d": {"one": "jour", "other": "jours"},
             "w": {"one": "semaine", "other": "semaines"},
+        },
+        "tu": {
+            "m": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
+            "h": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
+            "d": {"one": "Dernier {unit}", "other": "{n} derniers {unit}"},
+            "w": {"one": "Dernière {unit}", "other": "{n} dernières {unit}"},
         },
     },
     "es": {
@@ -433,6 +447,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "día", "other": "días"},
             "w": {"one": "semana", "other": "semanas"},
         },
+        "tu": {
+            "m": {"one": "Último {unit}", "other": "Últimos {n} {unit}"},
+            "h": {"one": "Última {unit}", "other": "Últimas {n} {unit}"},
+            "d": {"one": "Último {unit}", "other": "Últimos {n} {unit}"},
+            "w": {"one": "Última {unit}", "other": "Últimas {n} {unit}"},
+        },
     },
     "pt": {
         "template": "Últimos {n} {unit}",
@@ -441,6 +461,12 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "h": {"one": "hora", "other": "horas"},
             "d": {"one": "dia", "other": "dias"},
             "w": {"one": "semana", "other": "semanas"},
+        },
+        "tu": {
+            "m": {"one": "Último {n} {unit}", "other": "Últimos {n} {unit}"},
+            "h": {"one": "Última {n} {unit}", "other": "Últimas {n} {unit}"},
+            "d": {"one": "Último {n} {unit}", "other": "Últimos {n} {unit}"},
+            "w": {"one": "Última {n} {unit}", "other": "Últimas {n} {unit}"},
         },
     },
     "nl": {
@@ -451,32 +477,67 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dag", "other": "dagen"},
             "w": {"one": "week", "other": "weken"},
         },
+        "tu": {},
     },
     "pl": {
         "template": "Ostatnie {n} {unit}",
         "units": {
-            "m": {"one": "minuta", "other": "minut"},
-            "h": {"one": "godzina", "other": "godzin"},
-            "d": {"one": "dzień", "other": "dni"},
-            "w": {"one": "tydzień", "other": "tygodni"},
+            "m": {"one": "minuta", "few": "minuty", "many": "minut"},
+            "h": {"one": "godzina", "few": "godziny", "many": "godzin"},
+            "d": {"one": "dzień", "few": "dni", "many": "dni"},
+            "w": {"one": "tydzień", "few": "tygodnie", "many": "tygodni"},
+        },
+        "tu": {
+            "m": {"one": "Ostatnia {unit}"},
+            "h": {"one": "Ostatnia {unit}"},
+            "d": {"one": "Ostatni {unit}"},
+            "w": {"one": "Ostatni {unit}"},
         },
     },
     "cs": {
         "template": "Posledních {n} {unit}",
         "units": {
-            "m": {"one": "minuta", "other": "minut"},
-            "h": {"one": "hodina", "other": "hodin"},
-            "d": {"one": "den", "other": "dní"},
-            "w": {"one": "týden", "other": "týdnů"},
+            "m": {"one": "minuta", "few": "minuty", "other": "minut"},
+            "h": {"one": "hodina", "few": "hodiny", "other": "hodin"},
+            "d": {"one": "den", "few": "dny", "other": "dní"},
+            "w": {"one": "týden", "few": "týdny", "other": "týdnů"},
+        },
+        "tu": {
+            "m": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "h": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "d": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
+            "w": {
+                "one": "Poslední {n} {unit}",
+                "few": "Poslední {n} {unit}",
+                "other": "Posledních {n} {unit}",
+            },
         },
     },
     "sk": {
         "template": "Posledných {n} {unit}",
         "units": {
-            "m": {"one": "minúta", "other": "minút"},
-            "h": {"one": "hodina", "other": "hodín"},
-            "d": {"one": "deň", "other": "dní"},
-            "w": {"one": "týždeň", "other": "týždňov"},
+            "m": {"one": "minúta", "few": "minúty", "other": "minút"},
+            "h": {"one": "hodina", "few": "hodiny", "other": "hodín"},
+            "d": {"one": "deň", "few": "dni", "other": "dní"},
+            "w": {"one": "týždeň", "few": "týždne", "other": "týždňov"},
+        },
+        "tu": {
+            "m": {"one": "Posledná {n} {unit}", "few": "Posledné {n} {unit}"},
+            "h": {"one": "Posledná {n} {unit}", "few": "Posledné {n} {unit}"},
+            "d": {"one": "Posledný {n} {unit}", "few": "Posledné {n} {unit}"},
+            "w": {"one": "Posledný {n} {unit}", "few": "Posledné {n} {unit}"},
         },
     },
     "da": {
@@ -487,14 +548,21 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dag", "other": "dage"},
             "w": {"one": "uge", "other": "uger"},
         },
+        "tu": {},
     },
     "sv": {
         "template": "Senaste {n} {unit}",
         "units": {
-            "m": {"one": "minut", "other": "minuter"},
-            "h": {"one": "timme", "other": "timmar"},
-            "d": {"one": "dag", "other": "dagar"},
-            "w": {"one": "vecka", "other": "veckor"},
+            "m": {"one": "minuten", "other": "minuterna"},
+            "h": {"one": "timmen", "other": "timmarna"},
+            "d": {"one": "dagen", "other": "dagarna"},
+            "w": {"one": "veckan", "other": "veckorna"},
+        },
+        "tu": {
+            "m": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "h": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "d": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
+            "w": {"one": "Senaste {unit}", "other": "Senaste {n} {unit}"},
         },
     },
     "nb": {
@@ -505,6 +573,7 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dag", "other": "dager"},
             "w": {"one": "uke", "other": "uker"},
         },
+        "tu": {},
     },
     "fi": {
         "template": "Viimeiset {n} {unit}",
@@ -514,59 +583,101 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "päivä", "other": "päivää"},
             "w": {"one": "viikko", "other": "viikkoa"},
         },
+        "tu": {
+            "m": {"one": "Viimeinen {n} {unit}", "other": "Viimeiset {n} {unit}"},
+            "h": {"one": "Viimeinen {n} {unit}", "other": "Viimeiset {n} {unit}"},
+            "d": {"one": "Viimeinen {n} {unit}", "other": "Viimeiset {n} {unit}"},
+            "w": {"one": "Viimeinen {n} {unit}", "other": "Viimeiset {n} {unit}"},
+        },
     },
     "el": {
-        "template": "Τελευταία {n} {unit}",
+        "template": "Τελευταίες {n} {unit}",
         "units": {
             "m": {"one": "λεπτό", "other": "λεπτά"},
             "h": {"one": "ώρα", "other": "ώρες"},
             "d": {"one": "ημέρα", "other": "ημέρες"},
             "w": {"one": "εβδομάδα", "other": "εβδομάδες"},
         },
+        "tu": {
+            "m": {"one": "Τελευταίο {n} {unit}", "other": "Τελευταία {n} {unit}"},
+            "h": {"one": "Τελευταία {n} {unit}", "other": "Τελευταίες {n} {unit}"},
+            "d": {"one": "Τελευταία {n} {unit}", "other": "Τελευταίες {n} {unit}"},
+            "w": {"one": "Τελευταία {n} {unit}", "other": "Τελευταίες {n} {unit}"},
+        },
     },
     "ru": {
         "template": "Последние {n} {unit}",
         "units": {
-            "m": {"one": "минута", "other": "минут"},
-            "h": {"one": "час", "other": "часов"},
-            "d": {"one": "день", "other": "дней"},
-            "w": {"one": "неделя", "other": "недель"},
+            "m": {"one": "минута", "few": "минуты", "many": "минут"},
+            "h": {"one": "час", "few": "часа", "many": "часов"},
+            "d": {"one": "день", "few": "дня", "many": "дней"},
+            "w": {"one": "неделя", "few": "недели", "many": "недель"},
+        },
+        "tu": {
+            "m": {"one": "Последняя {n} {unit}"},
+            "h": {"one": "Последний {n} {unit}"},
+            "d": {"one": "Последний {n} {unit}"},
+            "w": {"one": "Последняя {n} {unit}"},
         },
     },
     "uk": {
         "template": "Останні {n} {unit}",
         "units": {
-            "m": {"one": "хвилина", "other": "хвилин"},
-            "h": {"one": "година", "other": "годин"},
-            "d": {"one": "день", "other": "днів"},
-            "w": {"one": "тиждень", "other": "тижнів"},
+            "m": {"one": "хвилина", "few": "хвилини", "many": "хвилин"},
+            "h": {"one": "година", "few": "години", "many": "годин"},
+            "d": {"one": "день", "few": "дні", "many": "днів"},
+            "w": {"one": "тиждень", "few": "тижні", "many": "тижнів"},
+        },
+        "tu": {
+            "m": {"one": "Остання {n} {unit}"},
+            "h": {"one": "Остання {n} {unit}"},
+            "d": {"one": "Останній {n} {unit}"},
+            "w": {"one": "Останній {n} {unit}"},
         },
     },
     "bg": {
-        "template": "Последни {n} {unit}",
+        "template": "Последните {n} {unit}",
         "units": {
             "m": {"one": "минута", "other": "минути"},
             "h": {"one": "час", "other": "часа"},
             "d": {"one": "ден", "other": "дни"},
             "w": {"one": "седмица", "other": "седмици"},
         },
+        "tu": {
+            "m": {"one": "Последната {n} {unit}", "other": "Последните {n} {unit}"},
+            "h": {"one": "Последния {n} {unit}", "other": "Последните {n} {unit}"},
+            "d": {"one": "Последния {n} {unit}", "other": "Последните {n} {unit}"},
+            "w": {"one": "Последната {n} {unit}", "other": "Последните {n} {unit}"},
+        },
     },
     "hr": {
-        "template": "Posljednjih {n} {unit}",
+        "template": "Zadnjih {n} {unit}",
         "units": {
-            "m": {"one": "minuta", "other": "minuta"},
-            "h": {"one": "sat", "other": "sati"},
-            "d": {"one": "dan", "other": "dana"},
-            "w": {"one": "tjedan", "other": "tjedana"},
+            "m": {"one": "minuta", "few": "minute", "other": "minuta"},
+            "h": {"one": "sat", "few": "sata", "other": "sati"},
+            "d": {"one": "dan", "few": "dana", "other": "dana"},
+            "w": {"one": "tjedan", "few": "tjedna", "other": "tjedana"},
+        },
+        "tu": {
+            "m": {"one": "Zadnja {n} {unit}", "few": "Zadnje {n} {unit}"},
+            "h": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
+            "d": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
+            "w": {"one": "Zadnji {n} {unit}", "few": "Zadnja {n} {unit}"},
         },
     },
     "ro": {
         "template": "Ultimele {n} {unit}",
         "units": {
-            "m": {"one": "minut", "other": "minute"},
-            "h": {"one": "oră", "other": "ore"},
-            "d": {"one": "zi", "other": "zile"},
-            "w": {"one": "săptămână", "other": "săptămâni"},
+            "m": {"one": "minut", "few": "minute", "other": "minute"},
+            "h": {"one": "oră", "few": "ore", "other": "ore"},
+            "d": {"one": "zi", "few": "zile", "other": "zile"},
+            "w": {"one": "săptămână", "few": "săptămâni", "other": "săptămâni"},
+        },
+        "tu": {
+            "m": {"one": "Ultimul {unit}", "other": "Ultimele {n} de {unit}"},
+            "h": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
+            "d": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
+            "w": {"one": "Ultima {unit}", "other": "Ultimele {n} de {unit}"},
         },
     },
     "hu": {
@@ -577,6 +688,7 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "nap", "other": "nap"},
             "w": {"one": "hét", "other": "hét"},
         },
+        "tu": {},
     },
     "ca": {
         "template": "Últims {n} {unit}",
@@ -586,23 +698,41 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "dia", "other": "dies"},
             "w": {"one": "setmana", "other": "setmanes"},
         },
+        "tu": {
+            "m": {"one": "Últim {n} {unit}", "other": "Últims {n} {unit}"},
+            "h": {"one": "Última {n} {unit}", "other": "Últimes {n} {unit}"},
+            "d": {"one": "Últim {n} {unit}", "other": "Últims {n} {unit}"},
+            "w": {"one": "Última {n} {unit}", "other": "Últimes {n} {unit}"},
+        },
     },
     "lt": {
         "template": "Paskutinės {n} {unit}",
         "units": {
-            "m": {"one": "minutė", "other": "minučių"},
-            "h": {"one": "valanda", "other": "valandų"},
-            "d": {"one": "diena", "other": "dienų"},
-            "w": {"one": "savaitė", "other": "savaičių"},
+            "m": {"one": "minutė", "few": "minutės", "other": "minučių"},
+            "h": {"one": "valanda", "few": "valandos", "other": "valandų"},
+            "d": {"one": "diena", "few": "dienos", "other": "dienų"},
+            "w": {"one": "savaitė", "few": "savaitės", "other": "savaičių"},
+        },
+        "tu": {
+            "m": {"one": "Paskutinė {n} {unit}"},
+            "h": {"one": "Paskutinė {n} {unit}"},
+            "d": {"one": "Paskutinė {n} {unit}"},
+            "w": {"one": "Paskutinė {n} {unit}"},
         },
     },
     "lv": {
         "template": "Pēdējās {n} {unit}",
         "units": {
-            "m": {"one": "minūte", "other": "minūtes"},
-            "h": {"one": "stunda", "other": "stundas"},
-            "d": {"one": "diena", "other": "dienas"},
-            "w": {"one": "nedēļa", "other": "nedēļas"},
+            "m": {"zero": "minūtes", "one": "minūte", "other": "minūtes"},
+            "h": {"zero": "stundas", "one": "stunda", "other": "stundas"},
+            "d": {"zero": "dienas", "one": "diena", "other": "dienas"},
+            "w": {"zero": "nedēļas", "one": "nedēļa", "other": "nedēļas"},
+        },
+        "tu": {
+            "m": {"one": "Pēdējā {n} {unit}"},
+            "h": {"one": "Pēdējā {n} {unit}"},
+            "d": {"one": "Pēdējā {n} {unit}"},
+            "w": {"one": "Pēdējā {n} {unit}"},
         },
     },
     "tr": {
@@ -613,15 +743,17 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "gün", "other": "gün"},
             "w": {"one": "hafta", "other": "hafta"},
         },
+        "tu": {},
     },
     "ja": {
-        "template": "直近{n}{unit}",
+        "template": "過去{n}{unit}",
         "units": {
-            "m": {"one": "分", "other": "分"},
+            "m": {"one": "分間", "other": "分間"},
             "h": {"one": "時間", "other": "時間"},
-            "d": {"one": "日", "other": "日"},
+            "d": {"one": "日間", "other": "日間"},
             "w": {"one": "週間", "other": "週間"},
         },
+        "tu": {},
     },
     "ko": {
         "template": "지난 {n}{unit}",
@@ -631,23 +763,174 @@ CUSTOM_LABEL_I18N: dict[str, dict] = {
             "d": {"one": "일", "other": "일"},
             "w": {"one": "주", "other": "주"},
         },
+        "tu": {},
     },
     "zh-hans": {
-        "template": "最近{n}{unit}",
+        "template": "过去 {n} {unit}",
         "units": {
             "m": {"one": "分钟", "other": "分钟"},
             "h": {"one": "小时", "other": "小时"},
             "d": {"one": "天", "other": "天"},
             "w": {"one": "周", "other": "周"},
         },
+        "tu": {},
     },
     "zh-hant": {
-        "template": "最近{n}{unit}",
+        "template": "過去 {n} {unit}",
         "units": {
             "m": {"one": "分鐘", "other": "分鐘"},
             "h": {"one": "小時", "other": "小時"},
             "d": {"one": "天", "other": "天"},
             "w": {"one": "週", "other": "週"},
         },
+        "tu": {},
+    },
+}
+
+CUSTOM_NOTICE_I18N: dict[str, dict[str, str]] = {
+    "bg": {
+        "folded": "„{frame}“ съвпада с вграден интервал — включен е вграденият интервал.",
+        "added": "Добавен е интервал „{frame}“.",
+        "exists": "„{frame}“ вече е сред вашите интервали — нищо не е променено.",
+    },
+    "ca": {
+        "folded": "«{frame}» coincideix amb un període predefinit — s'ha activat.",
+        "added": "S'ha afegit «{frame}».",
+        "exists": "«{frame}» ja és un dels vostres períodes — no s'ha canviat res.",
+    },
+    "cs": {
+        "folded": "„{frame}“ odpovídá vestavěnému období — bylo zapnuto.",
+        "added": "Přidáno období „{frame}“.",
+        "exists": "„{frame}“ už je mezi vašimi obdobími — nic se nezměnilo.",
+    },
+    "da": {
+        "folded": "„{frame}“ svarer til et indbygget tidsrum — det er nu slået til.",
+        "added": "„{frame}“ er tilføjet.",
+        "exists": "„{frame}“ er allerede et af dine tidsrum — intet er ændret.",
+    },
+    "de": {
+        "folded": "„{frame}“ entspricht einem integrierten Zeitraum – dieser wurde aktiviert.",
+        "added": "„{frame}“ hinzugefügt.",
+        "exists": "„{frame}“ ist bereits einer deiner Zeiträume – nichts geändert.",
+    },
+    "el": {
+        "folded": "Το «{frame}» ταυτίζεται με ενσωματωμένο πλαίσιο, το οποίο ενεργοποιήθηκε.",
+        "added": "Προστέθηκε το «{frame}».",
+        "exists": "Το «{frame}» υπάρχει ήδη στα πλαίσιά σας — δεν άλλαξε τίποτα.",
+    },
+    "en": {
+        "folded": '"{frame}" matches a built-in frame — enabled it.',
+        "added": 'Added "{frame}".',
+        "exists": '"{frame}" is already one of your frames — nothing changed.',
+    },
+    "es": {
+        "folded": "«{frame}» coincide con un periodo predefinido; se ha activado.",
+        "added": "Se ha añadido «{frame}».",
+        "exists": "«{frame}» ya es uno de tus periodos; no se ha cambiado nada.",
+    },
+    "fi": {
+        "folded": "”{frame}” vastaa valmista aikajaksoa — se otettiin käyttöön.",
+        "added": "”{frame}” lisättiin.",
+        "exists": "”{frame}” on jo aikajaksoissasi — mitään ei muutettu.",
+    },
+    "fr": {
+        "folded": "« {frame} » correspond à une période prédéfinie — elle a été activée.",
+        "added": "Période « {frame} » ajoutée.",
+        "exists": "« {frame} » fait déjà partie de vos périodes — aucun changement.",
+    },
+    "hr": {
+        "folded": "„{frame}” odgovara ugrađenom razdoblju — to je razdoblje uključeno.",
+        "added": "Dodano: „{frame}”.",
+        "exists": "„{frame}” već je jedno od tvojih razdoblja — ništa nije promijenjeno.",
+    },
+    "hu": {
+        "folded": "A(z) „{frame}” megegyezik egy beépített időszakkal — azt kapcsoltuk be.",
+        "added": "„{frame}” hozzáadva.",
+        "exists": "A(z) „{frame}” már szerepel az időszakai között — nem történt változás.",
+    },
+    "it": {
+        "folded": "«{frame}» corrisponde a un intervallo predefinito — è stato attivato.",
+        "added": "Aggiunto «{frame}».",
+        "exists": "«{frame}» è già tra i tuoi intervalli — nessuna modifica.",
+    },
+    "ja": {
+        "folded": "「{frame}」は組み込みの時間枠と一致するため、そちらを有効にしました。",
+        "added": "「{frame}」を追加しました。",
+        "exists": "「{frame}」はすでに設定済みの時間枠です — 変更はありません。",
+    },
+    "ko": {
+        "folded": "'{frame}'은(는) 기본 제공 기간과 같으므로 해당 기간을 활성화했습니다.",
+        "added": "'{frame}'을(를) 추가했습니다.",
+        "exists": "'{frame}'은(는) 이미 추가된 기간이므로 변경된 사항이 없습니다.",
+    },
+    "lt": {
+        "folded": "„{frame}“ sutampa su standartiniu tarpsniu — jis įjungtas.",
+        "added": "Pridėtas tarpsnis „{frame}“.",
+        "exists": "„{frame}“ jau yra tarp jūsų tarpsnių — nieko nepakeista.",
+    },
+    "lv": {
+        "folded": "„{frame}” atbilst iebūvētam periodam — tas ir ieslēgts.",
+        "added": "Pievienots „{frame}”.",
+        "exists": "„{frame}” jau ir starp jūsu periodiem — nekas netika mainīts.",
+    },
+    "nb": {
+        "folded": "«{frame}» tilsvarer et innebygd tidsrom — det er slått på.",
+        "added": "La til «{frame}».",
+        "exists": "«{frame}» er allerede ett av tidsrommene dine — ingenting ble endret.",
+    },
+    "nl": {
+        "folded": "„{frame}” komt overeen met een ingebouwd tijdvak — dat is nu ingeschakeld.",
+        "added": "„{frame}” toegevoegd.",
+        "exists": "„{frame}” is al een van je tijdvakken — er is niets gewijzigd.",
+    },
+    "pl": {
+        "folded": "„{frame}” odpowiada wbudowanemu przedziałowi — włączono go.",
+        "added": "Dodano „{frame}”.",
+        "exists": "„{frame}” jest już jednym z Twoich przedziałów — nic nie zmieniono.",
+    },
+    "pt": {
+        "folded": "«{frame}» corresponde a um período predefinido — foi ativado.",
+        "added": "«{frame}» adicionado.",
+        "exists": "«{frame}» já é um dos seus períodos — nada foi alterado.",
+    },
+    "ro": {
+        "folded": "„{frame}” corespunde unui interval predefinit — a fost activat.",
+        "added": "S-a adăugat „{frame}”.",
+        "exists": "„{frame}” este deja unul dintre intervalele tale — nimic nu s-a schimbat.",
+    },
+    "ru": {
+        "folded": "«{frame}» совпадает со встроенным интервалом — он включён.",
+        "added": "Добавлен интервал «{frame}».",
+        "exists": "«{frame}» уже есть среди ваших интервалов — ничего не изменено.",
+    },
+    "sk": {
+        "folded": "„{frame}“ zodpovedá vstavanému obdobiu — bolo zapnuté.",
+        "added": "Pridané obdobie „{frame}“.",
+        "exists": "„{frame}“ už patrí medzi vaše obdobia — nič sa nezmenilo.",
+    },
+    "sv": {
+        "folded": "”{frame}” motsvarar en inbyggd period — den har aktiverats.",
+        "added": "Lade till ”{frame}”.",
+        "exists": "”{frame}” finns redan bland dina perioder — inget ändrades.",
+    },
+    "tr": {
+        "folded": "'{frame}' yerleşik bir aralıkla eşleşiyor — o aralık etkinleştirildi.",
+        "added": "'{frame}' eklendi.",
+        "exists": "'{frame}' zaten aralıklarınız arasında — hiçbir şey değişmedi.",
+    },
+    "uk": {
+        "folded": "«{frame}» збігається з вбудованим проміжком — його увімкнено.",
+        "added": "Додано «{frame}».",
+        "exists": "«{frame}» уже є серед ваших проміжків — нічого не змінено.",
+    },
+    "zh-hans": {
+        "folded": "“{frame}”与内置时间范围相同——已启用该内置时间范围。",
+        "added": "已添加“{frame}”。",
+        "exists": "“{frame}”已在你的时间范围中——未做任何更改。",
+    },
+    "zh-hant": {
+        "folded": "「{frame}」與內建時間範圍相同——已改為啟用該範圍。",
+        "added": "已新增「{frame}」。",
+        "exists": "「{frame}」已在你的時間範圍中——未做任何變更。",
     },
 }

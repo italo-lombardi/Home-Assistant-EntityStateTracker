@@ -1,4 +1,4 @@
-# Automation-editor field schemas for the named triggers (§5.4). The file's
+# Automation-editor field schemas for the named triggers (§11). The file's
 # presence is what sets has_triggers and drives these selectors in the UI.
 # config_entry_id scopes a trigger to one tracker; frame scopes a per-frame
 # trigger to one window. Both optional — blank fires for any entry/frame.
@@ -16,6 +16,7 @@
     selector:
       select:
         translation_key: frame
+        custom_value: true
         options:
           - today
           - yesterday

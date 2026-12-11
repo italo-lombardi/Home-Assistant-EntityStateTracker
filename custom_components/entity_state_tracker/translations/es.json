@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Selecciona al menos un estado para rastrear.",
-      "no_target_selected": "Selecciona al menos un estado objetivo, o desactiva la puntuación de cumplimiento.",
+      "no_target_selected": "Selecciona al menos un estado objetivo.",
       "no_frames_selected": "Selecciona al menos un periodo para rastrear.",
       "invalid_custom_frame": "Duración fuera de rango (de 1 minuto a 365 días)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Selecciona al menos un estado objetivo, o desactiva la puntuación de cumplimiento.",
+      "no_target_selected": "Selecciona al menos un estado objetivo.",
       "no_frames_selected": "Selecciona al menos un periodo para rastrear.",
       "no_states_selected": "Selecciona al menos un estado para rastrear.",
       "invalid_custom_frame": "Duración fuera de rango (de 1 minuto a 365 días)."
@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Estados específicos",
-        "all_states": "Todos los estados"
-      }
-    },
     "frame": {
       "options": {
         "today": "Hoy",
@@ -207,6 +201,13 @@
         "h": "Horas",
         "d": "Días",
         "w": "Semanas"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "«{frame}» coincide con un periodo predefinido; se ha activado.",
+        "added": "Se ha añadido «{frame}».",
+        "exists": "«{frame}» ya es uno de tus periodos; no se ha cambiado nada."
       }
     }
   },

@@ -35,7 +35,7 @@
       },
       "compliance": {
         "title": "Ktoré stavy sa počítajú ako zhodné?",
-        "description": "Zhoda sa hodnotí ako percento každého časového obdobia, ktoré entita strávila v niektorom zo stavov, ktoré tu zvolíte.",
+        "description": "Zhoda sa hodnotí ako percento každého časového obdobia, ktoré entita strávila v niektorom zo stavov, ktoré tu zvolíte. Tieto stavy sú nezávislé od sledovaných stavov — zhodu môžete hodnotiť aj podľa stavu, ktorý inak nesledujete (napríklad sledujte, ako dlho je difuzér 'on', ale ako zhodný/požadovaný stav označte 'off'). Pre pohodlie sú predvyplnené vaše sledované stavy; môžete ich ľubovoľne zmeniť. Môžete tiež zadať vlastný stav, ktorý nie je v zozname.",
         "data": {
           "target": "Zhodný(é) stav(y)",
           "target_threshold": "Prah zhody (%, voliteľné)"
@@ -91,7 +91,7 @@
     },
     "error": {
       "no_states_selected": "Vyberte aspoň jeden stav na sledovanie.",
-      "no_target_selected": "Vyberte aspoň jeden cieľový stav, alebo vypnite hodnotenie zhody.",
+      "no_target_selected": "Vyberte aspoň jeden cieľový stav.",
       "no_frames_selected": "Vyberte aspoň jedno časové obdobie na sledovanie.",
       "invalid_custom_frame": "Trvanie je mimo rozsahu (1 minúta až 365 dní)."
     }
@@ -149,7 +149,7 @@
       }
     },
     "error": {
-      "no_target_selected": "Vyberte aspoň jeden cieľový stav, alebo vypnite hodnotenie zhody.",
+      "no_target_selected": "Vyberte aspoň jeden cieľový stav.",
       "no_frames_selected": "Vyberte aspoň jedno časové obdobie na sledovanie.",
       "no_states_selected": "Vyberte aspoň jeden stav na sledovanie.",
       "invalid_custom_frame": "Trvanie je mimo rozsahu (1 minúta až 365 dní)."
@@ -180,12 +180,6 @@
     }
   },
   "selector": {
-    "mode": {
-      "options": {
-        "specific_states": "Konkrétne stavy",
-        "all_states": "Všetky stavy"
-      }
-    },
     "frame": {
       "options": {
         "today": "Dnes",
@@ -207,6 +201,13 @@
         "h": "Hodiny",
         "d": "Dni",
         "w": "Týždne"
+      }
+    },
+    "custom_notice": {
+      "options": {
+        "folded": "„{frame}“ zodpovedá vstavanému obdobiu — bolo zapnuté.",
+        "added": "Pridané obdobie „{frame}“.",
+        "exists": "„{frame}“ už patrí medzi vaše obdobia — nič sa nezmenilo."
       }
     }
   },

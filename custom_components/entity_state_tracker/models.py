@@ -3,12 +3,12 @@
 Three concerns live here:
 
 * :class:`StoredData` / :class:`TrackerLedger` — the persisted daily-bucket
-  ledger (§6.2). One :class:`TrackerLedger` per config entry, keyed inside
+  ledger (§8). One :class:`TrackerLedger` per config entry, keyed inside
   :class:`StoredData` by ``entry_id``. ``from_dict`` is defensive: malformed
   rows are swallowed rather than raising, so a partially corrupt store still
   loads (mirrors the WashWise store contract).
 * :class:`FrameResult` / :class:`TrackerData` — the coordinator's computed
-  output (§5.2). Never persisted; rebuilt every tick from ledger + recorder.
+  output (§3). Never persisted; rebuilt every tick from ledger + recorder.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class FrameResult:
 
     ``breakdown_*`` / ``counts`` / ``avg_duration`` are keyed by state name.
     ``dominant`` is the max-duration state. ``window_start`` is the frame
-    window's start as a local-time ISO timestamp (§5.1). ``percent`` is the
+    window's start as a local-time ISO timestamp (§3). ``percent`` is the
     tracked-state share (specific mode) and ``compliance_percent`` the target
     share (specific mode with a target set); both are ``None`` when N/A.
     ``unaccounted_seconds`` is the window time not attributed to any state
@@ -90,7 +90,7 @@ class TrackerData:
     ``frames`` maps each enabled frame key to its :class:`FrameResult`.
     ``last_state`` / ``previous_state`` are the live transition context.
     ``last_entered`` / ``last_exited`` are the tracker-global per-state
-    transition timestamps (§7), surfaced from the ledger as flat
+    transition timestamps (§3), surfaced from the ledger as flat
     ``{state: iso_ts}`` dicts (same value on every frame's sensor).
     """
 
@@ -103,7 +103,7 @@ class TrackerData:
 
 @dataclass
 class TrackerLedger:
-    """Persisted daily-bucket ledger for one tracked entity (§6.2).
+    """Persisted daily-bucket ledger for one tracked entity (§8).
 
     ``daily`` maps ``local_day_iso`` → state → ``{"secs": float, "count": int}``.
     ``count`` is entries into the state that day (a midnight-spanning visit is
@@ -119,7 +119,7 @@ class TrackerLedger:
     last_changed_ts: str | None = None
     last_updated_day: str | None = None
     # Per-state timestamps of the most recent transition INTO (``last_entered``)
-    # and OUT OF (``last_exited``) each state, as ISO strings (§7). Tracker-
+    # and OUT OF (``last_exited``) each state, as ISO strings (§3). Tracker-
     # global (frame-independent): the live fold stamps both on every transition.
     # Persisted so they survive a restart, defaulting empty on legacy stores
     # without the keys (no STORAGE_VERSION bump).
@@ -132,6 +132,12 @@ class TrackerLedger:
     # pinned — and the flip fires no edge (prior is None), so it is invisible and
     # permanent. Empty on a fresh/legacy store (no STORAGE_VERSION bump).
     last_dominant: dict[str, str] = field(default_factory=dict)
+    # For CALENDAR frames only: the window (``FrameResult.window_start``) each
+    # ``last_dominant`` entry was reported for. A restart that straddles a roll
+    # (yesterday/week/month) must not re-seed the previous period's dominant as an
+    # incumbent of the new one (F-22). Empty on a legacy store (missing key) — a
+    # calendar dominant with no recorded window is then treated as stale once.
+    last_dominant_window: dict[str, str] = field(default_factory=dict)
     # The min_state_duration (glitch threshold) the closed-day daily buckets were
     # LAST built with. Persisted so an options edit that changes the threshold can
     # detect stale buckets across a restart and re-backfill them with the new
@@ -175,6 +181,7 @@ class TrackerLedger:
         last_entered = _str_map(d.get("last_entered"))
         last_exited = _str_map(d.get("last_exited"))
         last_dominant = _str_map(d.get("last_dominant"))
+        last_dominant_window = _str_map(d.get("last_dominant_window"))
         raw_last_state = d.get("last_state")
         return cls(
             entity_id=str(d.get("entity_id", "")),
@@ -194,6 +201,7 @@ class TrackerLedger:
             last_entered=last_entered,
             last_exited=last_exited,
             last_dominant=last_dominant,
+            last_dominant_window=last_dominant_window,
             built_min_state_duration=built_min_state_duration,
         )
 
@@ -213,13 +221,14 @@ class TrackerLedger:
             "last_entered": dict(self.last_entered),
             "last_exited": dict(self.last_exited),
             "last_dominant": dict(self.last_dominant),
+            "last_dominant_window": dict(self.last_dominant_window),
             "built_min_state_duration": self.built_min_state_duration,
         }
 
 
 @dataclass
 class StoredData:
-    """Root persisted document — one ledger per config entry (§6.2)."""
+    """Root persisted document — one ledger per config entry (§8)."""
 
     version: int = 1
     trackers: dict[str, TrackerLedger] = field(default_factory=dict)

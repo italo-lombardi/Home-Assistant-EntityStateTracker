@@ -1,6 +1,8 @@
-"""Tests for the pure helpers (§5.3, §16.2)."""
+"""Tests for the pure helpers (§3)."""
 
 from __future__ import annotations
+
+import pytest
 
 from custom_components.entity_state_tracker.const import (
     FRAMES,
@@ -13,6 +15,7 @@ from custom_components.entity_state_tracker.const import (
 from custom_components.entity_state_tracker.helpers import (
     binary_entity_id,
     compose_frame_key,
+    custom_notice_localized,
     frame_entity_id,
     frame_label,
     frame_label_localized,
@@ -21,6 +24,7 @@ from custom_components.entity_state_tracker.helpers import (
     match_state,
     normalize_state,
     parse_custom_frame,
+    plural_category,
     tracker_device_name,
     unique_id,
     zone_label_map,
@@ -192,16 +196,56 @@ def test_frame_label_localized_predefined() -> None:
 
 def test_frame_label_localized_custom() -> None:
     """Custom keys localize via template + singular/plural unit (two-form)."""
-    assert frame_label_localized("12h", "it") == "Ultimi 12 ore"  # plural
-    assert frame_label_localized("1h", "it") == "Ultimi 1 ora"  # singular form
+    assert frame_label_localized("12h", "it") == "Ultime 12 ore"  # plural
+    assert frame_label_localized("1h", "it") == "Ultima 1 ora"  # singular form
     assert frame_label_localized("2w", "de") == "Letzte 2 Wochen"
-    assert frame_label_localized("1d", "de") == "Letzte 1 Tag"
+    # Per-unit template override ("tu"): determiner agrees with the unit noun.
+    assert frame_label_localized("1d", "de") == "Letzter 1 Tag"
+    assert frame_label_localized("1h", "de") == "Letzte 1 Stunde"
+    assert frame_label_localized("1m", "el") == "Τελευταίο 1 λεπτό"
+    assert frame_label_localized("2m", "el") == "Τελευταία 2 λεπτά"
+    assert frame_label_localized("2h", "el") == "Τελευταίες 2 ώρες"
+    assert frame_label_localized("1w", "fi") == "Viimeinen 1 viikko"
+    assert frame_label_localized("3w", "fi") == "Viimeiset 3 viikkoa"
+    assert frame_label_localized("2h", "fr") == "2 dernières heures"
+    assert frame_label_localized("1h", "fr") == "Dernière heure"
+    assert frame_label_localized("1h", "es") == "Última hora"  # n=1 template omits {n}
 
 
 def test_frame_label_localized_base_language_fallback() -> None:
     """A region variant (pt-BR) falls back to the base language (pt)."""
     assert frame_label_localized("7d", "pt-BR") == frame_label_localized("7d", "pt")
     assert frame_label_localized("12h", "pt-BR") == frame_label_localized("12h", "pt")
+
+
+@pytest.mark.parametrize(
+    ("tag", "script"),
+    [
+        ("zh", "zh-hans"),
+        ("zh-CN", "zh-hans"),
+        ("zh-SG", "zh-hans"),
+        ("zh-Hans", "zh-hans"),
+        ("zh-TW", "zh-hant"),
+        ("zh-HK", "zh-hant"),
+        ("zh-MO", "zh-hant"),
+        ("zh-Hant", "zh-hant"),
+        ("zh-Hant-TW", "zh-hant"),
+    ],
+)
+def test_chinese_tags_resolve_to_their_script_pack(tag: str, script: str) -> None:
+    """Mirror the card's cardLocale: zh-TW/HK/MO/Hant* → zh-Hant, other zh → zh-Hans.
+    The packs are keyed by script, so a bare or regional tag must not fall to English."""
+    for key in ("7d", "12h"):
+        assert frame_label_localized(key, tag) == frame_label_localized(key, script)
+        assert frame_label_localized(key, tag) != frame_label_localized(key, "en")
+    assert custom_notice_localized("added", "X", tag) == custom_notice_localized(
+        "added", "X", script
+    )
+    assert custom_notice_localized("added", "X", tag) != 'Added "X".'
+    # The two scripts really differ (else the mapping above proves nothing).
+    assert frame_label_localized("7d", "zh-hans") != frame_label_localized(
+        "7d", "zh-hant"
+    )
 
 
 def test_frame_label_localized_unknown_language_english() -> None:
@@ -266,12 +310,12 @@ def test_tracker_device_name() -> None:
 def test_integration_prefix_not_doubled() -> None:
     """A label already carrying the integration name must not double it.
 
-    Guards the reported bug: a title like "Entity State Tracker - Italo - All"
+    Guards the reported bug: a title like "Entity State Tracker - Person A - All"
     yielded "Entity State Tracker — Entity State Tracker - …" as the device name
     and "sensor.entity_state_tracker_entity_state_tracker_…" as the entity_id.
     """
-    label = "Entity State Tracker - Italo - All States"
-    assert tracker_device_name(label) == "Entity State Tracker — Italo - All States"
+    label = "Entity State Tracker - Person A - All States"
+    assert tracker_device_name(label) == "Entity State Tracker — Person A - All States"
     assert tracker_device_name("entity state tracker — Foo") == (
         "Entity State Tracker — Foo"
     )
@@ -280,10 +324,10 @@ def test_integration_prefix_not_doubled() -> None:
         "Entity State Tracker — Entity State Tracker"
     )
     eid = frame_entity_id(label, "7d", TRANSLATION_KEY_DURATION)
-    assert eid == "sensor.entity_state_tracker_italo_all_states_duration_last_7_days"
+    assert eid == "sensor.entity_state_tracker_person_a_all_states_duration_last_7_days"
     assert "entity_state_tracker_entity_state_tracker" not in eid
     assert binary_entity_id(label, TRANSLATION_KEY_COMPLIANT) == (
-        "binary_sensor.entity_state_tracker_italo_all_states_compliant"
+        "binary_sensor.entity_state_tracker_person_a_all_states_compliant"
     )
 
 
@@ -350,3 +394,63 @@ def test_zone_label_map_drops_ambiguous_fold() -> None:
     # All three normalize identically; the 3rd exercises the already-seen arc.
     zmap = zone_label_map(["not home", "not_home", "NOT HOME"])
     assert normalize_state("not home") not in zmap
+
+
+def test_parse_custom_frame_rejects_non_ascii_digits() -> None:
+    """P-05: "1٢h" (Arabic-Indic 2) must not parse as 12h — it would be a
+    distinct key/unique_id with the same label and slug as the real 12h."""
+    assert parse_custom_frame("1٢h") is None
+    assert parse_custom_frame("١h") is None
+
+
+def test_strip_prefix_is_whole_word() -> None:
+    """G-05: only the whole-word integration name is stripped from a title."""
+    assert tracker_device_name("Entity State Trackers Kitchen") == (
+        "Entity State Tracker — Entity State Trackers Kitchen"
+    )
+    assert tracker_device_name("Entity State Tracker: Kitchen") == (
+        "Entity State Tracker — Kitchen"
+    )
+
+
+def test_custom_notice_localized_fallback_chain() -> None:
+    """exact → base → English; {frame} filled with the given label."""
+    assert custom_notice_localized("added", "X", "en") == 'Added "X".'
+    assert custom_notice_localized("added", "X", "xx") == 'Added "X".'
+    assert custom_notice_localized("added", "X", "de-AT") == custom_notice_localized(
+        "added", "X", "de"
+    )
+    assert custom_notice_localized("added", "X", "de") != 'Added "X".'
+    assert "X" in custom_notice_localized("exists", "X", "zh-Hans")
+
+
+@pytest.mark.parametrize(
+    ("lang", "cases"),
+    [
+        (
+            "ru",
+            {
+                1: "one",
+                21: "one",
+                11: "many",
+                2: "few",
+                24: "few",
+                12: "many",
+                5: "many",
+            },
+        ),
+        ("pl", {1: "one", 21: "many", 22: "few", 12: "many"}),
+        ("cs", {1: "one", 3: "few", 5: "other"}),
+        ("hr", {21: "one", 23: "few", 25: "other"}),
+        ("lt", {1: "one", 11: "other", 9: "few", 10: "other"}),
+        ("lv", {10: "zero", 1: "one", 11: "zero", 2: "other"}),
+        ("ro", {1: "one", 19: "few", 20: "other", 101: "few"}),
+        ("fr", {0: "one", 1: "one", 2: "other"}),
+        ("ja", {1: "other"}),
+        ("de", {1: "one", 2: "other"}),
+    ],
+)
+def test_plural_category_matches_cldr(lang: str, cases: dict[int, str]) -> None:
+    """Spot values verified against Intl.PluralRules (the card's source)."""
+    for n, cat in cases.items():
+        assert plural_category(lang, n) == cat, (lang, n)

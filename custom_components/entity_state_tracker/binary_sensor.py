@@ -1,6 +1,6 @@
 """Binary sensor platform for Entity State Tracker.
 
-Conditional binary sensors (§5.1):
+Conditional binary sensors (§3):
 
 * **Currently in state** — specific mode only. ``on`` while the entity's live
   state is one of the tracked states. Read straight off HA's state machine
@@ -79,7 +79,7 @@ async def async_setup_entry(
 
 
 def _device_info(coordinator: EntityStateTrackerCoordinator) -> DeviceInfo:
-    """Build the shared per-entry service DeviceInfo (§5).
+    """Build the shared per-entry service DeviceInfo (§13).
 
     Derives the label identically to the sensor platform (``entry.title`` with
     the entity_id as fallback): both platforms register the SAME device
@@ -213,7 +213,7 @@ class CompliantBinarySensor(
     _attr_translation_key = TRANSLATION_KEY_COMPLIANT
 
     # compliance_percent churns on essentially every transition on today's frame,
-    # so strip it from the recorder (mirrors DurationSensor/BreakdownSensor, §5.3)
+    # so strip it from the recorder (mirrors DurationSensor/BreakdownSensor, §3)
     # — it stays queryable as a live attribute; our ledger is the history store.
     # The coverage trio (data_start/window_coverage/has_gap) is likewise volatile
     # and stripped. source_entity/tracked_states/target_states/target_threshold/

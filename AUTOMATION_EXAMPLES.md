@@ -10,17 +10,19 @@ Ready-to-adapt automations for every feature. The examples use placeholder entit
 |-------------|-------------------|
 | Duration (Today) | `sensor.entity_state_tracker_garage_light_duration_today` |
 | Duration (Last 7 days) | `sensor.entity_state_tracker_garage_light_duration_last_7_days` |
+| In a Tracked State % (Today) | `sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today` |
+| Compliance (Today) | `sensor.entity_state_tracker_garage_light_compliance_today` |
 | State Breakdown (Last 24 hours) | `sensor.entity_state_tracker_garage_light_state_breakdown_last_24_hours` |
-| Currently in State | `binary_sensor.entity_state_tracker_garage_light_in_a_tracked_state` |
-| Compliant | `binary_sensor.entity_state_tracker_garage_light_compliant` |
+| In a Tracked State | `binary_sensor.entity_state_tracker_garage_light_in_a_tracked_state` |
+| Compliant (Today) | `binary_sensor.entity_state_tracker_garage_light_compliant_today` |
 
-> **Tip:** the tracked-state **percent** and **compliance percent** are attributes on each duration sensor (not their own entities). Watch them with a `template` trigger — e.g. `state_attr('sensor..._duration_today', 'percent')` — or read them in templates.
+> **Tip:** the tracked-state **percent** and the **compliance percent** are their own `%` sensors, one per enabled frame (`..._in_a_tracked_state_percent_<frame>`, and `..._compliance_<frame>` when a target is set). Watch them with a plain `numeric_state` trigger. The same values are also the `percent` and `compliance_percent` attributes of each duration sensor, for templates.
 
 ---
 
 ## Named automation triggers
 
-> **Requires Home Assistant 2025.11 or newer** (the class-based trigger platform).
+> The named triggers need Home Assistant's class-based trigger platform, which the integration's minimum (**Home Assistant 2026.8**) includes.
 
 The integration ships **UI-discoverable triggers** — pick them from the automation editor's trigger list (each with its own icon) instead of typing a raw event string. Every trigger is scopeable to a single tracker (`config_entry_id`), and the per-frame ones to a single time frame (`frame`); leave the scope blank to fire for any tracker/frame. The payload is exposed as `{{ trigger.<field> }}`.
 
@@ -120,10 +122,10 @@ automation:
 
 | Kind | Trigger style | Notes |
 |------|---------------|-------|
-| New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file (HA 2025.11+) |
-| Today's percentage (specific mode) | `template` | `state_attr('sensor..._duration_today', 'percent')` |
-| Today's compliance (specific mode, target set) | `template` | `state_attr('sensor..._duration_today', 'compliance_percent')` |
-| Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant`, `on`/`off` |
+| New state / dominant flip / compliance crossing | **named trigger** | `entity_state_tracker.{new_state,dominant_changed,compliant_on,compliant_off}` — see the top of this file |
+| Today's percentage (specific mode) | `numeric_state` | `sensor..._in_a_tracked_state_percent_today` |
+| Today's compliance (specific mode, target set) | `numeric_state` | `sensor..._compliance_today` |
+| Compliant / not compliant (target threshold set) | `state` | `binary_sensor..._compliant_<frame>` (one per enabled frame, e.g. `_compliant_today`), `on`/`off` |
 | Currently in a tracked state (specific mode) | `state` | `binary_sensor..._in_a_tracked_state`, `on`/`off` |
 | A brand-new state appeared (all-states mode) | `event` | `entity_state_tracker_new_state` |
 | A per-state breakdown value (all-states mode) | `template` | Reads `breakdown_pct` / `counts` attributes off the breakdown sensor |
@@ -132,7 +134,7 @@ automation:
 
 ## Percentage & compliance (specific mode)
 
-Today's percentage and compliance live as the `percent` and `compliance_percent` attributes on the today duration sensor. A `numeric_state` trigger can't watch an attribute, so use a `template` trigger.
+Each enabled frame has a percent sensor (`..._in_a_tracked_state_percent_<frame>`) and, when a target is set, a compliance sensor (`..._compliance_<frame>`). Both are 0–100 `%` sensors, so a `numeric_state` trigger watches them directly, and they keep history and long-term statistics.
 
 ---
 
@@ -144,10 +146,9 @@ Say you track `light.garage` with tracked state `on`. Warn when it has been on f
 automation:
   alias: EST — garage light on too long today
   trigger:
-    - platform: template
-      value_template: >
-        {{ state_attr('sensor.entity_state_tracker_garage_light_duration_today',
-           'percent') | float(0) > 60 }}
+    - platform: numeric_state
+      entity_id: sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today
+      above: 60
       for: "00:10:00"
   action:
     - service: notify.mobile_app_my_phone
@@ -155,8 +156,8 @@ automation:
         title: "Garage light on too much of today"
         message: >
           The garage light has been on for
-          {{ state_attr('sensor.entity_state_tracker_garage_light_duration_today',
-             'percent') }}% of today. Left on by mistake?
+          {{ states('sensor.entity_state_tracker_garage_light_in_a_tracked_state_percent_today') }}%
+          of today. Left on by mistake?
 ```
 
 ---
@@ -169,32 +170,31 @@ You track `climate.living_room` with a target set of `heat` / `auto` and want to
 automation:
   alias: EST — thermostat compliance low
   trigger:
-    - platform: template
-      value_template: >
-        {{ state_attr('sensor.entity_state_tracker_living_room_thermostat_duration_today',
-           'compliance_percent') | float(100) < 80 }}
+    - platform: numeric_state
+      entity_id: sensor.entity_state_tracker_living_room_thermostat_compliance_today
+      below: 80
   action:
     - service: notify.mobile_app_my_phone
       data:
         title: Thermostat compliance low
         message: >
           Living room thermostat compliance is only
-          {{ state_attr('sensor.entity_state_tracker_living_room_thermostat_duration_today',
-             'compliance_percent') }}% today (target: heat/auto).
+          {{ states('sensor.entity_state_tracker_living_room_thermostat_compliance_today') }}%
+          today (target: heat/auto).
 ```
 
 ---
 
 ### Automation 3 — React to the `compliant` binary sensor
 
-When a target threshold is configured, the tracker publishes a `compliant` binary sensor that is `on` while today's compliance is at or above the threshold (it uses the `today` frame, or the first enabled frame if `today` is off). This is the cleanest trigger — no template comparison in the automation.
+When a target threshold is configured, the tracker publishes one `compliant` binary sensor per enabled frame (e.g. `..._compliant_today`), `on` while that frame's compliance is at or above the threshold. This is the cleanest trigger — no template comparison in the automation.
 
 ```yaml
 automation:
   alias: EST — fell out of compliance
   trigger:
     - platform: state
-      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant
+      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant_today
       from: "on"
       to: "off"
       for: "00:15:00"
@@ -320,7 +320,7 @@ automation:
 
 ### Automation 8 — Daily state-breakdown report
 
-Post a top-3 breakdown for the day each evening. Sorts the `breakdown_pct` dict by share.
+Post a top-3 breakdown for the day each evening. Sorts the `breakdown_pct` dict by share, after dropping its `unaccounted` key (the share of the window no state covers, so that the values sum to 100).
 
 ```yaml
 automation:
@@ -337,8 +337,9 @@ automation:
       data:
         title: Boiler — today's state breakdown
         message: >
-          {% for state, share in (pct.items() | sort(attribute='1', reverse=True))
-             | list | slice(3) | first %}
+          {% for state, share in (pct.items()
+               | rejectattr('0', 'eq', 'unaccounted')
+               | sort(attribute='1', reverse=True) | list)[:3] %}
           {{ state }}: {{ share }}%
           {% endfor %}
 ```
@@ -394,13 +395,15 @@ automation:
         title: Heating — last 7 days
         message: >
           Boiler ran for
-          {{ (states('sensor.entity_state_tracker_boiler_duration_last_7_days') | float(0)
-              / 3600) | round(1) }} h in the last 7 days
+          {{ states('sensor.entity_state_tracker_boiler_duration_last_7_days') | float(0)
+             | round(1) }} h in the last 7 days
           ({{ state_attr('sensor.entity_state_tracker_boiler_duration_last_7_days',
                          'percent') }}% of the window).
 ```
 
-> **Tip:** instead of the `/ 3600 | round(1)` math above, read the pre-formatted **`duration_text`** attribute for a human string that matches what the HA UI shows:
+> **The state is already in hours.** The duration sensor stores seconds but publishes its state in its display unit, hours, so no `/ 3600` is needed. If you changed the sensor's unit in its entity settings, the state follows that unit; the `duration_seconds` attribute is always seconds.
+>
+> **Tip:** instead of the `| round(1)` math above, read the pre-formatted **`duration_text`** attribute for a human string that matches what the HA UI shows:
 >
 > ```jinja
 > Boiler ran for {{ state_attr('sensor.entity_state_tracker_boiler_duration_last_7_days', 'duration_text').hm }} in the last 7 days.
@@ -425,7 +428,7 @@ automation:
   trigger:
     - platform: numeric_state
       entity_id: sensor.entity_state_tracker_solar_pump_duration_last_30_days
-      below: 3600          # ran less than 1 h in 30 days
+      below: 1             # state is in hours: ran less than 1 h in 30 days
   condition:
     - condition: template
       value_template: >
@@ -463,8 +466,8 @@ automation:
       data:
         message: >
           Boiler ran
-          {{ (states('sensor.entity_state_tracker_boiler_duration_this_month') | float(0)
-              / 3600) | round(1) }} h this month so far.
+          {{ states('sensor.entity_state_tracker_boiler_duration_this_month') | float(0)
+             | round(1) }} h this month so far.
 ```
 
 ---
@@ -494,7 +497,7 @@ automation:
   alias: EST — announce compliance drop
   trigger:
     - platform: state
-      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant
+      entity_id: binary_sensor.entity_state_tracker_living_room_thermostat_compliant_today
       to: "off"
   action:
     - service: tts.speak

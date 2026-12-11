@@ -227,10 +227,12 @@ _WS_URL = (
 def _ws_command(command: dict, timeout: int = 20):
     """Open a websocket, auth, send one command, return its result payload.
 
-    Returns the ``result`` field of the command reply, or None on failure.
+    Returns the reply payload (``success``/``result``/``error``). Fails closed
+    (G-14): raises when websocket-client is missing or no reply arrives, so a
+    "must be empty" check can't pass on a transport failure.
     """
     if not _WS_AVAILABLE:
-        return None
+        raise RuntimeError("websocket-client not installed")
     result_holder: dict = {}
     done = threading.Event()
 
@@ -253,33 +255,37 @@ def _ws_command(command: dict, timeout: int = 20):
     ws = _ws_lib.WebSocketApp(_WS_URL, on_message=on_message)
     t = threading.Thread(target=ws.run_forever, daemon=True)
     t.start()
-    done.wait(timeout)
+    got = done.wait(timeout)
     try:
         ws.close()
     except Exception:
         pass
+    if not got:
+        raise RuntimeError(f"no websocket reply to {command.get('type')}")
     return result_holder
+
+
+def _ws_ok(command: dict):
+    """``_ws_command`` result, raising unless the command succeeded (G-14)."""
+    res = _ws_command(command)
+    if not res.get("success"):
+        raise RuntimeError(f"{command.get('type')} failed: {res.get('error')}")
+    return res.get("result")
 
 
 def entity_registry_list() -> list[dict]:
     """Return the entity registry (websocket config/entity_registry/list)."""
-    res = _ws_command({"type": "config/entity_registry/list"})
-    if not res or not res.get("success"):
-        return []
-    return res.get("result") or []
+    return _ws_ok({"type": "config/entity_registry/list"}) or []
 
 
 def repair_issues() -> list[dict]:
     """Return active Repair issues (websocket repairs/list_issues)."""
-    res = _ws_command({"type": "repairs/list_issues"})
-    if not res or not res.get("success"):
-        return []
-    return (res.get("result") or {}).get("issues") or []
+    return (_ws_ok({"type": "repairs/list_issues"}) or {}).get("issues") or []
 
 
 def entity_registry_enable(entity_id: str) -> None:
     """Enable a disabled-by-default entity via the registry websocket."""
-    _ws_command(
+    _ws_ok(
         {
             "type": "config/entity_registry/update",
             "entity_id": entity_id,
@@ -300,13 +306,24 @@ def entity_registry_rename(entity_id: str, new_entity_id: str) -> dict:
 
 
 def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]:
-    """Subscribe to event_type, call trigger_fn() once subscribed, return payloads."""
+    """Subscribe to event_type, call trigger_fn() once subscribed, return payloads.
+
+    Fails closed (G-14): raises if websocket-client is missing, the subscribe is
+    never acknowledged, or trigger_fn raised, so an empty capture always means
+    "subscribed, triggered, nothing fired".
+    """
     if not _WS_AVAILABLE:
-        trigger_fn()
-        return []
+        raise RuntimeError("websocket-client not installed")
 
     captured: list[dict] = []
     msg_id = 7
+    status: dict = {}
+
+    def _run_trigger():
+        try:
+            trigger_fn()
+        except Exception as err:  # surfaced after the capture window
+            status["trigger_error"] = err
 
     def on_message(ws, raw):
         try:
@@ -322,10 +339,14 @@ def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]
                     {"id": msg_id, "type": "subscribe_events", "event_type": event_type}
                 )
             )
-        elif mtype == "result" and msg.get("id") == msg_id and msg.get("success"):
+        elif mtype == "result" and msg.get("id") == msg_id:
+            status["subscribed"] = bool(msg.get("success"))
+            if not status["subscribed"]:
+                status["error"] = msg.get("error")
+                return
             # Dispatch off-thread: a trigger that sleeps (EC6) must not block the
             # WS receive loop, or event frames arriving mid-trigger are dropped.
-            threading.Thread(target=trigger_fn, daemon=True).start()
+            threading.Thread(target=_run_trigger, daemon=True).start()
         elif mtype == "event":
             captured.append(msg.get("event", {}).get("data", {}))
 
@@ -337,6 +358,10 @@ def capture_events(event_type: str, trigger_fn, timeout: int = 30) -> list[dict]
         ws.close()
     except Exception:
         pass
+    if not status.get("subscribed"):
+        raise RuntimeError(f"subscribe {event_type} failed: {status.get('error')}")
+    if "trigger_error" in status:
+        raise status["trigger_error"]
     return captured
 
 
@@ -1304,7 +1329,7 @@ def ec13_coverage_gap():
     holds a *closed* day whose oldest key falls inside the window; a fresh
     tracker's ledger is empty (today's slice comes from the recorder), so
     data_start is unknown and coverage is correctly reported as 1.0 / no-gap
-    (the engine does not fabricate a gap from missing history — §8 _coverage()).
+    (the engine does not fabricate a gap from missing history — §7 _coverage()).
     We therefore assert the invariant that actually holds live: the fields exist,
     coverage ∈ [0,1], has_gap is boolean, and has_gap ⟺ (data_start known AND
     coverage < 1).
@@ -1354,9 +1379,16 @@ def ec13_coverage_gap():
 
 
 def ec14_dominant_hysteresis():
-    """EC14: two near-tied states → dominant doesn't flip on sub-margin noise."""
+    """EC14: a sub-margin raw lead does not flip the dominant (R10 hysteresis).
+
+    A custom 1h rolling frame makes the margin reachable live (1% of 3600s =
+    36s; on ``today`` it is ~864s). beta is held until it is the RAW leader by
+    ~10s, under the margin, so the dominant must stay alpha. With hysteresis
+    removed it flips to beta, so this check can fail (G-12). The precondition
+    check proves the near-tie was actually reached.
+    """
     print(
-        "\n=== EC14: dominant hysteresis — near-tie doesn't flip on noise ===",
+        "\n=== EC14: dominant hysteresis — sub-margin raw lead doesn't flip ===",
         flush=True,
     )
     eid = make_entity("hyst", "alpha")
@@ -1365,30 +1397,40 @@ def ec14_dominant_hysteresis():
         "all_states",
         frames={"today": True},
         min_state_duration=0,
+        custom_magnitude=1,
+        custom_unit="h",
     )
-    reg = wait_entities(entry, min_count=1)
-    today_bd = eid_for(entry, "today", M_BREAKDOWN, reg)
-    # Accrue alpha as dominant.
+    reg = wait_entities(entry, min_count=2)
+    bd_eid = eid_for(entry, "1h", M_BREAKDOWN, reg)
     ss(eid, "alpha")
-    time.sleep(12)  # keep alpha ahead
-    ss(eid, "beta")
-    dom0 = wait_for(lambda: gs(today_bd).get("state"), "alpha")
+    time.sleep(5)
+    dom0 = wait_for(lambda: gs(bd_eid).get("state"), "alpha")
     chk(
         "EC14 alpha is dominant initially",
         dom0,
         "alpha",
-        f"state={gs(today_bd).get('state')!r}",
+        f"state={gs(bd_eid).get('state')!r}",
     )
-    # Give beta a tiny sliver — below the 1% hysteresis margin — dominant must stay alpha.
+
+    def _secs():
+        return gs(bd_eid).get("attributes", {}).get("breakdown_seconds", {})
+
+    alpha_secs = float(_secs().get("alpha", 0))
     ss(eid, "beta")
-    time.sleep(1)  # sub-margin sliver relative to alpha's 12s
-    ss(eid, "alpha")
-    time.sleep(8)
-    dom1 = gs(today_bd).get("state")
-    bd = gs(today_bd).get("attributes", {}).get("breakdown_seconds", {})
+    time.sleep(alpha_secs + 10)  # beta leads by ~10s < 36s margin
+    api("POST", "/api/services/homeassistant/update_entity", {"entity_id": bd_eid})
+    time.sleep(2)
+    bd = _secs()
+    lead = float(bd.get("beta", 0)) - float(bd.get("alpha", 0))
     chk(
-        "EC14 dominant stays alpha through sub-margin beta sliver",
-        dom1,
+        "EC14 beta is the raw leader by less than the margin (near-tie reached)",
+        0 < lead < 36,
+        True,
+        f"breakdown={bd}",
+    )
+    chk(
+        "EC14 dominant stays alpha while beta's lead is sub-margin",
+        gs(bd_eid).get("state"),
         "alpha",
         f"breakdown={bd}",
     )
@@ -1579,16 +1621,72 @@ def ec12_restart_persistence():
 # ---------------------------------------------------------------------------
 
 
-def _kill_ha() -> None:
-    """Stop the running HA (SIGTERM via pkill) and wait for it to exit."""
+# cmdline pattern identifying the HA process. Env-overridable so the restart
+# helpers can be self-checked against a throwaway process (never a real HA).
+# Matches both launch forms: the devcontainer's ``.../bin/hass -c`` binary and
+# the relaunch helper's ``python -m homeassistant -c`` (pgrep -f is an ERE).
+HA_PROC_PATTERN = os.environ.get("EST_SMOKE_PROC_PATTERN", "hass -c|homeassistant -c")
+KILL_TIMEOUT = 30
+
+
+def _ha_pids() -> set[int]:
+    """PIDs whose cmdline matches HA_PROC_PATTERN. Raises if pgrep itself fails."""
     import subprocess
 
-    subprocess.run(["bash", "-c", "pkill -f 'homeassistant -c' || true"], check=False)
-    time.sleep(4)
+    r = subprocess.run(
+        ["pgrep", "-f", HA_PROC_PATTERN], capture_output=True, text=True, check=False
+    )
+    if r.returncode not in (0, 1):  # 0 = matches, 1 = none, else = error
+        raise RuntimeError(f"pgrep rc={r.returncode}: {r.stderr.strip()}")
+    return {int(p) for p in r.stdout.split()}
 
 
-def _launch_ha() -> bool:
-    """Relaunch HA in-place (detached) and poll the authenticated API until up."""
+def _api_refused() -> bool:
+    """True only when nothing accepts connections on BASE's host:port."""
+    import socket
+    import urllib.parse
+
+    u = urllib.parse.urlsplit(BASE)
+    try:
+        socket.create_connection((u.hostname, u.port or 80), timeout=3).close()
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def _kill_ha() -> set[int] | None:
+    """SIGTERM HA and PROVE it is gone, or return None (callers must FAIL the EC).
+
+    Gone = no process matches HA_PROC_PATTERN AND the API port refuses
+    connections, polled for up to KILL_TIMEOUT s (a fixed sleep let restart ECs
+    pass while the old HA was still running — G-11). On success returns the PIDs
+    that were killed so _launch_ha can require a genuinely new process.
+    """
+    import subprocess
+
+    try:
+        before = _ha_pids()
+        subprocess.run(["pkill", "-f", HA_PROC_PATTERN], check=False)
+        deadline = time.time() + KILL_TIMEOUT
+        while time.time() < deadline:
+            if not _ha_pids() and _api_refused():
+                return before
+            time.sleep(1)
+        note(f"_kill_ha: HA still up after {KILL_TIMEOUT}s (pids={_ha_pids()})")
+    except (OSError, RuntimeError) as err:
+        note(f"_kill_ha: cannot verify shutdown: {err}")
+    return None
+
+
+def _launch_ha(old_pids: frozenset[int] | set[int] = frozenset()) -> bool:
+    """Relaunch HA in-place (detached); True only once a NEW process serves the API.
+
+    ``old_pids`` are the PIDs _kill_ha reported killed: the API answering is not
+    enough on its own (the old HA could still be serving it), so we also require
+    a matching process that is not one of them and no old one left alive.
+    """
     import subprocess
 
     subprocess.Popen(
@@ -1618,7 +1716,16 @@ def _launch_ha() -> bool:
         # down for the first seconds after kill → connection refused; swallow it.
         try:
             st, _ = api_status("GET", "/api/")
-            if st == 200:
+            pids = _ha_pids()
+            # ...and core must be RUNNING, not STARTING: a tracker created while
+            # core starts subscribes only at start and misses the state changes
+            # the next EC makes right away (the EC35/EC49 restart-band flake).
+            if (
+                st == 200
+                and pids
+                and not (pids & set(old_pids))
+                and api("GET", "/api/config").get("state") == "RUNNING"
+            ):
                 return True
         except Exception:
             pass
@@ -1636,8 +1743,8 @@ def _restart_ha() -> bool:
     DOWN (between _kill_ha and _launch_ha) so a clean-shutdown flush can't clobber
     the edit.
     """
-    _kill_ha()
-    return _launch_ha()
+    old_pids = _kill_ha()
+    return old_pids is not None and _launch_ha(old_pids)
 
 
 def _wait_entry_loaded(entry_id: str, timeout: int = 300) -> bool:
@@ -3082,14 +3189,12 @@ def ec35_config_heal_rewrites_drifted_states():
     rewrites the stored state to the recorded spaced name. (The fresh-install heal
     path is also unit-covered by test_heal_fires_on_fresh_install_via_first_refresh.)
 
-    KNOWN FLAKE (harness, not product): in the restart BAND this can fail with the
-    stored state left at the underscore form. Suspected subscribe-at-start seed
-    race — if the state subscription attaches before the entity is back in the
-    state machine on relaunch, the seed leaves prev_state=None and the first
-    post-restart transition folds NOTHING, so the recorded name never reaches the
-    ledger for the heal to snap against. It is NOT a heal/backfill code bug (clean
-    main fails it in the same band; the durable-ledger pre-kill gate below passes).
-    Tracked as a separate harness fix — do not re-chase it as a product defect.
+    HARNESS RACE (fixed): run while HA was still STARTING (smoke launched right
+    after a manual relaunch, before EVENT_HOMEASSISTANT_STARTED), the new tracker
+    subscribes only at start, so the entity's "train station" -> "not_home" change
+    lands BEFORE the subscription and never reaches the ledger. The pre-kill gate
+    then timed out, was ignored, and the kill/relaunch healed nothing. So: wait
+    for core RUNNING before creating the tracker, and ASSERT the gate.
     """
     print(
         "\n=== EC35: config heal rewrites injected legacy drift on reload ===",
@@ -3104,6 +3209,13 @@ def ec35_config_heal_rewrites_drifted_states():
         return None
     spaced_state = "train station"
     underscore_state = "train_station"
+    # A tracker created while core is still STARTING subscribes only at start and
+    # misses the state changes below (see docstring) — wait for RUNNING first.
+    core = wait_for(
+        lambda: api("GET", "/api/config").get("state"), "RUNNING", timeout=300
+    )
+    if not chk("EC35 core RUNNING before creating the tracker", core, "RUNNING"):
+        return None
     # Entity records the SPACED form up front so it's the heal's snap target.
     eid = make_entity("healdrift", spaced_state)
     entry = create_tracker(
@@ -3140,11 +3252,19 @@ def ec35_config_heal_rewrites_drifted_states():
             states |= set(day_bucket or {})
         return states
 
-    wait_for(
+    persisted = wait_for(
         lambda: spaced_state in _ledger_persisted_states(),
         True,
         timeout=WAIT_FOR_TIMEOUT,
     )
+    chk(
+        "EC35 ledger persisted the recorded name before the kill",
+        persisted,
+        True,
+        f"ledger_states={sorted(_ledger_persisted_states())}",
+    )
+    if not persisted:
+        return entry
 
     def _stored_states():
         diag = api("GET", f"/api/diagnostics/config_entry/{entry}").get("data", {})
@@ -3174,13 +3294,19 @@ def ec35_config_heal_rewrites_drifted_states():
     # state already spaced, so the heal has nothing to do and the final assert
     # passes whether or not the heal works (false green). So: kill → inject →
     # RE-READ the file to prove the underscore survived onto disk → launch.
-    _kill_ha()
+    old_pids = _kill_ha()
+    # Only touch .storage once HA is PROVEN gone (process + port). Otherwise the
+    # still-running HA could clobber the edit and the heal assert would be a
+    # false green/red (G-11). Don't inject, don't relaunch: HA is still up.
+    chk("EC35 HA process gone and API refusing connections", old_pids is not None, True)
+    if old_pids is None:
+        return entry
     with open(store_path) as fh:
         doc = _json.load(fh)
     matches = [e for e in doc["data"]["entries"] if e["entry_id"] == entry]
     if not matches:
         chk("EC35 entry present in config store", False, True, f"entry={entry}")
-        _launch_ha()
+        _launch_ha(old_pids)
         return entry
     matches[0]["data"]["states"] = [underscore_state]
     with open(store_path, "w") as fh:
@@ -3205,8 +3331,8 @@ def ec35_config_heal_rewrites_drifted_states():
         True,
         f"disk_states={disk_states}",
     )
-    back = _launch_ha()
-    chk("EC35 HA came back after restart", back, True)
+    back = _launch_ha(old_pids)
+    chk("EC35 HA came back after restart (new process)", back, True)
     if not back or not injected_ok:
         return entry
     # Generous post-restart budget (entry load + first-refresh heal + flush can
@@ -4077,9 +4203,13 @@ def ec49_dominant_persists_across_restart():
     can't be forced live (no second-level control over which state leads by a
     sub-margin amount — the EC46/EC47 class), so the unit tests
     (test_dominant_hysteresis_survives_restart + its control) prove the flip is
-    prevented; EC49 guards the user-visible persistence symptom: diagnostics
-    exposes a dominant for the frame, and the SAME value is still there after a
-    restart (it was durably stored, not recomputed from nothing).
+    prevented. EC49 is only a symptom/wiring smoke: diagnostics exposes a
+    dominant before the restart and the same value after it. It can NOT detect
+    broken persistence (G-13): "on" is the unambiguous leader, and the first
+    post-restart tick rewrites ``last_dominant`` from a fresh compute before
+    diagnostics reads it, so a dropped ``last_dominant`` also passes. A live
+    near-tie can't survive the ~40s restart (the incumbent's rival keeps
+    accruing past the margin), so the unit tests above are the real proof.
 
     Heavy (restarts HA); runs in the restart group with EC12.
     """
@@ -4135,12 +4265,11 @@ def ec49_dominant_persists_across_restart():
     after = _ledger(entry)
     dom_after = after.get("last_dominant") or {}
     note(f"last_dominant after restart: {dom_after}")
-    # Every incumbent present before the restart must still be present, unchanged:
-    # the persisted dominant re-seeds the hysteresis prior so it cannot silently
-    # flip on the first post-restart tick.
+    # Same dominant after the restart. Symptom-level only: an unambiguous leader
+    # is recomputed identically even if persistence broke (see docstring, G-13).
     preserved = all(dom_after.get(f) == d for f, d in dom_before.items())
     chk(
-        "EC49 persisted dominant identical across restart (no silent flip)",
+        "EC49 dominant unchanged across restart (symptom only, not a persistence proof)",
         preserved,
         True,
         f"before={dom_before} after={dom_after}",
@@ -4159,7 +4288,7 @@ def ec50_no_phantom_dominant_edge_without_real_flip():
     window_start reset, which the live harness cannot force (no clock control, API
     won't backdate last_changed — EC46/EC47 class).
 
-    What EC50 DOES add over the mocked-_fire_frame_edges unit tests: it proves, on
+    What EC50 DOES add over the mocked-_frame_edges unit tests: it proves, on
     live HA over the real event bus, that an entity held in ONE state across
     several same-day refreshes (window_start unchanged) emits ZERO
     dominant_changed. That catches a regression the unit tests can't — e.g. the
@@ -4613,6 +4742,38 @@ def ec56_frame_label_attribute():
     return entry, eid
 
 
+def ec57_fresh_tracker_shows_live_state_without_a_write():
+    """EC57: a brand-new tracker shows the entity's live state within seconds,
+    with NO state write after creation.
+
+    The first coordinator refresh runs before the at-start seed, and a recorder
+    that has not committed the entity's first row yet makes that refresh compute an
+    empty window (breakdown ``unknown``). The refresh scheduled after the seed
+    fixes it within the 0.5 s debounce. EC52 used to pass only because its
+    ``ss(eid, ...)`` (different attributes) raised an attribute-only state_changed
+    that happened to trigger a refresh; this EC does not write, so it cannot lean
+    on that. Poll every second for 10 s: the 60 s poll cannot be what fixes it.
+    """
+    print(
+        "\n=== EC57: fresh tracker shows the live state, no write after creation ===",
+        flush=True,
+    )
+    eid = make_entity("freshlive", "alpha")
+    entry = create_tracker(eid, "all_states", frames={"today": True})
+    reg = wait_entities(entry, min_count=1)
+    bd = eid_for(entry, "today", M_BREAKDOWN, reg)
+    chk("EC57 today breakdown sensor exists", bd is not None, True)
+    if not bd:
+        return entry, eid
+    dom = wait_for(lambda: gs(bd).get("state"), "alpha", timeout=10, interval=1)
+    chk(
+        "EC57 breakdown shows the live state within 10 s (no attribute write)",
+        dom,
+        "alpha",
+    )
+    return entry, eid
+
+
 def main():
     print("=== Entity State Tracker smoke tests ===", flush=True)
     print(f"BASE={BASE}  FAST={FAST}  WS={_WS_AVAILABLE}  RUN={RUN}", flush=True)
@@ -4761,6 +4922,9 @@ def main():
 
         if ec_enabled(56):
             run_ec(ec56_frame_label_attribute)
+
+        if ec_enabled(57):
+            run_ec(ec57_fresh_tracker_shows_live_state_without_a_write)
 
         # EC12 last — it restarts HA.
         if ec_enabled(12):

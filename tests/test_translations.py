@@ -1,4 +1,4 @@
-"""Structural parity guard for the translation files (§11).
+"""Structural parity guard for the translation files (§12).
 
 Values are intentionally NOT compared (some technical terms stay English in a few
 locales), only the leaf-KEY sets:
@@ -129,11 +129,18 @@ def test_frame_labels_i18n_tables_complete() -> None:
     for loc, labels in m.FRAME_LABELS_I18N.items():
         assert set(labels) == _FRAMES, (loc, sorted(_FRAMES - set(labels)))
     assert set(m.CUSTOM_LABEL_I18N) == locales
+    from custom_components.entity_state_tracker.helpers import plural_category
+
     for loc, pack in m.CUSTOM_LABEL_I18N.items():
         assert "{n}" in pack["template"] and "{unit}" in pack["template"], loc
+        # Every category the locale's rule can return for a magnitude (rules are
+        # periodic mod 100, so 1..299 reaches them all) has a word per unit.
+        cats = {plural_category(loc, n) for n in range(1, 300)}
         for unit in ("m", "h", "d", "w"):
-            assert set(pack["units"][unit]) == {"one", "other"}, (loc, unit)
+            assert cats <= set(pack["units"][unit]), (loc, unit, cats)
             assert all(pack["units"][unit].values()), (loc, unit)
+            for tmpl in pack["tu"].get(unit, {}).values():
+                assert "{unit}" in tmpl, (loc, unit)
 
 
 def test_frame_labels_i18n_module_matches_generator() -> None:
@@ -155,21 +162,20 @@ def test_frame_labels_i18n_module_matches_generator() -> None:
     # parsed data, not byte-for-byte (the committed file is ruff-formatted).
     import ast
 
+    names = ("FRAME_LABELS_I18N", "CUSTOM_LABEL_I18N", "CUSTOM_NOTICE_I18N")
+
     def _tables(src: str) -> tuple:
         tree = ast.parse(src)
         ns: dict = {}
         for node in tree.body:
             if isinstance(node, ast.Assign):
                 name = node.targets[0]
-                if isinstance(name, ast.Name) and name.id in (
-                    "FRAME_LABELS_I18N",
-                    "CUSTOM_LABEL_I18N",
-                ):
+                if isinstance(name, ast.Name) and name.id in names:
                     ns[name.id] = ast.literal_eval(node.value)
             elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                if node.target.id in ("FRAME_LABELS_I18N", "CUSTOM_LABEL_I18N"):
+                if node.target.id in names:
                     ns[node.target.id] = ast.literal_eval(node.value)
-        return ns["FRAME_LABELS_I18N"], ns["CUSTOM_LABEL_I18N"]
+        return tuple(ns[n] for n in names)
 
     assert _tables(committed) == _tables(fresh), (
         "frame_labels_i18n.py is stale — regenerate with tools/gen_frame_labels_i18n.py"

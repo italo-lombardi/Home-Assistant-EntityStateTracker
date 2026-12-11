@@ -1,8 +1,8 @@
-"""Tests for the named automation triggers (§5.4).
+"""Tests for the named automation triggers (§11).
 
 Two surfaces:
 
-* ``_fire_frame_edges`` — the coordinator's per-frame verdict edge emitter. The
+* ``_frame_edges`` — the coordinator's per-frame verdict edge computation. The
   A/B/C suppression invariants (no edge when the frame is absent from prior, no
   dominant edge into/out of None, no compliance edge on an unknown verdict) are
   the whole point, so they get the most assertions.
@@ -40,6 +40,12 @@ from custom_components.entity_state_tracker.coordinator import (
 from custom_components.entity_state_tracker.models import FrameResult
 
 
+def _fire(coord, *args, **kwargs) -> None:
+    """Fire what ``_frame_edges`` returns, as ``_async_update_data`` does per tick."""
+    for event, payload in coord._frame_edges(*args, **kwargs):
+        coord.hass.bus.async_fire(event, payload)
+
+
 def _frame(dominant=None, compliance=None, pct=None, window_start=None) -> FrameResult:
     """Build a FrameResult carrying just the fields the edge emitter reads."""
     return FrameResult(
@@ -71,7 +77,7 @@ async def all_states_coord(
     return EntityStateTrackerCoordinator(hass, entry)
 
 
-# --- _fire_frame_edges: A/B/C invariants ---------------------------------
+# --- _frame_edges: A/B/C invariants ---------------------------------
 
 
 async def test_no_edge_when_frame_absent_from_prior(hass: HomeAssistant, coord) -> None:
@@ -80,7 +86,7 @@ async def test_no_edge_when_frame_absent_from_prior(hass: HomeAssistant, coord) 
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
 
-    coord._fire_frame_edges("today", None, _frame(dominant="alpha", compliance=90.0))
+    _fire(coord, "today", None, _frame(dominant="alpha", compliance=90.0))
     await hass.async_block_till_done()
 
     assert dom == [] and on == [] and off == []
@@ -95,7 +101,7 @@ async def test_dominant_changed_fires_on_flip(
 
     prior = _frame(dominant="alpha")
     new = _frame(dominant="beta", pct={"beta": 55.0})
-    coord._fire_frame_edges("today", prior, new)
+    _fire(coord, "today", prior, new)
     await hass.async_block_till_done()
 
     assert len(events) == 1
@@ -111,9 +117,7 @@ async def test_dominant_no_edge_when_unchanged(
     hass: HomeAssistant, all_states_coord
 ) -> None:
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
-    all_states_coord._fire_frame_edges(
-        "today", _frame(dominant="alpha"), _frame(dominant="alpha")
-    )
+    _fire(all_states_coord, "today", _frame(dominant="alpha"), _frame(dominant="alpha"))
     await hass.async_block_till_done()
     assert events == []
 
@@ -125,9 +129,9 @@ async def test_dominant_no_edge_into_or_out_of_none(
     coord = all_states_coord
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
     # prior had a value, new has none (no data this tick) — suppress.
-    coord._fire_frame_edges("today", _frame(dominant="alpha"), _frame(dominant=None))
+    _fire(coord, "today", _frame(dominant="alpha"), _frame(dominant=None))
     # prior had none, new gained one — also suppress (first real data isn't a flip).
-    coord._fire_frame_edges("today", _frame(dominant=None), _frame(dominant="alpha"))
+    _fire(coord, "today", _frame(dominant=None), _frame(dominant="alpha"))
     await hass.async_block_till_done()
     assert events == []
 
@@ -140,8 +144,11 @@ async def test_dominant_no_edge_in_specific_mode(hass: HomeAssistant, coord) -> 
     in all-states mode is suppressed here by the mode gate.
     """
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
-    coord._fire_frame_edges(
-        "today", _frame(dominant="alpha"), _frame(dominant="beta", pct={"beta": 55.0})
+    _fire(
+        coord,
+        "today",
+        _frame(dominant="alpha"),
+        _frame(dominant="beta", pct={"beta": 55.0}),
     )
     await hass.async_block_till_done()
     assert events == []
@@ -152,7 +159,7 @@ async def test_compliant_on_fires_on_cross_up(hass: HomeAssistant, coord) -> Non
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
 
-    coord._fire_frame_edges("today", _frame(compliance=70.0), _frame(compliance=85.0))
+    _fire(coord, "today", _frame(compliance=70.0), _frame(compliance=85.0))
     await hass.async_block_till_done()
 
     assert len(on) == 1 and off == []
@@ -165,7 +172,7 @@ async def test_compliant_on_fires_on_cross_up(hass: HomeAssistant, coord) -> Non
 async def test_compliant_off_fires_on_cross_down(hass: HomeAssistant, coord) -> None:
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
-    coord._fire_frame_edges("today", _frame(compliance=90.0), _frame(compliance=50.0))
+    _fire(coord, "today", _frame(compliance=90.0), _frame(compliance=50.0))
     await hass.async_block_till_done()
     assert off and not on
     assert off[0].data["compliant"] is False
@@ -176,9 +183,9 @@ async def test_compliant_no_edge_on_unknown_verdict(hass: HomeAssistant, coord) 
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
     # prior known-compliant, new unknown (N/A window) → no edge.
-    coord._fire_frame_edges("today", _frame(compliance=90.0), _frame(compliance=None))
+    _fire(coord, "today", _frame(compliance=90.0), _frame(compliance=None))
     # prior unknown, new known → no edge.
-    coord._fire_frame_edges("today", _frame(compliance=None), _frame(compliance=85.0))
+    _fire(coord, "today", _frame(compliance=None), _frame(compliance=85.0))
     await hass.async_block_till_done()
     assert on == [] and off == []
 
@@ -188,7 +195,7 @@ async def test_compliant_no_edge_when_stays_same_side(
 ) -> None:
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
-    coord._fire_frame_edges("today", _frame(compliance=85.0), _frame(compliance=95.0))
+    _fire(coord, "today", _frame(compliance=85.0), _frame(compliance=95.0))
     await hass.async_block_till_done()
     assert on == [] and off == []
 
@@ -202,12 +209,12 @@ async def test_no_compliant_edge_without_threshold(
     c = EntityStateTrackerCoordinator(hass, entry)
     assert c.target_threshold is None
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
-    c._fire_frame_edges("today", _frame(compliance=10.0), _frame(compliance=99.0))
+    _fire(c, "today", _frame(compliance=10.0), _frame(compliance=99.0))
     await hass.async_block_till_done()
     assert on == []
 
 
-# --- _fire_frame_edges: Invariant D (fresh-window settling-age gate) -------
+# --- _frame_edges: Invariant D (fresh-window settling-age gate) -------
 # Regression: a calendar frame resets its window at its local boundary (today at
 # midnight, week at Monday, month at the 1st, year at Jan 1). For the first poll(s)
 # after the reset the window is only seconds wide, so a transient state that
@@ -237,7 +244,7 @@ async def test_no_dominant_edge_in_fresh_calendar_window(
     ws = "2026-11-27T00:00:00+00:00"
     prior = _frame(dominant="off", window_start=ws)
     new = _frame(dominant="on", pct={"on": 93.57}, window_start=ws)
-    all_states_coord._fire_frame_edges("today", prior, new, window_settled=False)
+    _fire(all_states_coord, "today", prior, new, window_settled=False)
     await hass.async_block_till_done()
     assert events == []
 
@@ -262,7 +269,7 @@ async def test_fresh_window_phantom_would_fire_when_settled_documents_the_bug(
     ws = "2026-11-27T00:00:00+00:00"
     prior = _frame(dominant="off", window_start=ws)
     new = _frame(dominant="on", pct={"on": 93.57}, window_start=ws)
-    all_states_coord._fire_frame_edges("today", prior, new, window_settled=True)
+    _fire(all_states_coord, "today", prior, new, window_settled=True)
     await hass.async_block_till_done()
     assert len(events) == 1
     assert events[0].data["dominant"] == "on"
@@ -275,7 +282,8 @@ async def test_no_compliant_edge_in_fresh_calendar_window(
     """A compliance verdict flip in a just-reset (unsettled) window is suppressed."""
     on = async_capture_events(hass, EVENT_COMPLIANT_ON)
     off = async_capture_events(hass, EVENT_COMPLIANT_OFF)
-    coord._fire_frame_edges(
+    _fire(
+        coord,
         "today",
         _frame(compliance=50.0),
         _frame(compliance=95.0),
@@ -293,7 +301,8 @@ async def test_dominant_edge_held_state_across_reset_no_fire(
     (the balcony-camera case: on across midnight, no transition, no edge).
     """
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
-    all_states_coord._fire_frame_edges(
+    _fire(
+        all_states_coord,
         "today",
         _frame(dominant="on"),
         _frame(dominant="on", pct={"on": 100.0}),
@@ -313,7 +322,8 @@ async def test_dominant_edge_fires_in_settled_calendar_window(
     """
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
     ws = "2026-11-27T00:00:00+00:00"
-    all_states_coord._fire_frame_edges(
+    _fire(
+        all_states_coord,
         "today",
         _frame(dominant="a", window_start=ws),
         _frame(dominant="b", pct={"b": 60.0}, window_start=ws),
@@ -338,7 +348,8 @@ async def test_no_dominant_edge_on_closed_frame_roll(
     must suppress it. Guards against the closed-frame disjoint-window phantom.
     """
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
-    all_states_coord._fire_frame_edges(
+    _fire(
+        all_states_coord,
         "yesterday",
         _frame(dominant="off", window_start="2026-11-25T00:00:00+00:00"),
         _frame(
@@ -359,7 +370,8 @@ async def test_rolling_frame_edge_fires_despite_unsettled_flag(
     window, so its dominant is continuous and genuine flips must surface).
     """
     events = async_capture_events(hass, EVENT_DOMINANT_CHANGED)
-    all_states_coord._fire_frame_edges(
+    _fire(
+        all_states_coord,
         "7d",
         _frame(dominant="off"),
         _frame(dominant="on", pct={"on": 51.0}),
@@ -497,3 +509,27 @@ async def test_attached_trigger_blank_scope_fires_for_any(hass: HomeAssistant) -
     assert len(fired) == 2  # neither entry nor frame filtered
 
     unsub()
+
+
+async def test_validate_config_blank_entry_id_means_unscoped(
+    hass: HomeAssistant,
+) -> None:
+    """P-17: a blank config_entry_id (editor cleared the field) is "no scope", not
+    a dead reference to reject."""
+    out = await trigger_mod._NewStateTrigger.async_validate_config(
+        hass, {CONF_OPTIONS: {CONF_CONFIG_ENTRY_ID: ""}}
+    )
+    assert out[CONF_OPTIONS][CONF_CONFIG_ENTRY_ID] == ""
+
+
+def test_frame_selector_accepts_custom_keys() -> None:
+    """F-09: the editor's frame dropdown must allow a typed custom-frame key."""
+    import pathlib
+
+    import yaml
+
+    path = pathlib.Path(trigger_mod.__file__).with_name("triggers.yaml")
+    doc = yaml.safe_load(path.read_text())
+    for name in ("dominant_changed", "compliant_on", "compliant_off"):
+        sel = doc[name]["fields"]["frame"]["selector"]["select"]
+        assert sel["custom_value"] is True, name

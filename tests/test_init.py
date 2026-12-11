@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -157,6 +158,79 @@ async def test_unload_last_entry_removes_card_key(
     assert _CARD_INSTALLED_KEY not in hass.data[DOMAIN]
 
 
+async def test_unload_runs_coordinator_shutdown_once(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """F-61: the base coordinator registers shutdown itself; no second call."""
+    from custom_components.entity_state_tracker.coordinator import (
+        EntityStateTrackerCoordinator,
+    )
+
+    specific_config_entry.add_to_hass(hass)
+    shutdown = AsyncMock()
+    with (
+        patch.object(EntityStateTrackerCoordinator, "async_shutdown", shutdown),
+        patch(
+            "custom_components.entity_state_tracker._async_install_card",
+            new=AsyncMock(),
+        ),
+        patch.object(
+            hass.config_entries, "async_forward_entry_setups", new=AsyncMock()
+        ),
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            new=AsyncMock(return_value=True),
+        ),
+        # shutdown is mocked, so nothing would cancel the at-start refresh timer
+        patch.object(Debouncer, "async_schedule_call"),
+    ):
+        await hass.config_entries.async_setup(specific_config_entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.config_entries.async_unload(specific_config_entry.entry_id)
+
+    shutdown.assert_awaited_once()
+
+
+async def test_unload_last_entry_clears_recorder_off_issue(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """G-01: the domain-wide recorder_off issue + flag go with the last tracker."""
+    from homeassistant.helpers import issue_registry as ir
+
+    specific_config_entry.add_to_hass(hass)
+    specific_config_entry.mock_state(hass, ConfigEntryState.LOADED)
+    other = MockConfigEntry(domain=DOMAIN, entry_id="other_tracker")
+    other.add_to_hass(hass)
+    other.mock_state(hass, ConfigEntryState.LOADED)
+    hass.data.setdefault(DOMAIN, {})
+
+    hass.data[DOMAIN]["recorder_off"] = True
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        "recorder_off",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="recorder_off",
+    )
+    registry = ir.async_get(hass)
+
+    with patch.object(
+        hass.config_entries, "async_unload_platforms", new=AsyncMock(return_value=True)
+    ):
+        # Another tracker still loaded: the issue stays.
+        await async_unload_entry(hass, other)
+        assert registry.async_get_issue(DOMAIN, "recorder_off") is not None
+        assert hass.data[DOMAIN]["recorder_off"] is True
+        other.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+        await async_unload_entry(hass, specific_config_entry)
+
+    assert registry.async_get_issue(DOMAIN, "recorder_off") is None
+    assert "recorder_off" not in hass.data[DOMAIN]
+
+
 async def test_unload_entry_clears_frame_fail_issue(
     hass: HomeAssistant, specific_config_entry: MockConfigEntry
 ) -> None:
@@ -281,6 +355,87 @@ async def test_remove_entry_deletes_ledger_file(
     MockStore.return_value.remove.assert_awaited_once()
 
 
+def _storage_resources(items):
+    from homeassistant.components.lovelace.resources import (
+        ResourceStorageCollection,
+    )
+
+    resources = MagicMock(spec=ResourceStorageCollection)
+    resources.loaded = False
+    resources.async_load = AsyncMock()
+    resources.async_items.return_value = items
+    resources.async_delete_item = AsyncMock()
+    return resources
+
+
+async def test_remove_last_entry_removes_auto_added_resource(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """P-11: the last removal deletes only our exact auto-added resource URL."""
+    resources = _storage_resources(
+        [
+            {"id": "ours", "url": f"{CARD_URL}?automatically-added&0.3.0-abcd1234"},
+            {"id": "manual", "url": f"{CARD_URL}?0.3.0"},
+            {"id": "other", "url": "/local/other-card.js?automatically-added&1"},
+        ]
+    )
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_load.assert_awaited_once()
+    resources.async_delete_item.assert_awaited_once_with("ours")
+
+
+async def test_remove_entry_keeps_resource_while_others_remain(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """Another tracker still uses the card: the resource stays."""
+    MockConfigEntry(domain=DOMAIN, entry_id="still_here").add_to_hass(hass)
+    resources = _storage_resources(
+        [{"id": "ours", "url": f"{CARD_URL}?automatically-added&1"}]
+    )
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_delete_item.assert_not_called()
+
+
+async def test_remove_last_entry_yaml_mode_untouched(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry
+) -> None:
+    """YAML-mode (or absent) resources are never touched."""
+    resources = MagicMock()  # not a ResourceStorageCollection
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_items.assert_not_called()
+
+
+async def test_remove_last_entry_resource_failure_is_logged(
+    hass: HomeAssistant, specific_config_entry: MockConfigEntry, caplog
+) -> None:
+    """A loaded collection that fails to delete only logs a warning."""
+    resources = _storage_resources(
+        [{"id": "ours", "url": f"{CARD_URL}?automatically-added&1"}]
+    )
+    resources.loaded = True
+    resources.async_delete_item = AsyncMock(side_effect=RuntimeError("boom"))
+    hass.data["lovelace"] = MagicMock()
+    hass.data["lovelace"].resources = resources
+
+    with caplog.at_level(logging.WARNING):
+        await async_remove_entry(hass, specific_config_entry)
+
+    resources.async_load.assert_not_called()
+    assert "Could not remove Lovelace resource" in caplog.text
+
+
 # --------------------------------------------------------------------------- #
 # _async_purge_orphaned_storage
 # --------------------------------------------------------------------------- #
@@ -298,6 +453,27 @@ async def test_purge_orphaned_storage_deletes_unknown_file(
     with patch.object(hass.config, "path", return_value=str(tmp_path / ".storage")):
         await _async_purge_orphaned_storage(hass)
 
+    assert not orphan.exists()
+
+
+async def test_purge_orphaned_storage_keeps_quarantine_and_backup_files(
+    hass: HomeAssistant, tmp_path
+) -> None:
+    """HA's .corrupt.<ts> quarantine and a user .bak copy are never purged (F-01)."""
+    storage_dir = tmp_path / ".storage"
+    storage_dir.mkdir()
+    kept = [
+        storage_dir / "entity_state_tracker.deadbeef.corrupt.2026-12-08T20:15:14+00:00",
+        storage_dir / "entity_state_tracker.deadbeef.bak",
+    ]
+    orphan = storage_dir / "entity_state_tracker.deadbeef"
+    for p in (*kept, orphan):
+        p.write_text("{}")
+
+    with patch.object(hass.config, "path", return_value=str(storage_dir)):
+        await _async_purge_orphaned_storage(hass)
+
+    assert all(p.exists() for p in kept)
     assert not orphan.exists()
 
 
@@ -438,6 +614,30 @@ async def test_disable_orphaned_reenables_on_frame_return(hass: HomeAssistant) -
     disable_orphaned_entities(hass, entry, "sensor", {uid})
 
     assert registry.async_get(ent.entity_id).disabled_by is None
+
+
+async def test_disable_orphaned_respects_pref_disable_new_entities(
+    hass: HomeAssistant,
+) -> None:
+    """G-04: HA's own pref-disabled new entities are not re-enabled."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.entity_state_tracker.helpers import unique_id
+
+    entry = MockConfigEntry(domain=DOMAIN, pref_disable_new_entities=True)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    uid = unique_id(entry.entry_id, "month", "duration")
+    # HA core registers it disabled_by=INTEGRATION because of the preference.
+    ent = registry.async_get_or_create("sensor", DOMAIN, uid, config_entry=entry)
+    assert ent.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+
+    disable_orphaned_entities(hass, entry, "sensor", {uid})
+
+    assert (
+        registry.async_get(ent.entity_id).disabled_by
+        == er.RegistryEntryDisabler.INTEGRATION
+    )
 
 
 async def test_disable_orphaned_noop_on_unchanged(hass: HomeAssistant) -> None:
@@ -583,8 +783,8 @@ async def test_install_card_warns_and_pops_when_js_missing(
     assert _CARD_INSTALLED_KEY not in hass.data[DOMAIN]
 
 
-async def test_install_card_registers_static_path(hass: HomeAssistant) -> None:
-    """Happy path registers the static path and the Lovelace resource."""
+async def test_install_card_registers_resource(hass: HomeAssistant) -> None:
+    """Happy path registers the Lovelace resource; the route is async_setup's."""
     hass.data.setdefault(DOMAIN, {})
     mock_http = MagicMock()
     mock_http.async_register_static_paths = AsyncMock()
@@ -603,36 +803,46 @@ async def test_install_card_registers_static_path(hass: HomeAssistant) -> None:
     ):
         await _async_install_card(hass)
 
-    mock_http.async_register_static_paths.assert_awaited_once()
+    mock_http.async_register_static_paths.assert_not_called()
     mock_register.assert_awaited_once()
     assert hass.data[DOMAIN][_CARD_INSTALLED_KEY] == "1.0.0"
 
 
-async def test_install_card_static_path_already_registered(hass: HomeAssistant) -> None:
-    """A duplicate static-path registration is swallowed (debug log)."""
-    hass.data.setdefault(DOMAIN, {})
+async def test_async_setup_serves_card_without_entries(hass: HomeAssistant) -> None:
+    """G-07: the card route exists from integration load, with zero entries.
+
+    The Lovelace resource persists across restarts, so registering the route
+    only after a successful first refresh 404s the card while entries retry.
+    """
     mock_http = MagicMock()
-    mock_http.async_register_static_paths = AsyncMock(
-        side_effect=RuntimeError("already registered")
-    )
+    mock_http.async_register_static_paths = AsyncMock()
     hass.http = mock_http
 
-    with (
-        patch(
-            "custom_components.entity_state_tracker._get_version",
-            return_value="1.0.0",
-        ),
-        patch("pathlib.Path.exists", return_value=True),
-        patch(
-            "custom_components.entity_state_tracker._async_register_lovelace_resource",
-            new=AsyncMock(),
-        ) as mock_register,
-    ):
-        await _async_install_card(hass)
+    assert await async_setup(hass, {})
 
-    # Static-path failure is non-fatal; resource registration still runs.
-    mock_register.assert_awaited_once()
-    assert hass.data[DOMAIN][_CARD_INSTALLED_KEY] == "1.0.0"
+    (configs,) = mock_http.async_register_static_paths.await_args.args
+    assert [c.url_path for c in configs] == [CARD_URL]
+    assert configs[0].path.endswith(f"frontend/{CARD_FILENAME}")
+
+
+async def test_async_setup_survives_static_path_failure(
+    hass: HomeAssistant, caplog
+) -> None:
+    """A static-path failure is logged, never fails the integration."""
+    mock_http = MagicMock()
+    mock_http.async_register_static_paths = AsyncMock(side_effect=RuntimeError("x"))
+    hass.http = mock_http
+
+    with caplog.at_level(logging.WARNING):
+        assert await async_setup(hass, {})
+
+    assert "Could not serve card" in caplog.text
+
+
+async def test_async_setup_without_http(hass: HomeAssistant) -> None:
+    """http is only an after_dependency; its absence is tolerated."""
+    hass.http = None
+    assert await async_setup(hass, {})
 
 
 async def test_install_card_pops_key_on_register_failure(

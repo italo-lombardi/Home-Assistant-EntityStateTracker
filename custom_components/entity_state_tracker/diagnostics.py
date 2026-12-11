@@ -1,10 +1,11 @@
-"""Diagnostics support for Entity State Tracker (§9).
+"""Diagnostics support for Entity State Tracker (§11).
 
 Dumps the config entry, a per-frame summary of the coordinator's last computed
 output, aggregate ledger stats (day span + per-state second/count totals), and
-the store's disk-read counter. Nothing here is sensitive (entity ids and state
-names only), so ``TO_REDACT`` is empty — kept for shape parity with the sibling
-repos and as the obvious hook if a future field ever needs redaction.
+the store's disk-read counter. For a ``person``/``device_tracker`` source the
+state names are zone names, so state names, the current state and since-when,
+per-state seconds/counts and the entry title are redacted (F-19): together they
+are a location history. Other sources dump in full.
 """
 
 from __future__ import annotations
@@ -15,11 +16,30 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import CONF_STATES, CONF_TARGET, DOMAIN
 from .coordinator import EntityStateTrackerCoordinator
 from .models import TrackerLedger
+from .sensor import _ZONE_STATE_DOMAINS
 
-TO_REDACT: set[str] = set()
+# Every key whose value holds a state (zone) name, a per-state figure, or when
+# the current state began. Applied only to zone-state sources. ``states`` also
+# hides the frames' state count; ponytail: harmless loss, keys are matched
+# anywhere by async_redact_data.
+TO_REDACT_LOCATION = {
+    "title",
+    CONF_STATES,
+    CONF_TARGET,
+    "tracked_states",
+    "target_states",
+    "dominant",
+    "breakdown_seconds",
+    "last_state",
+    "last_changed_ts",
+    "last_dominant",
+    "last_dominant_window",
+    "per_state_seconds",
+    "per_state_count",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -53,7 +73,9 @@ async def async_get_config_entry_diagnostics(
             "ledger": _ledger_stats(coordinator),
             "store": {"disk_read_count": coordinator.store.disk_read_count},
         },
-        TO_REDACT,
+        TO_REDACT_LOCATION
+        if coordinator.entity_id.split(".")[0] in _ZONE_STATE_DOMAINS
+        else set(),
     )
 
 
@@ -111,6 +133,7 @@ def _ledger_stats(coordinator: EntityStateTrackerCoordinator) -> dict[str, Any]:
         "last_changed_ts": ledger.last_changed_ts,
         "last_updated_day": ledger.last_updated_day,
         "last_dominant": dict(ledger.last_dominant),
+        "last_dominant_window": dict(ledger.last_dominant_window),
         "per_state_seconds": per_state_secs,
         "per_state_count": per_state_count,
     }

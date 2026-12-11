@@ -302,8 +302,8 @@ test("frameLabelOf: backend frame_label attribute WINS over English fallback", (
     "Ultime 24 ore"
   );
   assert.equal(
-    frameLabelOf("12h", { frame_label: "Ultimi 12 ore" }),
-    "Ultimi 12 ore"
+    frameLabelOf("12h", { frame_label: "Ultime 12 ore" }),
+    "Ultime 12 ore"
   );
   // Absent / empty attribute → English fallback.
   assert.equal(frameLabelOf("24h", {}), "Last 24 hours");
@@ -337,4 +337,50 @@ test("selectedFrames: keeps custom keys (not an allowlist), ordered", () => {
   // Legacy single-frame string + empty.
   assert.deepEqual(selectedFrames({ frame: "3d" }), ["3d"]);
   assert.deepEqual(selectedFrames({}), []);
+});
+
+// --------------------------------------------------------------------------
+// F-40: "since <date>" uses the server time zone, not the browser's
+// --------------------------------------------------------------------------
+
+import { fmtDate } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+const SERVER_MIDNIGHT = "2026-03-01T00:00:00+01:00"; // Mar 1 in Europe/Rome
+
+test("fmtDate: server-local midnight renders as that day in the server zone", () => {
+  // In a UTC-5 browser this instant is Feb 28; the server zone keeps Mar 1.
+  assert.match(fmtDate(SERVER_MIDNIGHT, "Europe/Rome"), /1/);
+  assert.doesNotMatch(fmtDate(SERVER_MIDNIGHT, "Europe/Rome"), /28/);
+  assert.match(fmtDate(SERVER_MIDNIGHT, "America/New_York"), /28/);
+});
+
+test("fmtDate: unknown zone falls back instead of throwing; empty/invalid input", () => {
+  assert.equal(typeof fmtDate(SERVER_MIDNIGHT, "Not/AZone"), "string");
+  assert.equal(fmtDate("", "UTC"), "");
+  assert.equal(fmtDate("garbage", "UTC"), "garbage");
+});
+
+// --------------------------------------------------------------------------
+// P-12: fmtDuration picks the unit after rounding
+// --------------------------------------------------------------------------
+
+import { fmtDuration } from "../../custom_components/entity_state_tracker/frontend/entity-state-tracker-card.js";
+
+test("fmtDuration: rounding never crosses a unit boundary (P-12)", () => {
+  assert.equal(fmtDuration(3599), "1.0 h"); // was "60 min"
+  assert.equal(fmtDuration(3569), "59 min");
+  assert.equal(fmtDuration(86399), "1.0 d"); // was "24.0 h"
+  assert.equal(fmtDuration(86039), "23.9 h");
+  assert.equal(fmtDuration(59.6), "1.0 min"); // rounds to 60 s
+  assert.equal(fmtDuration(59.4), "59 s");
+  assert.equal(fmtDuration(90), "1.5 min");
+  assert.equal(fmtDuration(null), "—");
+  assert.equal(fmtDuration(-5), "0 s");
+});
+
+test("selectedFrames: a single `frames: today` string counts as one frame (P-13)", () => {
+  assert.deepEqual(selectedFrames({ frames: "today" }), ["today"]);
+  assert.deepEqual(selectedFrames({ frames: "12h", frame: "today" }), ["12h"]);
+  // An explicit empty list still means all frames and ignores legacy `frame`.
+  assert.deepEqual(selectedFrames({ frames: [], frame: "today" }), []);
 });

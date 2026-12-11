@@ -88,8 +88,9 @@ is deleted at the end unless `EST_SMOKE_KEEP=1`.
 
 `websocket-client` (present in a standard HA environment) is required for the
 entity-registry discovery, the `entity_state_tracker_new_state` event capture
-(EC6) and the Lovelace-resource check (EC15). If it is absent, discovery-dependent
-ECs cannot run.
+(EC6) and the Lovelace-resource check (EC15). The websocket helpers fail closed:
+if it is absent, or a command or subscribe fails, the EC that needs it fails
+instead of passing on an empty result.
 
 ## What is covered
 

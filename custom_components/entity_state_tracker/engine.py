@@ -5,20 +5,20 @@ is threaded in solely for the recorder query and the local time zone; every
 other input is an explicit argument so each function is unit-testable in
 isolation (the R1/R3/R4/R6/R7/R8/R9/R10 guards hit these directly).
 
-Design invariants (see ENTITYSTATETRACKER_PLAN.md §6):
+Design invariants (see BEHAVIOR_REFERENCE.md §4):
 
 * **One boundary source.** :func:`resolve_frame_bounds` is the *only* place a
   frame window is turned into ``(start_utc, end_utc)``. The fold-split and the
   today-slice-start both resolve through it, which is what closes the
-  UTC-vs-local seam (§6.3, guards R3).
+  UTC-vs-local seam (§4, guards R3).
 * **Real elapsed seconds everywhere.** Durations are wall-clock deltas between
   ``datetime`` instants, never ``86400`` or a count of calendar days, so a
-  23h/25h DST day is accounted for correctly (§6.3, guards R1).
+  23h/25h DST day is accounted for correctly (§4, guards R1).
 * **``unavailable``/``unknown``/``none`` are ordinary state names.** No
-  coalescing, no "offline" bucket — a single wall-clock denominator (§5.2).
+  coalescing, no "offline" bucket — a single wall-clock denominator (§4).
 * **Glitch filter merges into the PRECEDING block.** A contiguous block shorter
   than ``min_state_duration`` is absorbed by the state that preceded it and is
-  dropped from *both* ``secs`` and ``count`` (§6.5, guards R6).
+  dropped from *both* ``secs`` and ``count`` (§4, guards R6).
 """
 
 from __future__ import annotations
@@ -29,13 +29,13 @@ import logging
 from homeassistant.core import HomeAssistant, State
 
 from .const import DOMINANT_HYSTERESIS_PCT, FRAMES, LEDGER_MAX_DAYS
-from .helpers import parse_custom_frame, resolve_wanted
+from .helpers import is_rolling_frame, parse_custom_frame, resolve_wanted
 from .models import FrameResult
 
 _LOGGER = logging.getLogger(__name__)
 
 # Prune margin (days) added below the oldest enabled-frame start before the
-# LEDGER_MAX_DAYS cap applies (§6.2).
+# LEDGER_MAX_DAYS cap applies (§4).
 _PRUNE_MARGIN_DAYS = 2
 
 # Tolerance (seconds) below which a breakdown that exceeds the window is treated
@@ -161,7 +161,7 @@ def split_visit_across_days(
     Returns ``[(local_day_iso, secs), ...]`` where each ``secs`` is the *real*
     elapsed wall-clock time attributed to that local day (DST-safe — a fold that
     straddles a spring-forward yields 23h for that day, not 24h). The caller
-    attributes ``count`` once, on the *start* day only (§6.2).
+    attributes ``count`` once, on the *start* day only (§4).
 
     An empty or reversed interval yields ``[]``.
     """
@@ -198,14 +198,16 @@ def accumulate_blocks(
     ``include_start_time_state=True`` — its first element is the state in force
     at ``window_start``. Returns ``{state: {"secs": float, "count": int}}``.
 
-    Rules (§6.5, guards R6):
+    Rules (§4, guards R6):
 
     * Each maximal run of one state name is a block; ``secs`` is its real
       elapsed duration clamped to ``[window_start, min(window_end, now)]``.
     * A block shorter than ``min_state_duration`` is a *glitch*: its time is
       re-attributed to the **preceding** block's state (carry-forward) and it
       is dropped from both ``secs`` and ``count``. A leading glitch (no
-      predecessor) is dropped outright — its time is unattributable.
+      predecessor) is dropped outright — its time is unattributable. The leading
+      *continuation* block (a visit that began before the window) is exempt: its
+      clamped slice is not the visit's length, so it is never a glitch.
     * The trailing open block extends to ``min(window_end, now)``.
     * ``Σ(secs)`` equals the covered wall-clock of the window (modulo any
       unattributable leading-glitch time).
@@ -213,10 +215,10 @@ def accumulate_blocks(
     ``count`` is the number of *qualifying* entries into each state within the
     window (a block that survives the glitch filter increments its state's
     count by one) — EXCEPT the leading in-force block. When
-    ``states_list[0].last_changed < window_start`` the recorder's synthetic
+    ``states_list[0].last_changed <= window_start`` the recorder's synthetic
     ``include_start_time_state`` row describes a visit that *began before this
     window*: it is a continuation, already counted in the ledger day it began
-    (§6.2, guards R1). It contributes ``secs`` but ``count == 0``, so the
+    (§4, guards R1). It contributes ``secs`` but ``count == 0``, so the
     ledger-day-before + today-slice seam does not double-count one continuous
     visit that straddles midnight. This mirrors the live-fold path, which counts
     a visit once on its start day only.
@@ -226,11 +228,19 @@ def accumulate_blocks(
     if measure_end <= window_start or not states_list:
         return result
 
-    # The recorder's first row is the state in force AT window_start; if its
-    # own ``last_changed`` predates the window, the leading block is a
-    # continuation of a pre-window visit and must not be counted as a fresh
-    # entry (it's already counted on its true start day).
-    leading_is_continuation = states_list[0].last_changed < window_start
+    # The recorder's first row is the state in force AT window_start; if it
+    # began at or before the window start the leading block is a continuation of
+    # a pre-window visit and must not be counted as a fresh entry (it's already
+    # counted on its true start day). ``<=`` not ``<``: the real recorder's
+    # synthetic include-start-time row carries ``last_changed == window_start``
+    # (its timestamps are literal 0 → LazyState falls back to the query start),
+    # so a strict ``<`` never matched and every window re-counted a held visit
+    # (P-01). A real row can't sit exactly at window_start (the recorder filters
+    # ``last_updated > start``), so ``<=`` loses no genuine entry.
+    # ponytail: a visit that began before the ledger/recorder history existed
+    # (fresh install, entity already held) is a continuation in every window and
+    # is never counted — no day owns its start. Counts heal forward only.
+    leading_is_continuation = states_list[0].last_changed <= window_start
 
     # Build (state, block_start, block_end, counts) quads clamped to the window,
     # collapsing consecutive same-state rows into one contiguous block. The
@@ -263,7 +273,12 @@ def accumulate_blocks(
     filtered: list[tuple[str, float, bool]] = []
     for name, b_start, b_end, counts in raw:
         secs = (b_end - b_start).total_seconds()
-        is_glitch = min_state_duration > 0 and secs < min_state_duration
+        # The leading continuation (``counts`` False) is never a glitch: its
+        # in-window slice is clamped to the window and says nothing about the
+        # visit's real length (it began earlier). The live fold judges the whole
+        # visit, so judging the clamped slice here dropped real time and made
+        # recorder- and ledger-built buckets disagree (F-06).
+        is_glitch = counts and min_state_duration > 0 and secs < min_state_duration
         if is_glitch and filtered:
             # Merge glitch time into the preceding surviving block.
             prev_name, prev_secs, prev_counts = filtered[-1]
@@ -289,7 +304,7 @@ def accumulate_blocks(
 
 
 def carry_forward_states(states_list: StatesList) -> StatesList:
-    """Normalise a recorder result for HA-down-gap carry-forward (§8, guards R4).
+    """Normalise a recorder result for HA-down-gap carry-forward (§4, guards R4).
 
     Across an HA-down gap the recorder holds no rows, so the last-known state is
     implicitly carried forward — matching ``history_stats`` and the recorder's
@@ -328,7 +343,7 @@ async def query_recorder(
     Uses ``state_changes_during_period(include_start_time_state=True,
     no_attributes=True)`` on the recorder executor. Returns the entity's state
     list (possibly empty), or ``None`` when the recorder is unavailable so the
-    caller can fall back to live-only accumulation (§15).
+    caller can fall back to live-only accumulation (§9).
 
     Recorder-absent detection (verified against HA core): ``get_instance`` reads
     ``hass.data[DATA_INSTANCE]`` through an ``lru_cache`` and *raises* ``KeyError``
@@ -466,9 +481,9 @@ def compute_frame(
     and derived metrics.
 
     Percent denominator is ``(end_utc − start_utc)`` in real seconds, never
-    ``86400`` (§6.3, guards R1). ``dominant`` flips from ``prior_dominant`` only
+    ``86400`` (§4, guards R1). ``dominant`` flips from ``prior_dominant`` only
     when a new leader exceeds it by more than ``DOMINANT_HYSTERESIS_PCT`` of the
-    window (§6.6, guards R10). ``avg_duration`` is ``round(secs / count, 1)``
+    window (§4, guards R10). ``avg_duration`` is ``round(secs / count, 1)``
     (``None`` at ``count == 0``). ``breakdown_pct`` is 2-dp with a nonzero-slice sentinel
     (a state holding real time never renders as ``0.0`` — see :func:`_pct`); it
     additionally carries an ``"unaccounted"`` key (the remainder as a percent,
@@ -496,23 +511,20 @@ def compute_frame(
     frame_upper_local_day = end_utc.astimezone(tz).date().isoformat()
     upper_local_day = ledger_upper_local_day or frame_upper_local_day
 
-    # Far-edge guard: a true-rolling frame (24h/7d/30d/365d) starts MID-DAY, so
-    # its window_start_local_day is a PARTIAL day. If the recorder reaches that
-    # day it owns the slice (upper == window_start day → already excluded). But
-    # when the window exceeds recorder retention (365d always; 30d if keep_days <
-    # 30) the floor sits inside the window and that mid-day start day would be
-    # summed as a WHOLE 86400 ledger bucket — a one-directional far-edge
-    # over-count (mirror of the last_week seam). Detect a non-midnight start and
-    # drop its partial day from the ledger (bounded UNDER, never over).
+    # Far-edge guard: a true-rolling frame (24h/7d/30d/365d/custom) starts
+    # MID-DAY, so its window_start_local_day is a PARTIAL day. If the recorder
+    # reaches that day it owns the slice (upper == window_start day → already
+    # excluded). But when the window exceeds recorder retention (365d always; 30d
+    # if keep_days < 30) the floor sits inside the window and that mid-day start
+    # day would be summed as a WHOLE 86400 ledger bucket — a one-directional
+    # far-edge over-count (mirror of the last_week seam). Drop its partial day
+    # from the ledger (bounded UNDER, never over). Gated on the frame KIND, not
+    # on the start's wall-clock: calendar frames always start on their day's
+    # first instant, and in a zone whose clocks skip 00:00 that instant reads
+    # 01:00 (F-07). A rolling start that IS the day's first instant is whole.
     start_local = start_utc.astimezone(tz)
-    rolling_partial_start = (
-        start_local.hour,
-        start_local.minute,
-        start_local.second,
-    ) != (
-        0,
-        0,
-        0,
+    rolling_partial_start = is_rolling_frame(frame_key) and start_utc != (
+        _start_of_local_day(start_local, tz)
     )
 
     combined: BlockMap = {}
@@ -651,14 +663,25 @@ def compute_frame(
     elif unaccounted_seconds <= _UNACCOUNTED_EPSILON_SECS:
         breakdown_pct["unaccounted"] = 0.0
         drift = round(100.0 - real_pct_sum, 2)
-        if drift and breakdown_seconds:
-            largest = max(
-                breakdown_seconds,
-                key=lambda k: (breakdown_seconds[k], k),
-            )
-            breakdown_pct[largest] = round(breakdown_pct[largest] + drift, 2)
+        # Only rounding drift is balanced away. A genuine over-count (Σreals more
+        # than epsilon above the window — a seam bug) is left visible: folding it
+        # into the largest slice made the set sum to 100 and masked the overflow
+        # the coordinator warns about (P-15).
+        overflow = breakdown_total - window_seconds
+        if drift and breakdown_seconds and overflow <= _UNACCOUNTED_EPSILON_SECS:
+            _fold_into_largest(breakdown_pct, breakdown_seconds, drift)
     else:
-        breakdown_pct["unaccounted"] = max(0.0, round(100.0 - real_pct_sum, 2))
+        drift = round(100.0 - real_pct_sum, 2)
+        if drift < 0 and breakdown_seconds:
+            # Tiny real gap (a 1-5s commit lag is ~0.001-0.006%) but the slices'
+            # independent rounds overshoot 100 (e.g. 100.01). "unaccounted" can't
+            # go negative, so clamping it to 0 left the set at 100.01 (F-24):
+            # fold the overshoot into the largest real slice, as the covered
+            # branch does, so the set still sums to exactly 100.00.
+            breakdown_pct["unaccounted"] = 0.0
+            _fold_into_largest(breakdown_pct, breakdown_seconds, drift)
+        else:
+            breakdown_pct["unaccounted"] = max(0.0, drift)
 
     dominant = _pick_dominant(breakdown_seconds, window_seconds, prior_dominant)
 
@@ -667,8 +690,11 @@ def compute_frame(
         breakdown_seconds, target_states, window_seconds
     )
 
+    # An EMPTY ledger holds nothing below the seam, so the recorder slice (which
+    # starts at the seam) is all the data there is: report the seam as the data
+    # start rather than claiming a full window (F-23).
     data_start, window_coverage, has_gap = _coverage(
-        start_utc, end_utc, ledger_data_start_iso, tz, window_seconds
+        start_utc, end_utc, ledger_data_start_iso or upper_local_day, tz, window_seconds
     )
 
     return FrameResult(
@@ -704,6 +730,16 @@ def _pct(secs: float, window_seconds: float) -> float:
     return pct
 
 
+def _fold_into_largest(
+    breakdown_pct: dict[str, float],
+    breakdown_seconds: dict[str, float],
+    drift: float,
+) -> None:
+    """Add rounding ``drift`` to the real slice with the most seconds (name breaks ties)."""
+    largest = max(breakdown_seconds, key=lambda k: (breakdown_seconds[k], k))
+    breakdown_pct[largest] = round(breakdown_pct[largest] + drift, 2)
+
+
 def _pick_dominant(
     breakdown_seconds: dict[str, float],
     window_seconds: float,
@@ -713,7 +749,7 @@ def _pick_dominant(
 
     Only flip away from ``prior_dominant`` when the new leader exceeds the prior
     dominant's seconds by more than ``DOMINANT_HYSTERESIS_PCT`` of the window
-    (§6.6, guards R10). Near-ties therefore keep the incumbent and don't flap.
+    (§4, guards R10). Near-ties therefore keep the incumbent and don't flap.
     """
     if not breakdown_seconds:
         return None
@@ -762,7 +798,7 @@ def _subset_percent(
 def _coverage(
     start_utc: dt.datetime,
     end_utc: dt.datetime,
-    ledger_data_start_iso: str | None,
+    ledger_data_start_iso: str,
     tz: dt.tzinfo,
     window_seconds: float,
 ) -> tuple[str | None, float, bool]:
@@ -771,12 +807,9 @@ def _coverage(
     When the window reaches further back than the oldest data we hold, the
     window is only partially covered: ``data_start`` is surfaced (so the card
     can render "since <date>"), ``window_coverage`` is the covered fraction, and
-    ``has_gap`` is set (§8, guards R7). ``data_start`` is returned as an ISO
+    ``has_gap`` is set (§7, guards R7). ``data_start`` is returned as an ISO
     timestamp in local time.
     """
-    if ledger_data_start_iso is None:
-        return None, 1.0, False
-
     data_start_local = _parse_local_day_start(ledger_data_start_iso, tz)
     if data_start_local is None:
         return None, 1.0, False
@@ -802,7 +835,7 @@ def prune_cutoff_iso(
     The cutoff is the earliest enabled-frame start (via the same
     :func:`resolve_frame_bounds` helper — no second boundary source) minus
     ``_PRUNE_MARGIN_DAYS``, floored at ``LEDGER_MAX_DAYS`` back from now so an
-    always-on ``year`` frame near a leap-year boundary keeps Jan 1 (§6.2, guards
+    always-on ``year`` frame near a leap-year boundary keeps Jan 1 (§4, guards
     R9). Days with a key strictly less than the returned value are stale.
     """
     local_now = now.astimezone(tz)
@@ -835,13 +868,22 @@ def _start_of_local_day(local_dt: dt.datetime, tz: dt.tzinfo) -> dt.datetime:
     )
 
 
+def next_local_midnight(t: dt.datetime, tz: dt.tzinfo) -> dt.datetime:
+    """First local midnight at or after ``t`` (UTC out). Wall-clock day step."""
+    local = t.astimezone(tz)
+    mid = _start_of_local_day(local, tz)
+    if mid < t:
+        mid = _start_of_local_day(local + dt.timedelta(days=1), tz)
+    return mid.astimezone(dt.UTC)
+
+
 def _rewind_local_days(
     midnight_local: dt.datetime, n: int, tz: dt.tzinfo
 ) -> dt.datetime:
     """Return the local midnight ``n`` calendar days before ``midnight_local``.
 
     THE day-rewind rule for calendar frames whose start is "N whole local days
-    ago" (``yesterday`` N=1, ``week`` N=weekday(), ``30d`` N=30). Correctness is
+    ago" (``yesterday`` N=1, ``week`` N=weekday()). Correctness is
     made structural rather than implicit: rewind by ``n`` days, then RE-SNAP to
     local midnight. The re-snap is what guarantees DST-safety and self-documents
     it — even though ``midnight_local - timedelta(days=n)`` already lands on local
