@@ -1581,7 +1581,9 @@ def ec12_restart_persistence():
 
 # cmdline pattern identifying the HA process. Env-overridable so the restart
 # helpers can be self-checked against a throwaway process (never a real HA).
-HA_PROC_PATTERN = os.environ.get("EST_SMOKE_PROC_PATTERN", "homeassistant -c")
+# Matches both launch forms: the devcontainer's ``.../bin/hass -c`` binary and
+# the relaunch helper's ``python -m homeassistant -c`` (pgrep -f is an ERE).
+HA_PROC_PATTERN = os.environ.get("EST_SMOKE_PROC_PATTERN", "hass -c|homeassistant -c")
 KILL_TIMEOUT = 30
 
 
