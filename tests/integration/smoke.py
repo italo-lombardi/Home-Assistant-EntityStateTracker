@@ -3203,7 +3203,11 @@ def ec35_config_heal_rewrites_drifted_states():
     underscore_state = "train_station"
     # A tracker created while core is still STARTING subscribes only at start and
     # misses the state changes below (see docstring) — wait for RUNNING first.
-    wait_for(lambda: api("GET", "/api/config").get("state"), "RUNNING", timeout=300)
+    core = wait_for(
+        lambda: api("GET", "/api/config").get("state"), "RUNNING", timeout=300
+    )
+    if not chk("EC35 core RUNNING before creating the tracker", core, "RUNNING"):
+        return None
     # Entity records the SPACED form up front so it's the heal's snap target.
     eid = make_entity("healdrift", spaced_state)
     entry = create_tracker(
