@@ -372,3 +372,52 @@ test("render: `frames: today` (YAML string) shows only that frame (P-13)", () =>
   const shown = c._framesToShow(c._trackerSensors()).map((s) => s.frame);
   assert.deepEqual(shown, ["7d"]);
 });
+
+// --- F-48: discovery, error states and config validation --------------------
+
+test("setConfig: missing tracker_id and unknown chart are rejected", () => {
+  const c = new Card();
+  assert.throws(() => c.setConfig({}), /tracker_id/);
+  assert.throws(
+    () => c.setConfig({ tracker_id: "entry1", chart: "radar" }),
+    /Unknown chart type/
+  );
+  c.setConfig({ tracker_id: "entry1" });
+  assert.equal(c._config.chart, "bars");
+});
+
+test("render: error states", () => {
+  const c = new Card();
+  c.setConfig({ tracker_id: "entry1" });
+  assert.match(c.render().__html, /Card not configured/);
+  c.hass = makeHass({ devices: {} });
+  assert.match(c.render().__html, /No Entity State Tracker sensors found/);
+  c.setConfig({ tracker_id: "entry1", frames: ["year"] });
+  c.hass = makeHass();
+  assert.match(c.render().__html, /No frames match the configured filter/);
+});
+
+test("discovery: by device + translation key, so a renamed entity_id is still found", () => {
+  const renamed = "sensor.my_custom_name";
+  const hass = makeHass({
+    states: { [renamed]: st("10", { frame: "24h", source_entity: SOURCE }) },
+  });
+  hass.entities[renamed] = { device_id: DEV, translation_key: "duration" };
+  // Another tracker's sensor on a different device is not picked up.
+  hass.states["sensor.other"] = st("5", { frame: "today" });
+  hass.entities["sensor.other"] = { device_id: "dev2", translation_key: "duration" };
+  const frames = card(hass)._trackerSensors().map((s) => s.entity_id);
+  assert.deepEqual(frames, [DUR, renamed]); // canonical order: today, 24h
+});
+
+test("getStubConfig: first tracker with all its frames; none → empty id", () => {
+  assert.deepEqual(Card.getStubConfig(makeHass()), {
+    tracker_id: "entry1",
+    chart: "bars",
+    frames: ["today"],
+  });
+  assert.deepEqual(Card.getStubConfig(makeHass({ devices: {} })), {
+    tracker_id: "",
+    chart: "bars",
+  });
+});
