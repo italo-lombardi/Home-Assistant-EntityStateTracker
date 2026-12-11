@@ -11,7 +11,7 @@ Data flow (§8):
   (replace-not-add, advancing ``last_updated_day`` only after a successful
   flush — R8), then the first frame computation.
 * **Live** — one ``async_track_state_change_event`` subscription, registered
-  *inside* an ``async_at_start`` callback so subscribe→backfill ordering holds.
+  *inside* an ``async_at_started`` callback so subscribe→backfill ordering holds.
   Each transition folds the *previous* state's elapsed time into the correct
   local-day bucket(s) (split at midnight), bumps ``count`` once on the start
   day, and updates the live transition metadata; a debounced refresh coalesces
@@ -27,6 +27,7 @@ raise a Repair issue once.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import logging
 from typing import Any
@@ -38,7 +39,7 @@ from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.start import async_at_start
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 from sqlalchemy.exc import SQLAlchemyError
@@ -90,6 +91,7 @@ _LOGGER = logging.getLogger(__name__)
 # entity can fire several state_changed events within a poll; 0.5s batches them
 # into one refresh without perceptible latency (matches the sibling repos).
 _REFRESH_DEBOUNCE = 0.5  # seconds
+_RECORDER_COMMIT_WAIT = 30  # seconds; bound on waiting for the boot rows (§8)
 
 # hass.data flag so the recorder-off Repair issue is raised at most once per
 # process, not once per tick per tracker.
@@ -254,11 +256,13 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             ) from err
         await super().async_config_entry_first_refresh()
 
-        # Subscribe INSIDE async_at_start so the live stream is wired only after
-        # startup — backfill above owns everything up to now; startup transitions
-        # then flow through the push path (§8). Register both cancellers.
+        # Subscribe once HA has STARTED: the recorder commits no rows before then
+        # (its thread waits for STARTED), so only from here can the replay see what
+        # the entity did during boot — an ``unavailable`` blip that came back to the
+        # anchored state is otherwise invisible and booked to it (§8). Register
+        # both cancellers.
         self.entry.async_on_unload(
-            async_at_start(self.hass, self._async_subscribe_at_start)
+            async_at_started(self.hass, self._async_subscribe_at_start)
         )
         self.entry.async_on_unload(
             self.hass.bus.async_listen_once(
@@ -303,7 +307,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         self._heal_config_states()
 
     async def _async_subscribe_at_start(self, _hass: HomeAssistant) -> None:
-        """Wire the live state-change subscription (runs at HA start).
+        """Wire the live state-change subscription (runs once HA has started).
 
         The canceller is owned solely by :meth:`async_shutdown` (itself an
         ``entry.async_on_unload`` callback). Registering it a second time via
@@ -317,6 +321,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # unavailable blip) is in the recorder: fold it before the live catch-up.
         # Best effort — a failed query leaves the live catch-up below to cover it.
         try:
+            await self._async_recorder_commit()
             await self._async_replay_recorder_gap()
         except (HomeAssistantError, OSError, SQLAlchemyError) as err:
             _LOGGER.warning(
@@ -338,6 +343,30 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # visit is anchored (the seed's zero-second slice makes the live state show
         # at once). Before F-04 an attribute-only update happened to do this.
         self._debouncer.async_schedule_call()
+
+    async def _async_recorder_commit(self) -> None:
+        """Wait (bounded) until the recorder has committed the queued boot rows.
+
+        It batches writes (``commit_interval``, default 5 s), so a change seconds
+        before HA started may not be queryable yet. No recorder → nothing to wait
+        for; a slow one (live migration) is not waited on past the bound — the
+        live catch-up then covers the final state.
+        """
+        from homeassistant.components.recorder import get_instance
+
+        try:
+            instance = get_instance(self.hass)
+        except KeyError:
+            return
+        try:
+            async with asyncio.timeout(_RECORDER_COMMIT_WAIT):
+                await instance.async_block_till_done()
+        except TimeoutError:
+            _LOGGER.debug(
+                "Entity State Tracker: %s recorder commit not seen within %ss",
+                self.entity_id,
+                _RECORDER_COMMIT_WAIT,
+            )
 
     async def _async_replay_recorder_gap(self) -> None:
         """Fold the entity's recorded changes since the stored anchor (restart).
