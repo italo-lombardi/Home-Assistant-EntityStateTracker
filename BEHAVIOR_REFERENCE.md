@@ -766,6 +766,10 @@ visit counts are best-effort and heal forward):
 - the recorder commits a few seconds late, so a transition in the last seconds
   before the head is baked can be missing from it: those seconds stay booked to
   the previous state.
+- if a setup retry or a crash interrupts a `min_state_duration` rebuild after
+  the marker has advanced (the restored open visit is already anchored), the
+  retry bakes no head, so today's stretch before that restart is missing from
+  today's bucket and under-counts once the day closes, until a later backfill.
 
 A plain reload, with a marker and an anchor already in place, bakes no head. If the store cannot be read or the recorder
 query fails during setup (database locked or migrating at boot), setup raises
@@ -985,11 +989,15 @@ Rendered by the **Home Assistant frontend**, so it follows **each user's
 profile language** (falling back to the server language):
 
 - config and options flow text — titles, field labels, descriptions, errors and
-  the mode, frame and custom-unit selector options;
+  the mode menu (`config.step.mode.menu_options`) and the frame and custom-unit
+  selector options;
 - named trigger names, descriptions and scope-field labels;
 - Repair issue titles and text;
 - the card's own text (headings, legend, tooltips, editor, the "sensors
-  unavailable" message), with the locale's plural forms for counts.
+  unavailable" message), with the locale's plural forms for counts, and its
+  dates and clock times (formatted by `Intl` from the language tag itself); a
+  language change re-renders the card, and card config errors use the language
+  even before the card has received hass.
   Lookup goes exact language → script/base (`zh-TW` → `zh-Hant`, `pt-BR` → `pt`,
   `nn`/`no` → `nb`) → English.
 

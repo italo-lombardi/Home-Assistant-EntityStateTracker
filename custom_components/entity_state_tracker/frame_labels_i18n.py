@@ -3,7 +3,7 @@
 Per-locale frame-label data for helpers.frame_label_localized (display
 only; never the entity_id slug). Keys are lowercased to match the
 helper's language.lower() lookup. Predefined labels derive from each
-locale's selector.frame.options; custom template + singular/plural unit
+locale's selector.frame.options; custom template + per-plural-category unit
 words are authored in the generator's CUSTOM table."""
 
 from __future__ import annotations
