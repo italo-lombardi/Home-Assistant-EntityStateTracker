@@ -766,6 +766,10 @@ visit counts are best-effort and heal forward):
 - the recorder commits a few seconds late, so a transition in the last seconds
   before the head is baked can be missing from it: those seconds stay booked to
   the previous state.
+- if a setup retry or a crash interrupts a `min_state_duration` rebuild after
+  the marker has advanced (the restored open visit is already anchored), the
+  retry bakes no head, so today's stretch before that restart is missing from
+  today's bucket and under-counts once the day closes, until a later backfill.
 
 A plain reload, with a marker and an anchor already in place, bakes no head. If the store cannot be read or the recorder
 query fails during setup (database locked or migrating at boot), setup raises

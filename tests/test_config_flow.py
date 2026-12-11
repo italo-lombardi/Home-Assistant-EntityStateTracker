@@ -952,6 +952,33 @@ async def test_options_error_rerender_keeps_user_edits(hass: HomeAssistant) -> N
     assert key.description["suggested_value"] == ["heat", "cool"]
 
 
+async def test_options_error_rerender_keeps_cleared_threshold(
+    hass: HomeAssistant,
+) -> None:
+    """F-08 on the error path: a cleared threshold is an absent key, so the
+    re-render must suggest None, not resurrect the stored 80."""
+    entry = _entry(
+        **{
+            CONF_ENABLE_COMPLIANCE: True,
+            CONF_TARGET: ["heat"],
+            CONF_TARGET_THRESHOLD: 80,
+        }
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        _frames_input("today", **{CONF_TARGET: [], CONF_STATES: ["heat"]}),
+    )
+    assert result["errors"] == {CONF_TARGET: "no_target_selected"}
+    key = next(
+        k
+        for k in result["data_schema"].schema
+        if str(k.schema) == CONF_TARGET_THRESHOLD
+    )
+    assert key.description == {"suggested_value": None}
+
+
 async def test_options_compliance_empty_target_error(hass: HomeAssistant) -> None:
     """Empty target in options re-shows init with an error."""
     entry = _entry(**{CONF_ENABLE_COMPLIANCE: True, CONF_TARGET: ["heat"]})

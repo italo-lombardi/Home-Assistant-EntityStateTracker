@@ -938,8 +938,15 @@ class EntityStateTrackerOptionsFlow(OptionsFlow):
         data_schema = vol.Schema(schema)
         if user_input is not None:
             # Re-render after a validation error with what the user typed, not
-            # the stored values, so their other edits survive (P-10).
-            data_schema = self.add_suggested_values_to_schema(data_schema, user_input)
+            # the stored values, so their other edits survive (P-10). A cleared
+            # threshold is an ABSENT key, and an absent key leaves the stored
+            # suggestion in place — so pass its None explicitly (F-08).
+            # (An extra key is ignored when the schema has no threshold field.)
+            typed = {
+                **user_input,
+                CONF_TARGET_THRESHOLD: user_input.get(CONF_TARGET_THRESHOLD),
+            }
+            data_schema = self.add_suggested_values_to_schema(data_schema, typed)
         return self.async_show_form(
             step_id="init",
             data_schema=data_schema,
