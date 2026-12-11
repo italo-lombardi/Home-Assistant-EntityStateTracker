@@ -320,7 +320,7 @@ automation:
 
 ### Automation 8 — Daily state-breakdown report
 
-Post a top-3 breakdown for the day each evening. Sorts the `breakdown_pct` dict by share.
+Post a top-3 breakdown for the day each evening. Sorts the `breakdown_pct` dict by share, after dropping its `unaccounted` key (the share of the window no state covers, so that the values sum to 100).
 
 ```yaml
 automation:
@@ -337,8 +337,9 @@ automation:
       data:
         title: Boiler — today's state breakdown
         message: >
-          {% for state, share in (pct.items() | sort(attribute='1', reverse=True))
-             | list | slice(3) | first %}
+          {% for state, share in (pct.items()
+               | rejectattr('0', 'eq', 'unaccounted')
+               | sort(attribute='1', reverse=True) | list)[:3] %}
           {{ state }}: {{ share }}%
           {% endfor %}
 ```
