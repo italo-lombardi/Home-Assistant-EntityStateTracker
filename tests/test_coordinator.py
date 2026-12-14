@@ -4596,17 +4596,26 @@ async def test_tick_recorder_error_keeps_last_values(
 ) -> None:
     """Prod 0.3.1: one tracker went unavailable for a whole tick at 04:13, a
     minute after the recorder's nightly purge. A recorder error on the tick query
-    now keeps the last good values instead of stranding every entity; with no
-    prior data it still raises (setup retries)."""
+    now keeps the last good values instead of stranding every entity, for up to
+    RECORDER_FAIL_TOLERANCE polls; a persistent failure, or one with no prior
+    data, still raises."""
     from sqlalchemy.exc import OperationalError
 
     c = await _make_coordinator(hass, all_states_config_entry)
     await _first_refresh(hass, c)
     prior = c.data
     assert prior is not None
-    patch_recorder.mock.side_effect = OperationalError("x", {}, Exception("locked"))  # type: ignore[attr-defined]
-    assert await c._async_update_data() is prior
+    err = OperationalError("x", {}, Exception("locked"))
+    patch_recorder.mock.side_effect = err  # type: ignore[attr-defined]
+    for _ in range(coord_mod.RECORDER_FAIL_TOLERANCE):
+        assert await c._async_update_data() is prior
+    with pytest.raises(OperationalError):  # persistent → surfaces (unavailable)
+        await c._async_update_data()
+    patch_recorder.mock.side_effect = None  # type: ignore[attr-defined]
+    await c._async_update_data()  # a success resets the streak
+    assert c._recorder_fail_streak == 0
+    patch_recorder.mock.side_effect = err  # type: ignore[attr-defined]
     c.data = None  # type: ignore[assignment]
-    with pytest.raises(OperationalError):
+    with pytest.raises(OperationalError):  # no prior data → raise at once
         await c._async_update_data()
     await c.async_shutdown()

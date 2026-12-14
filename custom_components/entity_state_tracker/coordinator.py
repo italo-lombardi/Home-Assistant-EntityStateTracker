@@ -103,6 +103,9 @@ _RECORDER_OFF_ISSUE = "recorder_off"
 # after each source transition — so a busy entity can reach it in well under 10
 # minutes.
 FRAME_FAIL_ESCALATE = 10
+# Consecutive failed tick recorder queries that keep the last values before the
+# tracker goes unavailable, so a persistent failure still shows (§9).
+RECORDER_FAIL_TOLERANCE = 3
 
 # Rolling frames whose window_start lands MID-DAY. Their recent portion is
 # computed from the recorder (real intra-day timeline) clamped at recorder
@@ -226,6 +229,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         # that same instant so [midnight, anchor) is owned by the head and
         # [anchor, ...) by live folds — no gap, no overlap.
         self._head_end: dt.datetime | None = None
+        self._recorder_fail_streak = 0
         self._unsub_state: CALLBACK_TYPE | None = None
         self._debouncer = Debouncer(
             hass,
@@ -1118,16 +1122,23 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         except (HomeAssistantError, OSError, SQLAlchemyError) as err:
             # A transient recorder error (database locked by the nightly purge,
             # a busy disk) must not strand every entity of the tracker for a
-            # tick: keep the last good values and retry on the next poll.
-            if self.data is None:
+            # tick: keep the last good values for a few polls. A persistent
+            # failure still raises, so the entities go unavailable and show it.
+            self._recorder_fail_streak += 1
+            if (
+                self.data is None
+                or self._recorder_fail_streak > RECORDER_FAIL_TOLERANCE
+            ):
                 raise
-            _LOGGER.warning(
-                "Entity State Tracker: %s recorder query failed, keeping the "
-                "last values: %s",
-                self.entity_id,
-                err,
-            )
+            if self._recorder_fail_streak == 1:
+                _LOGGER.warning(
+                    "Entity State Tracker: %s recorder query failed, keeping the "
+                    "last values: %s",
+                    self.entity_id,
+                    err,
+                )
             return self.data
+        self._recorder_fail_streak = 0
         if self._shutdown_requested:
             # Unloaded (e.g. an options reload) while the query was in flight: a
             # new coordinator now owns the ledger file. Firing edges, raising

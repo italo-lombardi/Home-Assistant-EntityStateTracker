@@ -461,7 +461,8 @@ include-start-time row (the state in force when the queried window opens), which
 is stamped with the window start itself, so "at" matters for it — while a real
 transition stamped exactly at a later sub-window's start is a genuine entry. That
 in-force block is a continuation of a visit that began earlier; it contributes
-seconds but a count of zero, so a visit held across several windows (a backfilled day, the today slice,
+seconds but a count of zero, so a visit held across several windows (a backfilled
+day, the today slice,
 a rolling window start) is counted once — on the window it began in — and not
 again at the seam. A visit that began before the tracker had any history (fresh
 install, state already held) is a continuation in every window and is never
@@ -819,9 +820,10 @@ began, the `min_state_duration` glitch rule applies, a state first seen is
 recorded as seen and, in all-states mode, announced — and the anchor lands on the
 last recorded change. Rows are read from the anchor on, so the head baked up to
 the head's end is never re-read, and days the backfill already rebuilt are never
-added twice. A trailing `unavailable` row (HA's shutdown marker) is replayed like
-any row, so the gap is `unavailable` in the ledger exactly as in the recorder
-slices (§4), even while the entity is still absent. A recorder that is off, or whose query fails at start, leaves this step out.
+added twice. A trailing `unavailable` row (HA's shutdown marker) is replayed
+like any row, so the gap is `unavailable` in the ledger exactly as in the recorder
+slices (§4), even while the entity is still absent. A recorder that is off, or
+whose query fails at start, leaves this step out.
 
 The live subscription is wired once Home Assistant has **started**
 (`async_at_started`: the started event, or at once if it is already running), and
@@ -841,7 +843,8 @@ the live state's own `last_changed` is credited to the anchored state and the
 anchor moves to the live state — through the same transition path. This is what
 covers a recorder that has not committed the latest change yet (it commits every
 few seconds): the live state completes the span. An entity that is absent at
-start keeps the anchor the replay left (after a clean shutdown, `unavailable`). What is still invisible: changes the recorder never
+start keeps the anchor the replay left (after a clean shutdown,
+`unavailable`). What is still invisible: changes the recorder never
 held (it is off, the entity is excluded from it, or it purged them — with no
 recorder rows, every change between the start event and the subscription is lost
 and only the final state is reconciled; the same holds for a recorder still
@@ -918,8 +921,10 @@ under 10 minutes.
 
 **A recorder error on the poll keeps the last values.** If the poll's recorder
 query fails (a database locked by the nightly purge, a busy disk), the tracker
-keeps its previous values for that tick, logs a warning, and retries on the next
-poll; before the first successful poll the error still fails setup, which HA
+keeps its previous values, logs one warning, and retries on the next poll — for
+up to 3 consecutive failed polls. A 4th consecutive failure raises, so every
+entity goes `unavailable` (as below) until a poll succeeds: a persistent failure
+still shows. Before the first successful poll the error fails setup, which HA
 retries.
 
 **Any other error strands the whole tracker.** The per-frame isolation above
