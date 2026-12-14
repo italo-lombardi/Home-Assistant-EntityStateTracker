@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-14
 
 ### Fixed
 - **Visits no longer read one too high for a state held across a frame boundary** — when a tracker has a rolling frame (`6h`, `12h`, `24h`, `7d`, `30d`, `365d` or custom), the visit already running when a frame starts was counted as a new visit on every frame that starts later than the tracker's earliest one, so *Visits* read +1 and the average duration roughly halved (for example a state held since last night counted as a new visit in `6h`). This hit the shorter rolling frames and, for a state held across midnight, also `Today`, `This week`, `This month` and `This year`. Durations, percentages, compliance and the dominant state were never affected, and nothing wrong was stored, so the numbers correct right after updating.
