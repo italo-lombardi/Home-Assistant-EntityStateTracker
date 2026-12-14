@@ -728,6 +728,44 @@ async def test_backfill_carry_forward_across_gap(
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 0
 
 
+async def test_backfill_and_head_book_trailing_shutdown_marker_as_gap(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """R4 change: a closed day (backfill) or today's head whose recorder slice
+    ends on HA's clean-shutdown 'unavailable' row books the rest of the slice as
+    'unavailable', exactly like the next day's slice and the live value — the old
+    trailing-row drop credited it to 'heat' (closed day != next day's slice)."""
+    now = _utc(2026, 6, 10, 12, 0)
+    specific_config_entry.add_to_hass(hass)
+    c = EntityStateTrackerCoordinator(hass, specific_config_entry)
+    await c.store.get_or_create_tracker(
+        c._entry_id, c.entity_id, c.mode, c.tracked_states, c.target_states
+    )
+    await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
+    c._ledger = (await c.store.load()).trackers[c._entry_id]
+
+    def _marker(_hass, _eid, start, _end):
+        return [
+            _FakeState("heat", start),
+            _FakeState("unavailable", start + dt.timedelta(hours=2)),
+        ]
+
+    patch_recorder.mock.side_effect = _marker  # type: ignore[attr-defined]
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        await c._async_backfill()
+        await c._async_backfill_today_head()
+
+    ledger = (await c.store.load()).trackers[c._entry_id]
+    closed = ledger.daily["2026-06-09"]
+    assert closed["heat"]["secs"] == pytest.approx(2 * 3600.0)
+    assert closed["unavailable"]["secs"] == pytest.approx(22 * 3600.0)
+    head = ledger.daily[now.astimezone(c.tz).date().isoformat()]
+    assert head["heat"]["secs"] == pytest.approx(2 * 3600.0)
+    assert "unavailable" in head
+
+
 # --------------------------------------------------------------------------- #
 # H1 — min_state_duration change re-backfills closed-day buckets
 # --------------------------------------------------------------------------- #
