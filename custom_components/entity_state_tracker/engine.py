@@ -215,10 +215,12 @@ def accumulate_blocks(
 
     ``count`` is the number of *qualifying* entries into each state within the
     window (a block that survives the glitch filter increments its state's
-    count by one) — EXCEPT the leading in-force block. When
-    ``states_list[0].last_changed <= window_start`` the recorder's synthetic
-    ``include_start_time_state`` row describes a visit that *began before this
-    window*: it is a continuation, already counted in the ledger day it began
+    count by one) — EXCEPT the block in force at ``window_start``, whichever row
+    of the list it is (the coordinator cuts several sub-windows from one shared
+    query, so it is not always row 0). A row that began before ``window_start``
+    — or row 0 stamped at it (the recorder's synthetic
+    ``include_start_time_state`` row) — describes a visit that *began before
+    this window*: it is a continuation, already counted in the ledger day it began
     (§4, guards R1). It contributes ``secs`` but ``count == 0``, so the
     ledger-day-before + today-slice seam does not double-count one continuous
     visit that straddles midnight. This mirrors the live-fold path, which counts
@@ -229,8 +231,8 @@ def accumulate_blocks(
     if measure_end <= window_start or not states_list:
         return result
 
-    # The recorder's first row is the state in force AT window_start; if it
-    # began at or before the window start the leading block is a continuation of
+    # When the list was queried from window_start itself, the recorder's first
+    # row is the state in force AT window_start; if it began at or before the window start the leading block is a continuation of
     # a pre-window visit and must not be counted as a fresh entry (it's already
     # counted on its true start day). ``<=`` not ``<``: the real recorder's
     # synthetic include-start-time row carries ``last_changed == window_start``

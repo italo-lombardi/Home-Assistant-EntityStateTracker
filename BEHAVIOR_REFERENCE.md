@@ -452,11 +452,15 @@ inside the window are judged. With the default of 0, nothing is a glitch and
 every block survives.
 
 **Counting a straddling visit once.** The entry **count** for each state is the
-number of qualifying entries into it within the window — **except** the leading
-in-force block when its last-changed time is **at or before** the window start.
-The recorder's include-start-time row (the state in force when the window opens)
-is stamped with the window start itself, so "at" matters: that leading block is a
-continuation of a visit that began earlier; it contributes seconds but a count of
+number of qualifying entries into it within the window — **except** the block
+in force at the window start, whichever row of the recorder list it is (one
+shared recorder query feeds several sub-windows — the today slice and each
+rolling frame — so for a later-starting window it is not the first row). A row
+that began **before** the window start is that block; so is the recorder's
+include-start-time row (the state in force when the queried window opens), which
+is stamped with the window start itself, so "at" matters for it — while a real
+transition stamped exactly at a later sub-window's start is a genuine entry. That
+in-force block is a continuation of a visit that began earlier; it contributes seconds but a count of
 zero, so a visit held across several windows (a backfilled day, the today slice,
 a rolling window start) is counted once — on the window it began in — and not
 again at the seam. A visit that began before the tracker had any history (fresh

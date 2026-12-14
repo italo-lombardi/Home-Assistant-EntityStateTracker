@@ -835,6 +835,13 @@ def test_f06_leading_continuation_is_never_a_glitch() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 300.0, now)
     assert blocks == {"on": {"secs": 3600.0, "count": 0}}
+    # Same with a shared list queried earlier: the in-force `on` is row 1, and
+    # its clamped 120s slice is still a continuation, not a dropped glitch.
+    shared = [FakeState("off", start - dt.timedelta(hours=9)), *states[:2]]
+    shared[1] = FakeState("on", start - dt.timedelta(hours=8))
+    blocks = E.accumulate_blocks(shared, start, now, 300.0, now)
+    assert blocks["on"] == {"secs": 120.0, "count": 0}
+    assert blocks["off"] == {"secs": 3480.0, "count": 1}
 
 
 def test_r6_glitch_between_different_states_no_coalesce() -> None:
