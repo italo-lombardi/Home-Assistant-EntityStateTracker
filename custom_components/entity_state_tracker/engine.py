@@ -259,7 +259,16 @@ def accumulate_blocks(
         if block_end <= block_start:
             continue
         name = state.state.lower()
-        counts = not (i == 0 and leading_is_continuation)
+        # A row that began BEFORE window_start is the visit in force at the
+        # window start, whatever its index: the coordinator feeds ONE shared
+        # recorder list (queried from the earliest frame start) to every frame,
+        # so for a later-starting frame that row sits at i > 0 and must still be
+        # a continuation, or each such frame counts the held visit again.
+        # ``<`` here (a real row exactly at a later window start is a genuine
+        # entry); only row 0's synthetic include-start row uses ``<=``.
+        counts = not (
+            state.last_changed < window_start or (i == 0 and leading_is_continuation)
+        )
         if raw and raw[-1][0] == name:
             # Merge consecutive identical-state rows into the open block.
             prev_name, prev_start, _, prev_counts = raw[-1]

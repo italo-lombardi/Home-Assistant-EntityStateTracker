@@ -632,6 +632,30 @@ def test_e1_second_state_after_continuation_is_counted() -> None:
     assert blocks["off"]["count"] == 1
 
 
+def test_e1_shared_list_later_window_in_force_row_not_counted() -> None:
+    # Prod 0.3.1: the coordinator runs ONE recorder query from the earliest frame
+    # start and cuts every frame from it. For a later-starting frame the row in
+    # force at its start is NOT row 0, yet it is still a continuation. Before the
+    # fix it counted as a fresh entry (counts +1, avg_duration halved).
+    query_start = _utc(2026, 1, 14, 0)  # e.g. the 7d/24h floor
+    states = [
+        FakeState("on", query_start),  # synthetic include-start row
+        FakeState("off", _utc(2026, 1, 14, 20)),  # in force at the later start
+        FakeState("on", _utc(2026, 1, 15, 4)),  # genuine entry inside the window
+    ]
+    window_start = _utc(2026, 1, 15, 0)  # e.g. today / 6h start
+    now = _utc(2026, 1, 15, 6)
+    blocks = E.accumulate_blocks(states, window_start, now, 0.0, now)
+    assert blocks["off"] == {"secs": 4 * 3600.0, "count": 0}
+    assert blocks["on"] == {"secs": 2 * 3600.0, "count": 1}
+    # Same answer as a per-window query (row 0 = the in-force row).
+    alone = E.accumulate_blocks(states[1:], window_start, now, 0.0, now)
+    assert alone == blocks
+    # A real row exactly AT a later window start is a genuine entry.
+    at = [FakeState("on", query_start), FakeState("off", window_start)]
+    assert E.accumulate_blocks(at, window_start, now, 0.0, now)["off"]["count"] == 1
+
+
 def test_e1_midnight_spanning_continuous_visit_counted_once() -> None:
     # THE repro: a single continuous `on` visit that began yesterday 23:00 and is
     # still on now. Ledger owns yesterday (count 1, on its start day); today's

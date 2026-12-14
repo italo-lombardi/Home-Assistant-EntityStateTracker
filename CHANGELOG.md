@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Visits no longer read one too high on trackers with a rolling frame** — on a tracker that also has a `24h`, `7d`, `30d`, `365d` or custom frame, every frame that starts later than the earliest one counted the visit already running at its start as a new visit, so *Visits* read +1 and the average duration roughly halved (for example a state held since last night showed 2 visits in `6h`). Durations, percentages, compliance and the dominant state were never affected.
+
 ## [0.3.1] - 2026-12-11
 
 A correctness and robustness release: a full audit of the engine, restart handling, config flows, card and docs. Home Assistant 2026.8 remains the minimum.
