@@ -232,9 +232,10 @@ def accumulate_blocks(
         return result
 
     # When the list was queried from window_start itself, the recorder's first
-    # row is the state in force AT window_start; if it began at or before the window start the leading block is a continuation of
-    # a pre-window visit and must not be counted as a fresh entry (it's already
-    # counted on its true start day). ``<=`` not ``<``: the real recorder's
+    # row is the state in force AT window_start; if it began at or before the
+    # window start the leading block is a continuation of a pre-window visit
+    # and must not be counted as a fresh entry (it's already counted on its
+    # true start day). ``<=`` not ``<``: the real recorder's
     # synthetic include-start-time row carries ``last_changed == window_start``
     # (its timestamps are literal 0 → LazyState falls back to the query start),
     # so a strict ``<`` never matched and every window re-counted a held visit

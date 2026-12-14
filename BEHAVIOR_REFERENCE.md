@@ -460,8 +460,8 @@ that began **before** the window start is that block; so is the recorder's
 include-start-time row (the state in force when the queried window opens), which
 is stamped with the window start itself, so "at" matters for it — while a real
 transition stamped exactly at a later sub-window's start is a genuine entry. That
-in-force block is a continuation of a visit that began earlier; it contributes seconds but a count of
-zero, so a visit held across several windows (a backfilled day, the today slice,
+in-force block is a continuation of a visit that began earlier; it contributes
+seconds but a count of zero, so a visit held across several windows (a backfilled day, the today slice,
 a rolling window start) is counted once — on the window it began in — and not
 again at the seam. A visit that began before the tracker had any history (fresh
 install, state already held) is a continuation in every window and is never
