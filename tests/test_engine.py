@@ -632,6 +632,30 @@ def test_e1_second_state_after_continuation_is_counted() -> None:
     assert blocks["off"]["count"] == 1
 
 
+def test_e1_shared_list_later_window_in_force_row_not_counted() -> None:
+    # Prod 0.3.1: the coordinator runs ONE recorder query from the earliest frame
+    # start and cuts every frame from it. For a later-starting frame the row in
+    # force at its start is NOT row 0, yet it is still a continuation. Before the
+    # fix it counted as a fresh entry (counts +1, avg_duration halved).
+    query_start = _utc(2026, 1, 14, 0)  # e.g. the 7d/24h floor
+    states = [
+        FakeState("on", query_start),  # synthetic include-start row
+        FakeState("off", _utc(2026, 1, 14, 20)),  # in force at the later start
+        FakeState("on", _utc(2026, 1, 15, 4)),  # genuine entry inside the window
+    ]
+    window_start = _utc(2026, 1, 15, 0)  # e.g. today / 6h start
+    now = _utc(2026, 1, 15, 6)
+    blocks = E.accumulate_blocks(states, window_start, now, 0.0, now)
+    assert blocks["off"] == {"secs": 4 * 3600.0, "count": 0}
+    assert blocks["on"] == {"secs": 2 * 3600.0, "count": 1}
+    # Same answer as a per-window query (row 0 = the in-force row).
+    alone = E.accumulate_blocks(states[1:], window_start, now, 0.0, now)
+    assert alone == blocks
+    # A real row exactly AT a later window start is a genuine entry.
+    at = [FakeState("on", query_start), FakeState("off", window_start)]
+    assert E.accumulate_blocks(at, window_start, now, 0.0, now)["off"]["count"] == 1
+
+
 def test_e1_midnight_spanning_continuous_visit_counted_once() -> None:
     # THE repro: a single continuous `on` visit that began yesterday 23:00 and is
     # still on now. Ledger owns yesterday (count 1, on its start day); today's
@@ -811,6 +835,13 @@ def test_f06_leading_continuation_is_never_a_glitch() -> None:
     ]
     blocks = E.accumulate_blocks(states, start, now, 300.0, now)
     assert blocks == {"on": {"secs": 3600.0, "count": 0}}
+    # Same with a shared list queried earlier: the in-force `on` is row 1, and
+    # its clamped 120s slice is still a continuation, not a dropped glitch.
+    shared = [FakeState("off", start - dt.timedelta(hours=9)), *states[:2]]
+    shared[1] = FakeState("on", start - dt.timedelta(hours=8))
+    blocks = E.accumulate_blocks(shared, start, now, 300.0, now)
+    assert blocks["on"] == {"secs": 120.0, "count": 0}
+    assert blocks["off"] == {"secs": 3480.0, "count": 1}
 
 
 def test_r6_glitch_between_different_states_no_coalesce() -> None:
@@ -869,88 +900,36 @@ def test_r6_recent_path_equals_ledger_path() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# R4 — carry-forward seam
+# R4 — HA-down gap
 # --------------------------------------------------------------------------- #
 
 
-def test_r4_carry_forward_noop_when_no_shutdown_marker() -> None:
-    # No trailing `unavailable` → list passes through unchanged (identity).
-    states = [FakeState("on", _utc(2026, 1, 15))]
-    assert E.carry_forward_states(states) is states
-
-
-def test_r4_shutdown_on_row_carried_as_occupancy() -> None:
-    # Last row before an HA-down gap is `on`; include_start_time_state carries it
-    # forward, so the whole window counts as `on` occupancy.
+def test_r4_no_rows_during_gap_carries_last_state() -> None:
+    # No row across the gap (crash, no shutdown marker): the last state carries.
     start = _utc(2026, 1, 15, 0)
     now = _utc(2026, 1, 15, 6)
-    states = E.carry_forward_states([FakeState("on", start - dt.timedelta(hours=2))])
+    states = [FakeState("on", start - dt.timedelta(hours=2))]
     blocks = E.accumulate_blocks(states, start, now, 0.0, now)
     assert blocks["on"]["secs"] == pytest.approx(6 * 3600.0)
 
 
-def test_r4_trailing_shutdown_unavailable_dropped_as_gap_start() -> None:
-    # HA writes `unavailable` on clean shutdown, then goes down. That trailing
-    # row is the GAP START, not real occupancy: carry_forward_states drops it so
-    # the preceding steady state (`on`) carries across the gap instead of the
-    # whole outage being counted as `unavailable`. This test FAILS if
-    # carry_forward_states is a no-op (it would attribute 4h to `unavailable`).
+def test_r4_trailing_shutdown_unavailable_is_the_gap() -> None:
+    # HA's clean-shutdown `unavailable` row opens the gap: it is booked as
+    # `unavailable` while trailing, exactly as once the entity is back and the row
+    # is no longer last — so the live value never over-credits `on`, then dips.
     start = _utc(2026, 1, 15, 0)
     now = _utc(2026, 1, 15, 6)
-    raw = [
+    trailing = [
         FakeState("on", start),
-        FakeState("unavailable", _utc(2026, 1, 15, 2)),  # clean-shutdown marker
+        FakeState("unavailable", _utc(2026, 1, 15, 2)),
     ]
-    states = E.carry_forward_states(raw)
-    assert states == raw[:-1]  # the trailing shutdown marker was dropped
-    blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    # `on` carries across the whole 6h window; `unavailable` never accrues.
-    assert "unavailable" not in blocks
-    assert blocks["on"]["secs"] == pytest.approx(6 * 3600.0)
-
-
-def test_r4_trailing_shutdown_title_cased_unavailable_dropped() -> None:
-    # The shutdown marker is matched case-insensitively: a title-cased
-    # "Unavailable" trailing row is still the gap start and must be dropped, same
-    # as lowercase. This FAILS if carry_forward_states compares with a raw
-    # `== "unavailable"` (the pre-fix behaviour) — the title-cased row survives
-    # and the whole outage is wrongly attributed to it instead of carrying `on`.
-    start = _utc(2026, 1, 15, 0)
-    now = _utc(2026, 1, 15, 6)
-    raw = [
-        FakeState("on", start),
-        FakeState("Unavailable", _utc(2026, 1, 15, 2)),  # title-cased marker
-    ]
-    states = E.carry_forward_states(raw)
-    assert states == raw[:-1]  # dropped despite the capital U
-    blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert "unavailable" not in blocks
-    assert blocks["on"]["secs"] == pytest.approx(6 * 3600.0)
-
-
-def test_r4_mid_window_unavailable_kept_as_ordinary_state() -> None:
-    # A pre-shutdown `unavailable` row that is NOT last (HA recovered from it) is
-    # an ordinary state: it occupies only its own interval, and the list is
-    # unchanged by carry_forward_states.
-    start = _utc(2026, 1, 15, 0)
-    now = _utc(2026, 1, 15, 4)
-    raw = [
-        FakeState("on", start),
-        FakeState("unavailable", _utc(2026, 1, 15, 1)),  # transient, recovered
-        FakeState("on", _utc(2026, 1, 15, 3)),  # back after restart
-    ]
-    states = E.carry_forward_states(raw)
-    assert states is raw  # not a trailing marker → untouched
-    blocks = E.accumulate_blocks(states, start, now, 0.0, now)
-    assert blocks["unavailable"]["secs"] == pytest.approx(2 * 3600.0)
+    back = [*trailing, FakeState("on", now)]
+    assert E.accumulate_blocks(trailing, start, now, 0.0, now) == E.accumulate_blocks(
+        back, start, now, 0.0, now
+    )
+    blocks = E.accumulate_blocks(trailing, start, now, 0.0, now)
     assert blocks["on"]["secs"] == pytest.approx(2 * 3600.0)
-
-
-def test_r4_sole_trailing_unavailable_kept() -> None:
-    # A result that is ONLY a trailing shutdown marker has no predecessor to
-    # carry forward; dropping it would erase all history, so it is kept.
-    states = [FakeState("unavailable", _utc(2026, 1, 15))]
-    assert E.carry_forward_states(states) is states
+    assert blocks["unavailable"]["secs"] == pytest.approx(4 * 3600.0)
 
 
 # --------------------------------------------------------------------------- #

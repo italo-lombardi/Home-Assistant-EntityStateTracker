@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-14
+
+### Fixed
+- **Visits no longer read one too high for a state held across a frame boundary** — when a tracker has a rolling frame (`6h`, `12h`, `24h`, `7d`, `30d`, `365d` or custom), the visit already running when a frame starts was counted as a new visit on every frame that starts later than the tracker's earliest one, so *Visits* read +1 and the average duration roughly halved (for example a state held since last night counted as a new visit in `6h`). This hit the shorter rolling frames and, for a state held across midnight, also `Today`, `This week`, `This month` and `This year`. Durations, percentages, compliance and the dominant state were never affected, and nothing wrong was stored, so the numbers correct right after updating.
+- **No more brief over-count, then dip, after a restart or a quick unavailable blip** — right after Home Assistant restarted, or when a source went `unavailable` and changed again within a few seconds, the tracked time could read too high for one refresh and then drop back. After a clean shutdown, the time Home Assistant was down is now counted as `unavailable` from the start, the same way it is counted once the source is back.
+- **A source that is not back yet when Home Assistant finishes starting no longer gets its restart gap booked to its previous state** — the stored day used to count the gap as the old state while `Today` counted it as `unavailable`, so `This week`/`This month` jumped at midnight and dropped back at the next restart.
+- **A recorder error no longer blanks a tracker for a minute** — if the recorder query failed (for example while the nightly purge locks the database), every entity of that tracker went unavailable until the next refresh; the last values are now kept and the refresh is retried. If it keeps failing (4 refreshes in a row) the entities still go unavailable, so a lasting problem stays visible.
+
+### Changed
+- **Time Home Assistant was down after a clean shutdown now counts as `unavailable` in stored days too** — a day that ended (or a restart that fell) inside a planned shutdown used to credit the downtime to the state the source held before it; it now reads `unavailable`, matching `Today` and the recorder. A tracked or compliance percentage can read slightly lower on such days. Days already stored are not rewritten; they age out. A crash (no shutdown row) still carries the previous state across the gap.
+
 ## [0.3.1] - 2026-12-11
 
 A correctness and robustness release: a full audit of the engine, restart handling, config flows, card and docs. Home Assistant 2026.8 remains the minimum.

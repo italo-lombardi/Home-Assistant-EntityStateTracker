@@ -728,6 +728,44 @@ async def test_backfill_carry_forward_across_gap(
     assert ledger.daily["2026-06-09"]["heat"]["count"] == 0
 
 
+async def test_backfill_and_head_book_trailing_shutdown_marker_as_gap(
+    hass: HomeAssistant,
+    specific_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """R4 change: a closed day (backfill) or today's head whose recorder slice
+    ends on HA's clean-shutdown 'unavailable' row books the rest of the slice as
+    'unavailable', exactly like the next day's slice and the live value — the old
+    trailing-row drop credited it to 'heat' (closed day != next day's slice)."""
+    now = _utc(2026, 6, 10, 12, 0)
+    specific_config_entry.add_to_hass(hass)
+    c = EntityStateTrackerCoordinator(hass, specific_config_entry)
+    await c.store.get_or_create_tracker(
+        c._entry_id, c.entity_id, c.mode, c.tracked_states, c.target_states
+    )
+    await c.store.set_meta(c._entry_id, last_updated_day="2026-06-08")
+    c._ledger = (await c.store.load()).trackers[c._entry_id]
+
+    def _marker(_hass, _eid, start, _end):
+        return [
+            _FakeState("heat", start),
+            _FakeState("unavailable", start + dt.timedelta(hours=2)),
+        ]
+
+    patch_recorder.mock.side_effect = _marker  # type: ignore[attr-defined]
+    with patch.object(coord_mod.dt_util, "utcnow", return_value=now):
+        await c._async_backfill()
+        await c._async_backfill_today_head()
+
+    ledger = (await c.store.load()).trackers[c._entry_id]
+    closed = ledger.daily["2026-06-09"]
+    assert closed["heat"]["secs"] == pytest.approx(2 * 3600.0)
+    assert closed["unavailable"]["secs"] == pytest.approx(22 * 3600.0)
+    head = ledger.daily[now.astimezone(c.tz).date().isoformat()]
+    assert head["heat"]["secs"] == pytest.approx(2 * 3600.0)
+    assert "unavailable" in head
+
+
 # --------------------------------------------------------------------------- #
 # H1 — min_state_duration change re-backfills closed-day buckets
 # --------------------------------------------------------------------------- #
@@ -2501,6 +2539,58 @@ async def test_overlay_recorder_lag_injects_open_visit(
     assert total == pytest.approx((now - start).total_seconds())
 
 
+async def test_overlay_trusts_recorder_over_stale_restored_anchor(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+) -> None:
+    """Prod 0.3.1 boot blip: before the STARTED replay, the restored anchor ('on'
+    since 06:00) is stale while the recorder already holds the shutdown marker.
+    Painting 'on' over it credited the restart gap to 'on' for a tick (+80 s),
+    then the replay corrected it (-78 s). A real recorder row after the open
+    visit start means the ledger is the stale side: trust the recorder."""
+    c = await _ledger_coordinator(hass, all_states_config_entry)
+    start = _utc(2026, 6, 10, 0, 0)
+    now = _utc(2026, 6, 10, 9, 49)
+    states = [
+        _FakeState("on", start),
+        _FakeState("unavailable", _utc(2026, 6, 10, 9, 47)),
+    ]
+    c._ledger.last_state = "on"
+    c._ledger.last_changed_ts = _utc(2026, 6, 10, 6, 0).isoformat()
+    assert c._overlay_open_visit(states, c._ledger, start, now) is states
+
+
+async def test_overlay_commit_lag_after_quick_unavailable_keeps_it(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+) -> None:
+    """Prod 0.3.1 one-tick dip: 'on' -> 'unavailable' -> 'unknown' within the
+    recorder's commit lag. The trailing 'unavailable' row was dropped as a
+    shutdown marker, so 'on' was credited until 'unknown' (+10 s), then dipped
+    once the recorder caught up. It now stays its own block."""
+    c = await _ledger_coordinator(hass, all_states_config_entry)
+    start = _utc(2026, 6, 10, 0, 0)
+    t1 = _utc(2026, 6, 10, 10, 52, 20)
+    t2 = _utc(2026, 6, 10, 10, 52, 31)
+    now = _utc(2026, 6, 10, 10, 52, 32)
+    states = [_FakeState("on", start), _FakeState("unavailable", t1)]
+    c._ledger.last_state = "unknown"
+    c._ledger.last_changed_ts = t2.isoformat()
+    windowed = await _windowed(c, states, start, now)
+    blocks = coord_mod.accumulate_blocks(windowed, start, now, 0.0, now)
+    assert blocks["on"]["secs"] == pytest.approx((t1 - start).total_seconds())
+    assert blocks["unavailable"]["secs"] == pytest.approx(11.0)
+    assert blocks["unknown"]["secs"] == pytest.approx(1.0)
+
+
+async def _windowed(c, states, start, now):  # type: ignore[no-untyped-def]
+    """Run the real per-tick normalisation (_window_states) on fixed rows."""
+    with patch.object(
+        coord_mod, "query_recorder", AsyncMock(return_value=list(states))
+    ):
+        return await c._window_states(c._ledger, start, now)
+
+
 async def test_overlay_no_double_count_when_recorder_caught_up(
     hass: HomeAssistant,
     all_states_config_entry: MockConfigEntry,
@@ -3308,13 +3398,16 @@ async def test_replay_recorder_lagging_is_caught_up_from_the_live_state(
     await c.async_shutdown()
 
 
-async def test_replay_trailing_shutdown_marker_with_absent_entity_is_dropped(
+async def test_replay_trailing_shutdown_marker_with_absent_entity_books_gap(
     hass: HomeAssistant,
     all_states_config_entry: MockConfigEntry,
     patch_recorder: Callable[[Any], None],
 ) -> None:
-    """R4: HA's clean-shutdown 'unavailable' row, with the entity not back yet,
-    is not a visit — the steady entity carries forward (anchor untouched)."""
+    """Prod 0.3.1 latent edge: the clean-shutdown 'unavailable' row, with the
+    entity not back yet at STARTED, used to be dropped (R4), so the next live
+    state folded the whole gap into the stale anchor while every recorder-built
+    slice booked it as 'unavailable' (closed day != today slice). It is now
+    replayed like any row: 'heat' until the marker, then an open 'unavailable'."""
     c = await _replayed(
         hass,
         all_states_config_entry,
@@ -3328,9 +3421,9 @@ async def test_replay_trailing_shutdown_marker_with_absent_entity_is_dropped(
         _utc(2026, 6, 10, 12, 0),
         None,
     )
-    assert c._ledger.last_state == "heat"
-    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 6, 0).isoformat()
-    assert "2026-06-10" not in c._ledger.daily
+    assert c._ledger.last_state == "unavailable"
+    assert c._ledger.last_changed_ts == _utc(2026, 6, 10, 10, 0).isoformat()
+    assert c._ledger.daily["2026-06-10"]["heat"]["secs"] == pytest.approx(4 * 3600.0)
     await c.async_shutdown()
 
 
@@ -4531,4 +4624,36 @@ async def test_fold_visit_caps_distinct_states_per_day(
     c._fold_visit(ledger, "overflow2", t0, t1)
     c._fold_visit(ledger, "blip", t1, _utc(2026, 6, 10, 11, 1, 5))
     assert len(ledger.daily["2026-06-10"]) == LEDGER_DAY_STATE_CAP
+    await c.async_shutdown()
+
+
+async def test_tick_recorder_error_keeps_last_values(
+    hass: HomeAssistant,
+    all_states_config_entry: MockConfigEntry,
+    patch_recorder: Callable[[Any], None],
+) -> None:
+    """Prod 0.3.1: one tracker went unavailable for a whole tick at 04:13, a
+    minute after the recorder's nightly purge. A recorder error on the tick query
+    now keeps the last good values instead of stranding every entity, for up to
+    RECORDER_FAIL_TOLERANCE polls; a persistent failure, or one with no prior
+    data, still raises."""
+    from sqlalchemy.exc import OperationalError
+
+    c = await _make_coordinator(hass, all_states_config_entry)
+    await _first_refresh(hass, c)
+    prior = c.data
+    assert prior is not None
+    err = OperationalError("x", {}, Exception("locked"))
+    patch_recorder.mock.side_effect = err  # type: ignore[attr-defined]
+    for _ in range(coord_mod.RECORDER_FAIL_TOLERANCE):
+        assert await c._async_update_data() is prior
+    with pytest.raises(OperationalError):  # persistent → surfaces (unavailable)
+        await c._async_update_data()
+    patch_recorder.mock.side_effect = None  # type: ignore[attr-defined]
+    await c._async_update_data()  # a success resets the streak
+    assert c._recorder_fail_streak == 0
+    patch_recorder.mock.side_effect = err  # type: ignore[attr-defined]
+    c.data = None  # type: ignore[assignment]
+    with pytest.raises(OperationalError):  # no prior data → raise at once
+        await c._async_update_data()
     await c.async_shutdown()

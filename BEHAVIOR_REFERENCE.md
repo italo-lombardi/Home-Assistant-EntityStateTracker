@@ -452,25 +452,30 @@ inside the window are judged. With the default of 0, nothing is a glitch and
 every block survives.
 
 **Counting a straddling visit once.** The entry **count** for each state is the
-number of qualifying entries into it within the window — **except** the leading
-in-force block when its last-changed time is **at or before** the window start.
-The recorder's include-start-time row (the state in force when the window opens)
-is stamped with the window start itself, so "at" matters: that leading block is a
-continuation of a visit that began earlier; it contributes seconds but a count of
-zero, so a visit held across several windows (a backfilled day, the today slice,
+number of qualifying entries into it within the window — **except** the block
+in force at the window start, whichever row of the recorder list it is (one
+shared recorder query feeds several sub-windows — the today slice and each
+rolling frame — so for a later-starting window it is not the first row). A row
+that began **before** the window start is that block; so is the recorder's
+include-start-time row (the state in force when the queried window opens), which
+is stamped with the window start itself, so "at" matters for it — while a real
+transition stamped exactly at a later sub-window's start is a genuine entry. That
+in-force block is a continuation of a visit that began earlier; it contributes
+seconds but a count of zero, so a visit held across several windows (a backfilled
+day, the today slice,
 a rolling window start) is counted once — on the window it began in — and not
 again at the seam. A visit that began before the tracker had any history (fresh
 install, state already held) is a continuation in every window and is never
 counted; counts heal forward only.
 
-**Carry-forward across an HA-down gap (R4).** While HA is down the recorder holds
-no rows, so the last-known state is carried forward across the gap (matching
-`history_stats` — correct for steady entities like a light left on). The one
-correction: HA writes an `unavailable` row on a clean shutdown; if that is the
-**last** row the recorder returns and there is more than one row, it is dropped so
-the gap is attributed to the preceding real state, not to `unavailable`. An
-`unavailable` row that is not last (a genuine transient) is left alone, and a
-sole trailing shutdown marker is kept (dropping it would erase all history).
+**An HA-down gap (R4).** While HA is down the recorder holds no new rows, so the
+last recorded state runs on across the gap (matching `history_stats`). When HA
+wrote an `unavailable` row on a clean shutdown, that row is the last recorded
+state, so the gap reads `unavailable` — whether the row is still the last one
+the recorder returns or the entity has since reported again. Every path (the
+live value, the ledger, backfilled days) books it the same way, so a value never
+over-credits the old state and then dips once the entity is back. With no
+shutdown row (a crash), the state before the gap carries across it.
 
 **The open-visit midnight carry.** An entity held in one state across local
 midnight has recorded no transition yet, so the just-closed day's tail sits in
@@ -815,10 +820,10 @@ began, the `min_state_duration` glitch rule applies, a state first seen is
 recorded as seen and, in all-states mode, announced — and the anchor lands on the
 last recorded change. Rows are read from the anchor on, so the head baked up to
 the head's end is never re-read, and days the backfill already rebuilt are never
-added twice. A trailing `unavailable` row is HA's shutdown marker, not a visit, and
-is ignored while the entity is still absent or unavailable (the steady entity
-carries forward, §4); once the entity is live again that row is a real gap and is
-kept. A recorder that is off, or whose query fails at start, leaves this step out.
+added twice. A trailing `unavailable` row (HA's shutdown marker) is replayed
+like any row, so the gap is `unavailable` in the ledger exactly as in the recorder
+slices (§4), even while the entity is still absent. A recorder that is off, or
+whose query fails at start, leaves this step out.
 
 The live subscription is wired once Home Assistant has **started**
 (`async_at_started`: the started event, or at once if it is already running), and
@@ -828,8 +833,9 @@ entity did while booting (an `unavailable` blip that ended back on the anchored
 state would be booked to that state). Before the replay the tracker waits for the
 recorder to commit what it has queued, at most 30 s (a recorder busy migrating is
 not waited on longer; the live state then completes the span as below). Until that
-replay has finished (seconds after start), a refresh can still read a boot-time
-`unavailable` as the anchored state; the next refresh corrects it. In the same
+replay has finished (seconds after start), a refresh trusts the recorder over the
+stale anchor whenever the recorder holds a change after it, so the boot gap is not
+credited to the anchored state for a tick. In the same
 synchronous step as the subscription (nothing can land between them) the visit is
 reconciled with the entity's current state.
 If they match, nothing is touched. If they differ, the time from the anchor up to
@@ -837,7 +843,8 @@ the live state's own `last_changed` is credited to the anchored state and the
 anchor moves to the live state — through the same transition path. This is what
 covers a recorder that has not committed the latest change yet (it commits every
 few seconds): the live state completes the span. An entity that is absent at
-start keeps the stored anchor. What is still invisible: changes the recorder never
+start keeps the anchor the replay left (after a clean shutdown,
+`unavailable`). What is still invisible: changes the recorder never
 held (it is off, the entity is excluded from it, or it purged them — with no
 recorder rows, every change between the start event and the subscription is lost
 and only the final state is reconciled; the same holds for a recorder still
@@ -912,9 +919,17 @@ transition, §8) a `frame_compute_failed` Repair issue is raised (§10). The cou
 is per refresh, not per minute, so on a busy entity 10 failures can come in well
 under 10 minutes.
 
+**A recorder error on the poll keeps the last values.** If the poll's recorder
+query fails (a database locked by the nightly purge, a busy disk), the tracker
+keeps its previous values, logs one warning, and retries on the next poll — for
+up to 3 consecutive failed polls. A 4th consecutive failure raises, so every
+entity goes `unavailable` (as below) until a poll succeeds: a persistent failure
+still shows. Before the first successful poll the error fails setup, which HA
+retries.
+
 **Any other error strands the whole tracker.** The per-frame isolation above
 catches only the three data-anomaly types. Any *other* exception — raised in a
-frame compute, or anywhere else in the poll (ledger load, recorder prep, edge
+frame compute, or anywhere else in the poll (ledger load, edge
 firing) — escapes the update, so `last_update_success` goes false and **every**
 sensor and binary sensor for that tracker goes `unavailable` until the next
 successful poll (≤60 s later). It self-recovers on the next good tick and raises

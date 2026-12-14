@@ -3,7 +3,7 @@
 Pure functions only — no class state, no ``Store``, no coordinator. ``hass``
 is threaded in solely for the recorder query and the local time zone; every
 other input is an explicit argument so each function is unit-testable in
-isolation (the R1/R3/R4/R6/R7/R8/R9/R10 guards hit these directly).
+isolation (the R1/R3/R6/R7/R8/R9/R10 guards hit these directly).
 
 Design invariants (see BEHAVIOR_REFERENCE.md §4):
 
@@ -215,10 +215,12 @@ def accumulate_blocks(
 
     ``count`` is the number of *qualifying* entries into each state within the
     window (a block that survives the glitch filter increments its state's
-    count by one) — EXCEPT the leading in-force block. When
-    ``states_list[0].last_changed <= window_start`` the recorder's synthetic
-    ``include_start_time_state`` row describes a visit that *began before this
-    window*: it is a continuation, already counted in the ledger day it began
+    count by one) — EXCEPT the block in force at ``window_start``, whichever row
+    of the list it is (the coordinator cuts several sub-windows from one shared
+    query, so it is not always row 0). A row that began before ``window_start``
+    — or row 0 stamped at it (the recorder's synthetic
+    ``include_start_time_state`` row) — describes a visit that *began before
+    this window*: it is a continuation, already counted in the ledger day it began
     (§4, guards R1). It contributes ``secs`` but ``count == 0``, so the
     ledger-day-before + today-slice seam does not double-count one continuous
     visit that straddles midnight. This mirrors the live-fold path, which counts
@@ -229,10 +231,11 @@ def accumulate_blocks(
     if measure_end <= window_start or not states_list:
         return result
 
-    # The recorder's first row is the state in force AT window_start; if it
-    # began at or before the window start the leading block is a continuation of
-    # a pre-window visit and must not be counted as a fresh entry (it's already
-    # counted on its true start day). ``<=`` not ``<``: the real recorder's
+    # When the list was queried from window_start itself, the recorder's first
+    # row is the state in force AT window_start; if it began at or before the
+    # window start the leading block is a continuation of a pre-window visit
+    # and must not be counted as a fresh entry (it's already counted on its
+    # true start day). ``<=`` not ``<``: the real recorder's
     # synthetic include-start-time row carries ``last_changed == window_start``
     # (its timestamps are literal 0 → LazyState falls back to the query start),
     # so a strict ``<`` never matched and every window re-counted a held visit
@@ -259,7 +262,16 @@ def accumulate_blocks(
         if block_end <= block_start:
             continue
         name = state.state.lower()
-        counts = not (i == 0 and leading_is_continuation)
+        # A row that began BEFORE window_start is the visit in force at the
+        # window start, whatever its index: the coordinator feeds ONE shared
+        # recorder list (queried from the earliest frame start) to every frame,
+        # so for a later-starting frame that row sits at i > 0 and must still be
+        # a continuation, or each such frame counts the held visit again.
+        # ``<`` here (a real row exactly at a later window start is a genuine
+        # entry); only row 0's synthetic include-start row uses ``<=``.
+        counts = not (
+            state.last_changed < window_start or (i == 0 and leading_is_continuation)
+        )
         if raw and raw[-1][0] == name:
             # Merge consecutive identical-state rows into the open block.
             prev_name, prev_start, _, prev_counts = raw[-1]
@@ -302,35 +314,6 @@ def accumulate_blocks(
         if counts:
             row["count"] += 1
     return result
-
-
-def carry_forward_states(states_list: StatesList) -> StatesList:
-    """Normalise a recorder result for HA-down-gap carry-forward (§4, guards R4).
-
-    Across an HA-down gap the recorder holds no rows, so the last-known state is
-    implicitly carried forward — matching ``history_stats`` and the recorder's
-    own behaviour, which is correct for steady entities (a light left ``on``).
-
-    The one correction (R4): HA writes an ``unavailable`` row on a *clean*
-    shutdown. If that is the *last* row the recorder returns, everything after it
-    to ``now`` is the HA-down gap, and the trailing-block rule in
-    :func:`accumulate_blocks` would otherwise attribute the whole gap to
-    ``unavailable`` as real occupancy. That row marks the gap *start*, not a real
-    ``unavailable`` visit, so we drop it: the block that precedes it then carries
-    forward across the gap (the documented steady-entity heuristic — a light left
-    ``on`` reads ``on`` across the outage, not ``unavailable``).
-
-    A ``unavailable`` row that is *not* the last row (a real transient
-    unavailability that HA later recovered from) is left untouched — it occupies
-    only its own interval, exactly like any ordinary state name.
-
-    Dropping the sole row (a result that is *only* a trailing shutdown marker)
-    would erase all history, so it is kept — there is no preceding state to carry
-    forward and an empty list is strictly worse.
-    """
-    if len(states_list) > 1 and states_list[-1].state.lower() == "unavailable":
-        return states_list[:-1]
-    return states_list
 
 
 async def query_recorder(
