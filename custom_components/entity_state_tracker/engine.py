@@ -3,7 +3,7 @@
 Pure functions only — no class state, no ``Store``, no coordinator. ``hass``
 is threaded in solely for the recorder query and the local time zone; every
 other input is an explicit argument so each function is unit-testable in
-isolation (the R1/R3/R4/R6/R7/R8/R9/R10 guards hit these directly).
+isolation (the R1/R3/R6/R7/R8/R9/R10 guards hit these directly).
 
 Design invariants (see BEHAVIOR_REFERENCE.md §4):
 
@@ -314,35 +314,6 @@ def accumulate_blocks(
         if counts:
             row["count"] += 1
     return result
-
-
-def carry_forward_states(states_list: StatesList) -> StatesList:
-    """Normalise a recorder result for HA-down-gap carry-forward (§4, guards R4).
-
-    Across an HA-down gap the recorder holds no rows, so the last-known state is
-    implicitly carried forward — matching ``history_stats`` and the recorder's
-    own behaviour, which is correct for steady entities (a light left ``on``).
-
-    The one correction (R4): HA writes an ``unavailable`` row on a *clean*
-    shutdown. If that is the *last* row the recorder returns, everything after it
-    to ``now`` is the HA-down gap, and the trailing-block rule in
-    :func:`accumulate_blocks` would otherwise attribute the whole gap to
-    ``unavailable`` as real occupancy. That row marks the gap *start*, not a real
-    ``unavailable`` visit, so we drop it: the block that precedes it then carries
-    forward across the gap (the documented steady-entity heuristic — a light left
-    ``on`` reads ``on`` across the outage, not ``unavailable``).
-
-    A ``unavailable`` row that is *not* the last row (a real transient
-    unavailability that HA later recovered from) is left untouched — it occupies
-    only its own interval, exactly like any ordinary state name.
-
-    Dropping the sole row (a result that is *only* a trailing shutdown marker)
-    would erase all history, so it is kept — there is no preceding state to carry
-    forward and an empty list is strictly worse.
-    """
-    if len(states_list) > 1 and states_list[-1].state.lower() == "unavailable":
-        return states_list[:-1]
-    return states_list
 
 
 async def query_recorder(

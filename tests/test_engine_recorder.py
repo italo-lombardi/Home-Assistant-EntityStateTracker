@@ -17,7 +17,6 @@ from pytest_homeassistant.components.recorder.common import async_wait_recording
 
 from custom_components.entity_state_tracker.engine import (
     accumulate_blocks,
-    carry_forward_states,
     query_recorder,
 )
 
@@ -47,9 +46,7 @@ async def test_held_visit_counts_once_across_day_windows(
     for start, end in windows:
         rows = await query_recorder(hass, ENTITY, start, end)
         assert rows, "recorder returned no rows"
-        per_window.append(
-            (rows[0], accumulate_blocks(carry_forward_states(rows), start, end, 0, now))
-        )
+        per_window.append((rows[0], accumulate_blocks(rows, start, end, 0, now)))
 
     # Window 2 and 3 open with the synthetic start row: the real recorder stamps
     # it with the window start. If HA ever changes this the test must say so.

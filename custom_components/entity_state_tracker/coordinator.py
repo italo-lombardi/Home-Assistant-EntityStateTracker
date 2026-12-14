@@ -67,7 +67,6 @@ from .const import (
 from .engine import (
     OVERFLOW_TOLERANCE_SECS,
     accumulate_blocks,
-    carry_forward_states,
     compute_frame,
     next_local_midnight,
     prune_cutoff_iso,
@@ -378,8 +377,9 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         recorder has the rows — replay each real change after the anchor through
         :meth:`_apply_transition` (counts, ``_seen``, ``min_state_duration``, the
         split at local midnights), exactly as the live handler would have. A
-        trailing ``unavailable`` row is the shutdown marker, not a visit (R4), and
-        is dropped like backfill does while the entity is still absent or unavailable.
+        trailing ``unavailable`` row (HA's shutdown marker) is replayed like any
+        row: the gap it opens is ``unavailable``, exactly as every recorder-built
+        slice and backfilled day books it, so ledger and recorder agree.
         Rows are read from the anchor on, so the
         head baked up to ``_head_end`` is never re-read. Recorder off → no-op; a
         recorder lagging behind the live state is caught up by
@@ -395,12 +395,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         rows = await query_recorder(self.hass, self.entity_id, anchor, now)
         if not rows or self._shutdown_requested:
             return
-        # A trailing ``unavailable`` row is HA's shutdown marker only while the
-        # entity is still absent/unavailable; once it is live again that row is a
-        # real gap the recorder has not yet followed up (commit lag) — keep it.
-        live = self.hass.states.get(self.entity_id)
-        if live is None or live.state.lower() == "unavailable":
-            rows = carry_forward_states(rows)
         for row in rows:
             # The recorder's synthetic start-time row sits AT the anchor (it is the
             # open visit itself); only later rows are changes.
@@ -1023,7 +1017,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
                 # will take over in _async_update_data.
                 return
             blocks = accumulate_blocks(
-                carry_forward_states(states),
+                states,
                 day_start.astimezone(dt.UTC),
                 day_end.astimezone(dt.UTC),
                 self.min_state_duration,
@@ -1073,7 +1067,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         states = await query_recorder(self.hass, self.entity_id, day_start, now)
         if states is None:  # recorder off — nothing to bake (§9)
             return
-        states = carry_forward_states(states)
         blocks = accumulate_blocks(states, day_start, now, self.min_state_duration, now)
         if blocks:
             day_iso = now.astimezone(self.tz).date().isoformat()
@@ -1120,7 +1113,21 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         rolling = [f for f in self.enabled_frames if is_rolling_frame(f)]
         floors = self._rolling_floors(rolling, now)
         query_start = min([today_midnight_utc, *floors.values()])
-        states = await self._window_states(ledger, query_start, now)
+        try:
+            states = await self._window_states(ledger, query_start, now)
+        except (HomeAssistantError, OSError, SQLAlchemyError) as err:
+            # A transient recorder error (database locked by the nightly purge,
+            # a busy disk) must not strand every entity of the tracker for a
+            # tick: keep the last good values and retry on the next poll.
+            if self.data is None:
+                raise
+            _LOGGER.warning(
+                "Entity State Tracker: %s recorder query failed, keeping the "
+                "last values: %s",
+                self.entity_id,
+                err,
+            )
+            return self.data
         if self._shutdown_requested:
             # Unloaded (e.g. an options reload) while the query was in flight: a
             # new coordinator now owns the ledger file. Firing edges, raising
@@ -1319,7 +1326,7 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
         start_utc: dt.datetime,
         now: dt.datetime,
     ) -> list[State] | None:
-        """Recorder states for ``[start_utc, now)``, carry-forwarded + overlaid.
+        """Recorder states for ``[start_utc, now)``, overlaid with the open visit.
 
         Returns the normalised states list the tick's frames all accumulate from
         (one query per tick, P2), or ``None`` when the recorder is off (§9) so
@@ -1332,7 +1339,6 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             self._raise_recorder_off_issue()
             return None
         self._clear_recorder_off_issue()
-        states = carry_forward_states(states)
         return self._overlay_open_visit(states, ledger, start_utc, now)
 
     @property
@@ -1460,11 +1466,17 @@ class EntityStateTrackerCoordinator(DataUpdateCoordinator[TrackerData]):
             and states[-1].last_changed >= open_ts
         ):
             return states
-        # Drop the stale trailing rows the recorder wrongly extended past the visit
-        # start (within/after the window), then append the true open row at its REAL
-        # start (unclamped) so accumulate_blocks' leading-continuation rule handles a
-        # straddle-midnight visit as count=0 (already counted on its start day).
         cutoff = max(open_ts, start_utc)
+        if any(s.last_changed > cutoff for s in states):
+            # The recorder holds a real change AFTER the open visit began: live
+            # events fold synchronously, so the ledger can only trail the recorder
+            # when it is stale (a restored anchor before the boot replay ran).
+            # Trust the recorder; painting the stale state over it credited the
+            # restart gap to the old state for a tick, then dipped.
+            return states
+        # The recorder trails the ledger (commit lag): append the true open row at
+        # its REAL start (unclamped) so accumulate_blocks' continuation rule
+        # handles a straddle-midnight visit as count=0 (counted on its start day).
         trimmed = [s for s in states if s.last_changed < cutoff]
         return [*trimmed, State(self.entity_id, open_state, last_changed=open_ts)]
 
